@@ -10,14 +10,18 @@ namespace backend.Data
         public DbSet<FarmerProfile> FarmerProfiles => Set<FarmerProfile>();
         public DbSet<OtpCode> OtpCodes => Set<OtpCode>();
         public DbSet<AuditLog> AuditLogs => Set<AuditLog>();
-
+        public DbSet<AgentFarmerAssignment> AgentFarmerAssignments => Set<AgentFarmerAssignment>();
+        public DbSet<FarmVisitRequest> FarmVisitRequests => Set<FarmVisitRequest>();
         public DbSet<Crop> Crops => Set<Crop>();
+        public DbSet<SeedStock> SeedStocks => Set<SeedStock>();
         public DbSet<PlantingBatch> PlantingBatches => Set<PlantingBatch>();
         public DbSet<Listing> Listings => Set<Listing>();
-
-        public DbSet<SeedStock> SeedStocks => Set<SeedStock>();
         public DbSet<Order> Orders => Set<Order>();
         public DbSet<OrderItem> OrderItems => Set<OrderItem>();
+
+       
+
+        
 
         protected override void OnModelCreating(ModelBuilder modelBuilder)
         {
@@ -55,16 +59,46 @@ namespace backend.Data
             {
                 entity.HasIndex(o => new { o.Email, o.IsUsed, o.ExpiresAtUtc });
             });
+
             modelBuilder.Entity<Listing>(entity =>
             {
                 entity.HasOne(l => l.Farmer).WithMany().HasForeignKey(l => l.FarmerId).OnDelete(DeleteBehavior.Restrict);
                 entity.HasOne(l => l.Crop).WithMany().HasForeignKey(l => l.CropId).OnDelete(DeleteBehavior.Restrict);
                 entity.HasOne(l => l.Batch).WithMany().HasForeignKey(l => l.BatchId).OnDelete(DeleteBehavior.Restrict);
             });
+
             modelBuilder.Entity<OrderItem>(entity =>
             {
                 entity.HasOne(i => i.Listing).WithMany().HasForeignKey(i => i.ListingId).OnDelete(DeleteBehavior.Restrict);
             });
+
+
+
+            modelBuilder.Entity<AgentFarmerAssignment>()
+    .HasIndex(a => a.FarmerId)
+    .IsUnique();
+
+            modelBuilder.Entity<SeedStock>()
+                .HasIndex(s => new { s.FarmerId, s.CropId, s.Variety })
+                .IsUnique();
+
+            modelBuilder.Entity<PlantingBatch>(entity =>
+            {
+                entity.HasIndex(b => b.BatchCode).IsUnique();
+                entity.HasOne(b => b.SeedStock)
+                      .WithMany()
+                      .HasForeignKey(b => b.SeedStockId)
+                      .OnDelete(DeleteBehavior.Restrict);
+            });
+
+            modelBuilder.Entity<Listing>()
+                .HasIndex(l => l.ListingCode)
+                .IsUnique();
+
+            modelBuilder.Entity<Order>()
+                .HasIndex(o => o.OrderNumber)
+                .IsUnique();
+
         }
     }
 }
