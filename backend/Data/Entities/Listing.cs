@@ -52,5 +52,11 @@ namespace backend.Data.Entities
 
         [ForeignKey(nameof(CropId))]
         public Crop Crop { get; set; } = null!;
+
+        [ForeignKey(nameof(BatchId))]
+        public PlantingBatch Batch { get; set; } = null!;
+
+        [ForeignKey(nameof(FarmerId))]
+        public FarmerProfile Farmer { get; set; } = null!;
     }
 }

@@ -19,6 +19,8 @@ namespace backend.Data
         public DbSet<Order> Orders => Set<Order>();
         public DbSet<OrderItem> OrderItems => Set<OrderItem>();
 
+       
+
         protected override void OnModelCreating(ModelBuilder modelBuilder)
         {
             base.OnModelCreating(modelBuilder);
@@ -55,6 +57,14 @@ namespace backend.Data
             {
                 entity.HasIndex(o => new { o.Email, o.IsUsed, o.ExpiresAtUtc });
             });
+
+            modelBuilder.Entity<Listing>(entity =>
+            {
+                entity.HasOne(l => l.Farmer).WithMany().HasForeignKey(l => l.FarmerId).OnDelete(DeleteBehavior.Restrict);
+                entity.HasOne(l => l.Crop).WithMany().HasForeignKey(l => l.CropId).OnDelete(DeleteBehavior.Restrict);
+                entity.HasOne(l => l.Batch).WithMany().HasForeignKey(l => l.BatchId).OnDelete(DeleteBehavior.Restrict);
+            });
+
 
             modelBuilder.Entity<AgentFarmerAssignment>()
     .HasIndex(a => a.FarmerId)
