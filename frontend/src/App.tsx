@@ -6,6 +6,8 @@ import { RegisterPage } from './pages/auth/RegisterPage';
 import { VerifyOtpPage } from './pages/auth/VerifyOtpPage';
 import { PendingVerificationPage } from './pages/auth/PendingVerificationPage';
 import { FarmerDashboard } from './pages/farmer/FarmerDashboard';
+import { FarmerOrdersPage } from './pages/farmer/FarmerOrders';
+import { FarmerSection, FarmerWorkspace } from './pages/farmer/FarmerWorkspace';
 import { BuyerDashboard } from './pages/buyer/BuyerDashboard';
 import { AgentWorkspace } from './pages/agent/AgentWorkspace';
 import { NotFoundPage } from './pages/NotFoundPage';
@@ -29,14 +31,17 @@ export function App() {
             }
           />
 
-          <Route
-            path="/farmer/dashboard"
-            element={
-              <ProtectedRoute allowedRoles={['Farmer']}>
-                <FarmerDashboard />
-              </ProtectedRoute>
-            }
-          />
+          <Route path="/farmer" element={
+            <ProtectedRoute allowedRoles={['Farmer']}>
+              <FarmerWorkspace />
+            </ProtectedRoute>
+          }>
+            <Route index element={<Navigate to="dashboard" replace />} />
+            <Route path="dashboard" element={<FarmerDashboard />} />
+            <Route path="orders" element={<FarmerOrdersPage />} />
+            {['seed-stock', 'planting-batches', 'listings', 'marketplace'].map(section =>
+              <Route key={section} path={section} element={<FarmerSection />} />)}
+          </Route>
 
           <Route
             path="/buyer/dashboard"

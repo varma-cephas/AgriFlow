@@ -7,6 +7,7 @@ import { useAuth } from '../../context/AuthContext';
 import { Avatar, Badge, dateLabel, FarmerPicker, farmerPath, FarmerTable, matchesFarmer, Modal, NeedBadge, needs, QueryMessage, SearchField, useAgentQuery } from './agentUi';
 import { AgentVisits } from './AgentVisits';
 import { AgentRegistration } from './AgentRegistration';
+import { FarmerOrders } from '../farmer/FarmerOrders';
 import './agent.css';
 
 const navigation = [
@@ -22,7 +23,7 @@ const tabs = [
   { path: 'seed-stock', title: 'Seed stock', icon: Package, summary: 'Individual seed lots and stock changes require a seed stock API.' },
   { path: 'planting-batches', title: 'Planting batches', icon: Sprout, summary: 'Batch details and harvest recording require a planting batch API.' },
   { path: 'listings', title: 'Listings', icon: Store, summary: 'Farmer listings require a listings API.' },
-  { path: 'orders', title: 'Sales & orders', icon: Truck, summary: 'Individual orders and fulfilment actions require an orders API.' },
+  { path: 'orders', title: 'Sales & orders', icon: Truck },
 ];
 
 const metrics = [
@@ -175,11 +176,12 @@ function FarmerWorkspace() {
       <header className="aw-page-heading aw-person"><span className="aw-symbol aw-green"><active.icon size={23} /></span>
         <div><h1>{data.name}’s {active.title.toLowerCase()}</h1><p className="aw-muted">{data.farm} · {data.district}</p></div>
       </header>
-      {tab === '' ? <FarmerOverview farmer={data} /> : <section className="aw-card">
+      {tab === '' && <FarmerOverview farmer={data} />}
+      {tab === 'orders' && <FarmerOrders farmerId={data.farmerId} />}
+      {active.summary && <section className="aw-card">
         <h2>{active.title} summary</h2>
         {tab === 'seed-stock' && <p>{data.lowStockCount} low stock items</p>}
         {tab === 'planting-batches' && <p>{data.activeBatches} active batches</p>}
-        {tab === 'orders' && <p>{data.ordersToConfirm} orders to confirm</p>}
         <p className="aw-muted">{active.summary}</p>
       </section>}
     </main>

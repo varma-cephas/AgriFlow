@@ -69,6 +69,8 @@
 .aw-button:disabled { opacity: .55; cursor: not-allowed; }
 .aw-primary { color: white; background: var(--aw-green); border-color: var(--aw-green); }
 .aw-primary:hover { background: #145a3d; }
+.aw-danger { color: white; background: #b91c1c; border-color: #b91c1c; }
+.aw-danger:hover { background: #991b1b; }
 .aw-hero .aw-button { color: #175d40; }
 .aw-hero .aw-on-hero { color: white; border-color: #ffffff38; background: #ffffff19; }
 .aw-hero .aw-on-hero:hover { background: #ffffff30; }

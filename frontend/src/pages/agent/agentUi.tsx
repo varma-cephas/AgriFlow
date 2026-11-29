@@ -60,7 +60,7 @@ export function SearchField({ value, onChange, label }: { value: string; onChang
   return <label className="aw-search"><Search size={16} /><input type="search" value={value} onChange={event => onChange(event.target.value)} placeholder={label} aria-label={label} /></label>;
 }
 
-export function Modal({ title, children, onClose }: { title: string; children: ReactNode; onClose: () => void }) {
+export function Modal({ title, icon, children, onClose }: { title: string; icon?: ReactNode; children: ReactNode; onClose: () => void }) {
   const ref = useRef<HTMLDialogElement>(null);
   useEffect(() => {
     const dialog = ref.current;
@@ -69,7 +69,7 @@ export function Modal({ title, children, onClose }: { title: string; children: R
   }, []);
   return <dialog ref={ref} className="aw-modal" aria-label={title}
     onCancel={event => { event.preventDefault(); onClose(); }}>
-    <header><h2>{title}</h2><button type="button" aria-label="Close dialog" className="aw-icon-button" onClick={onClose}><X size={18} /></button></header>
+    <header><div className="aw-person">{icon}<h2>{title}</h2></div><button type="button" aria-label="Close dialog" className="aw-icon-button" onClick={onClose}><X size={18} /></button></header>
     {children}
   </dialog>;
 }
