@@ -1,0 +1,107 @@
+namespace backend.Models.Admin
+{
+    // ---------- Requests ----------
+
+    public class RejectVerificationRequest
+    {
+        public string? Reason { get; set; }
+    }
+
+    public class CreateFarmVisitRequest
+    {
+        public int? AgentId { get; set; }
+        public DateOnly? VisitBy { get; set; }
+        public string? Note { get; set; }
+    }
+
+    // ---------- Businesses ----------
+
+    public record BusinessStatusCountsDto(int Pending, int Verified, int Rejected);
+
+    public record BusinessChecksDto(bool RdbCodeLooksValid, bool DuplicateName);
+
+    public record BusinessVerificationItemDto(
+        int Id,
+        string Name,
+        string BusinessType,
+        string RdbCompanyCode,
+        string Address,
+        string City,
+        string? ContactName,
+        string? Email,
+        string? Phone,
+        DateTime SubmittedAt,
+        string VerificationStatus,
+        int? VerifiedByUserId,
+        DateTime? VerifiedAt,
+        string? RejectionReason,
+        BusinessChecksDto Checks
+    );
+
+    public record BusinessVerificationListResponse(
+        string Status,
+        BusinessStatusCountsDto Counts,
+        List<BusinessVerificationItemDto> Items
+    );
+
+    // ---------- Farms ----------
+
+    public record FarmStatusCountsDto(int Unverified, int Verified, int Rejected);
+
+    public record FarmChecksDto(bool NationalIdUsedElsewhere, bool UpiUsedElsewhere);
+
+    public record FarmVerificationItemDto(
+        int FarmerId,
+        string FarmerName,
+        string? Phone,
+        string FarmName,
+        string NationalIdMasked,
+        string LandUpi,
+        string Province,
+        string District,
+        string Sector,
+        string Cell,
+        string Village,
+        string MainCrops,
+        decimal? FarmSizeHa,
+        string? CooperativeName,
+        string? CooperativeMemberNo,
+        DateTime SubmittedAt,
+        string VerificationStatus,
+        int? VerifiedByUserId,
+        DateTime? VerifiedAt,
+        string? RejectionReason,
+        int OpenVisitRequests,
+        FarmChecksDto Checks
+    );
+
+    public record FarmVerificationListResponse(
+        string Status,
+        FarmStatusCountsDto Counts,
+        int OpenVisitRequests,
+        List<FarmVerificationItemDto> Items
+    );
+
+    // ---------- Decisions ----------
+
+    public record VerificationDecisionResponse(
+        int Id,
+        string VerificationStatus,
+        int? VerifiedByUserId,
+        DateTime? VerifiedAt,
+        string? RejectionReason,
+        string Message
+    );
+
+    public record FarmVisitRequestResponse(
+        int Id,
+        int FarmerId,
+        int AgentId,
+        string AgentName,
+        int RequestedByUserId,
+        DateOnly VisitBy,
+        string? Note,
+        string Status,
+        DateTime CreatedAt
+    );
+}
