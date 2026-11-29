@@ -24,4 +24,19 @@ namespace AgriFlow_v2.Model.SeedStock
         public int BatchesCount { get; set; }
         public bool LowStock { get; set; }
     }
+<<<<<<< HEAD
+=======
+
+    public sealed class SeedStockDeleteConflict
+    {
+        public string Message { get; set; } = string.Empty;
+        public int BatchesCount { get; set; }
+    }
+
+    public sealed class SeedStockDeleteResponse
+    {
+        public int Id { get; set; }
+        public string Message { get; set; } = string.Empty;
+    }
+>>>>>>> 5ce7518 (FT(AGRI-15): add SeedStockController endpoints and DTOs)
 }

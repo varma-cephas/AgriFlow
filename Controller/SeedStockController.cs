@@ -318,6 +318,129 @@ namespace AgriFlow_v2.Controller
             }
         }
 
+<<<<<<< HEAD
+=======
+        [HttpDelete("{id:int}")]
+        public async Task<ActionResult<SeedStockDeleteResponse>> Delete(
+            int id,
+            [FromQuery] int? userId,
+            [FromQuery] int? farmerId,
+            CancellationToken cancellationToken)
+        {
+            if (id <= 0)
+            {
+                return BadRequest("A valid seed stock id is required.");
+            }
+
+            var resolved = await ResolveActorAsync(userId, farmerId, cancellationToken);
+            if (resolved.Error is not null)
+            {
+                return resolved.Error;
+            }
+
+            await using var connection = CreateConnection();
+            await connection.OpenAsync(cancellationToken);
+
+            await using var transaction = (SqlTransaction)await connection.BeginTransactionAsync(cancellationToken);
+            try
+            {
+                var existing = await GetSeedStockAsync(connection, transaction, id, resolved.Actor!.FarmerId, cancellationToken);
+                if (existing is null)
+                {
+                    await transaction.RollbackAsync(cancellationToken);
+                    return NotFound();
+                }
+
+                const string countSql = "SELECT COUNT(1) FROM planting_batch WHERE SeedStockId = @Id;";
+                int batchesCount;
+                await using (var countCommand = new SqlCommand(countSql, connection, transaction))
+                {
+                    countCommand.Parameters.AddWithValue("@Id", id);
+                    batchesCount = (int)(await countCommand.ExecuteScalarAsync(cancellationToken))!;
+                }
+
+                if (batchesCount > 0)
+                {
+                    await transaction.RollbackAsync(cancellationToken);
+                    return Conflict(new SeedStockDeleteConflict
+                    {
+                        Message = $"This seed stock is used by {batchesCount} planting batch(es) and can't be deleted.",
+                        BatchesCount = batchesCount
+                    });
+                }
+
+                const string deleteSql = "DELETE FROM seed_stock WHERE Id = @Id AND FarmerId = @FarmerId;";
+                await using (var deleteCommand = new SqlCommand(deleteSql, connection, transaction))
+                {
+                    deleteCommand.Parameters.AddWithValue("@Id", id);
+                    deleteCommand.Parameters.AddWithValue("@FarmerId", resolved.Actor!.FarmerId);
+                    var affectedRows = await deleteCommand.ExecuteNonQueryAsync(cancellationToken);
+                    if (affectedRows != 1)
+                    {
+                        await transaction.RollbackAsync(cancellationToken);
+                        return NotFound();
+                    }
+                }
+
+                const string auditSql = @"
+                    INSERT INTO audit_log
+                        (At, ActorUserId, OnBehalfOfFarmerId, Entity, EntityId, Action, Summary, Result)
+                    VALUES
+                        (SYSUTCDATETIME(), @ActorUserId, @OnBehalfOfFarmerId,
+                         'SeedStock', @EntityId, 'Deleted seed stock', @Summary, 'Success');";
+
+                await using (var auditCommand = new SqlCommand(auditSql, connection, transaction))
+                {
+                    auditCommand.Parameters.AddWithValue("@ActorUserId", resolved.Actor!.Id);
+                    auditCommand.Parameters.AddWithValue("@OnBehalfOfFarmerId",
+                        resolved.Actor.Role == "Agent" ? resolved.Actor.FarmerId : (object)DBNull.Value);
+                    auditCommand.Parameters.AddWithValue("@EntityId", id.ToString(CultureInfo.InvariantCulture));
+                    auditCommand.Parameters.AddWithValue("@Summary",
+                        $"{existing.CropName} · {existing.Variety}: {existing.Quantity.ToString("0.00", CultureInfo.InvariantCulture)} {existing.Unit}");
+                    await auditCommand.ExecuteNonQueryAsync(cancellationToken);
+                }
+
+                await transaction.CommitAsync(cancellationToken);
+
+                return Ok(new SeedStockDeleteResponse
+                {
+                    Id = id,
+                    Message = "Seed stock deleted successfully."
+                });
+            }
+            catch (SqlException ex) when (ex.Number == 547)
+            {
+                await transaction.RollbackAsync(cancellationToken);
+
+                var actualCount = await CountPlantingBatchesAsync(connection, id, cancellationToken);
+
+                return Conflict(new SeedStockDeleteConflict
+                {
+                    Message = actualCount > 0
+                        ? $"This seed stock is used by {actualCount} planting batch(es) and can't be deleted."
+                        : "This seed stock can't be deleted.",
+                    BatchesCount = actualCount
+                });
+            }
+            catch
+            {
+                await transaction.RollbackAsync(cancellationToken);
+                throw;
+            }
+        }
+
+        private async Task<int> CountPlantingBatchesAsync(
+            SqlConnection connection,
+            int seedStockId,
+            CancellationToken cancellationToken)
+        {
+            const string sql = "SELECT COUNT(1) FROM planting_batch WHERE SeedStockId = @Id;";
+            await using var command = new SqlCommand(sql, connection);
+            command.Parameters.AddWithValue("@Id", seedStockId);
+            return (int)(await command.ExecuteScalarAsync(cancellationToken))!;
+        }
+
+>>>>>>> 5ce7518 (FT(AGRI-15): add SeedStockController endpoints and DTOs)
         private SqlConnection CreateConnection()
         {
             var connectionString = _configuration.GetConnectionString("DefaultConnection");
