@@ -1,9 +1,6 @@
-﻿using backend.Data.Entities;
-
-namespace backend.Services.Interfaces
+﻿namespace backend.Services.Interfaces
 {
-    public interface ITokenService
+    public class ITokeService
     {
-        string GenerateToken(AppUser user, string verificationStatus);
     }
 }
