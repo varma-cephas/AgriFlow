@@ -1,8 +1,11 @@
 using backend.Data;
 using backend.Data.Entities;
+using backend.Models.Agent;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
+using Microsoft.Data.SqlClient;
 using Microsoft.EntityFrameworkCore;
+using backend.Services.Interfaces;
 using System.Security.Claims;
 
 namespace backend.Controllers;
@@ -10,8 +13,117 @@ namespace backend.Controllers;
 [ApiController]
 [Authorize(Roles = "Agent")]
 [Route("api/agent")]
-public class AgentController(AppDbContext db) : ControllerBase
+public class AgentController(AppDbContext db, INationalIdProtector nationalIdProtector) : ControllerBase
 {
+    [HttpPost("farmers")]
+    public async Task<IActionResult> RegisterFarmer([FromBody] RegisterNonDigitalFarmerRequest request, CancellationToken ct)
+    {
+        var agentId = GetUserId();
+        if (agentId is null) return Unauthorized();
+        if (!ModelState.IsValid) return ValidationProblem(ModelState);
+        if (!request.Consent)
+            return BadRequest(new { message = "Farmer consent is required." });
+
+        var agentExists = await db.Users.AnyAsync(u => u.Id == agentId.Value && u.Role == "Agent" && u.IsActive, ct);
+        if (!agentExists) return Unauthorized();
+
+        var cleanUpi = request.LandUpi.Trim();
+        var language = string.IsNullOrWhiteSpace(request.Language) ? "Kinyarwanda" : request.Language.Trim();
+        var phone = string.IsNullOrWhiteSpace(request.Phone) ? null : request.Phone.Trim();
+        var (encrypted, hash, masked) = nationalIdProtector.Protect(request.NationalId);
+
+        if (await db.FarmerProfiles.AnyAsync(f => f.NationalIdHash == hash, ct))
+            return Conflict(new { message = "This National ID is already registered to another farmer." });
+        if (await db.FarmerProfiles.AnyAsync(f => f.LandUpi == cleanUpi, ct))
+            return Conflict(new { message = "This Land UPI is already registered." });
+
+        await using var tx = await db.Database.BeginTransactionAsync(ct);
+        try
+        {
+            var now = DateTime.UtcNow;
+            var farmer = new AppUser
+            {
+                FullName = request.Name.Trim(),
+                Phone = phone,
+                PasswordHash = null,
+                Role = "Farmer",
+                IsActive = true,
+                CreatedAt = now
+            };
+            db.Users.Add(farmer);
+            await db.SaveChangesAsync(ct);
+
+            var profile = new FarmerProfile
+            {
+                UserId = farmer.Id,
+                FarmName = request.FarmName.Trim(),
+                NationalIdEncrypted = encrypted,
+                NationalIdHash = hash,
+                NationalIdMasked = masked,
+                LandUpi = cleanUpi,
+                Province = request.Province.Trim(),
+                District = request.District.Trim(),
+                Sector = request.Sector.Trim(),
+                Cell = request.Cell.Trim(),
+                Village = request.Village.Trim(),
+                MainCrops = request.Crops.Trim(),
+                FarmSizeHa = request.FarmSizeHa,
+                PreferredLanguage = language,
+                VerificationStatus = "Verified",
+                VerifiedByUserId = agentId.Value,
+                VerifiedAt = now,
+                RegisteredByAgentId = agentId.Value,
+                CreatedAt = now
+            };
+            db.FarmerProfiles.Add(profile);
+            await db.SaveChangesAsync(ct);
+
+            db.AgentFarmerAssignments.Add(new AgentFarmerAssignment
+            {
+                AgentId = agentId.Value,
+                FarmerId = farmer.Id,
+                AssignedByUserId = null,
+                AssignedAt = now,
+                ConsentRecordedAt = now,
+                ConsentPlace = request.ConsentPlace.Trim()
+            });
+
+            db.AuditLogs.Add(new AuditLog
+            {
+                ActorUserId = agentId.Value,
+                OnBehalfOfFarmerId = farmer.Id,
+                Entity = "FarmerProfile",
+                EntityId = farmer.Id.ToString(),
+                Action = "Registered non-digital farmer",
+                Summary = $"{profile.FarmName} ({profile.LandUpi}); consent recorded at {request.ConsentPlace.Trim()}.",
+                Result = "Success",
+                At = now
+            });
+
+            await db.SaveChangesAsync(ct);
+            await tx.CommitAsync(ct);
+
+            return CreatedAtAction(nameof(Farmer), new { farmerId = farmer.Id }, new
+            {
+                farmerId = farmer.Id,
+                name = farmer.FullName,
+                phone = farmer.Phone,
+                farmName = profile.FarmName,
+                nationalIdMasked = profile.NationalIdMasked,
+                landUpi = profile.LandUpi,
+                verificationStatus = profile.VerificationStatus,
+                assignedAgentId = agentId.Value,
+                consentRecordedAt = now,
+                consentPlace = request.ConsentPlace.Trim()
+            });
+        }
+        catch (DbUpdateException ex) when (IsUniqueConstraintViolation(ex))
+        {
+            await tx.RollbackAsync(ct);
+            return Conflict(new { message = "This National ID, Land UPI, or farmer assignment already exists." });
+        }
+    }
+
     [HttpGet("dashboard")]
     public async Task<IActionResult> Dashboard(CancellationToken ct)
     {
@@ -38,7 +150,10 @@ public class AgentController(AppDbContext db) : ControllerBase
             {
                 id = agent.Id,
                 name = agent.FullName,
-                district = farmers.Select(f => (string)f.District!).Where(d => !string.IsNullOrWhiteSpace(d)).Distinct().SingleOrDefault() ?? ""
+                district = string.Join(", ", farmers
+                    .Select(f => (string)f.District!)
+                    .Where(d => !string.IsNullOrWhiteSpace(d))
+                    .Distinct())
             },
             kpis = new
             {
@@ -227,4 +342,7 @@ public class AgentController(AppDbContext db) : ControllerBase
     }
 
     private int? GetUserId() => int.TryParse(User.FindFirstValue(ClaimTypes.NameIdentifier), out var id) ? id : null;
+
+    private static bool IsUniqueConstraintViolation(DbUpdateException exception) =>
+        exception.InnerException is SqlException { Number: 2601 or 2627 };
 }
