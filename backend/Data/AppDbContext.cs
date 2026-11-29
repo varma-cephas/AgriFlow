@@ -18,6 +18,7 @@ namespace backend.Data
         public DbSet<Listing> Listings => Set<Listing>();
         public DbSet<FarmOrder> Orders => Set<FarmOrder>();
         public DbSet<FarmOrderItem> OrderItems => Set<FarmOrderItem>();
+        public DbSet<Invoice> Invoices => Set<Invoice>();
 
         protected override void OnModelCreating(ModelBuilder modelBuilder)
         {
@@ -77,6 +78,18 @@ namespace backend.Data
             modelBuilder.Entity<FarmOrder>(entity =>
             {
                 entity.Property(o => o.DeliveryDate).HasColumnType("date");
+            });
+
+            modelBuilder.Entity<Invoice>(entity =>
+            {
+                entity.HasIndex(i => i.InvoiceNumber).IsUnique();
+                entity.HasIndex(i => i.OrderId).IsUnique();
+                entity.Property(i => i.Amount).HasColumnType("decimal(14,2)");
+                entity.Property(i => i.DueDate).HasColumnType("date");
+                entity.HasOne<FarmOrder>()
+                      .WithOne()
+                      .HasForeignKey<Invoice>(i => i.OrderId)
+                      .OnDelete(DeleteBehavior.Restrict);
             });
 
             modelBuilder.Entity<SeedStock>().Property(s => s.RowVer).IsRowVersion();

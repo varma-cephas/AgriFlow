@@ -136,3 +136,18 @@ public class FarmOrderItem
     public DateTime? DispatchedAt { get; set; }
     public DateTime? DeliveredAt { get; set; }
 }
+
+[Table("invoice")]
+public class Invoice
+{
+    [Key] public int Id { get; set; }
+    [Required, MaxLength(20)] public string InvoiceNumber { get; set; } = string.Empty;
+    public int OrderId { get; set; }
+    public decimal Amount { get; set; }
+    [Required, MaxLength(10)] public string Status { get; set; } = "Unpaid";
+    public DateTime IssuedAt { get; set; } = DateTime.UtcNow;
+    public DateTime DueDate { get; set; }
+    public DateTime? PaidAt { get; set; }
+    [MaxLength(40)] public string? PaymentMethod { get; set; }
+    [MaxLength(60)] public string? PaymentReference { get; set; }
+}

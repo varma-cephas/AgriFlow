@@ -2,6 +2,7 @@ import React from 'react';
 import { Link, useNavigate } from 'react-router-dom';
 import { Store, Building2, MapPin, ShieldCheck, Clock, LogOut } from 'lucide-react';
 import { useAuth } from '../../context/AuthContext';
+import { isBuyerOrderId } from '../../api/buyerOrdersApi';
 
 export const BuyerDashboard: React.FC = () => {
   const navigate = useNavigate();
@@ -114,6 +115,21 @@ export const BuyerDashboard: React.FC = () => {
             </div>
           </div>
         </div>
+        <section className="rounded-2xl border border-slate-200 bg-white p-6">
+          <h2 className="text-lg font-bold text-slate-900">Order details</h2>
+          <form className="mt-3 flex flex-wrap items-end gap-3" onSubmit={event => {
+            event.preventDefault();
+            const orderId = String(Number(new FormData(event.currentTarget).get('orderId')));
+            if (isBuyerOrderId(orderId)) navigate(`/buyer/orders/${orderId}`);
+          }}>
+            <label className="grid gap-1 text-sm font-medium text-slate-700">
+              Order ID
+              <input name="orderId" type="number" min="1" max="2147483647" step="1" required
+                className="rounded-lg border border-slate-300 px-3 py-2" />
+            </label>
+            <button className="rounded-lg bg-agri-800 px-4 py-2 text-sm font-semibold text-white">View order</button>
+          </form>
+        </section>
       </main>
     </div>
   );
