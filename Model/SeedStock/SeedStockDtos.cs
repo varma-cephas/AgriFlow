@@ -24,4 +24,16 @@ namespace AgriFlow_v2.Model.SeedStock
         public int BatchesCount { get; set; }
         public bool LowStock { get; set; }
     }
+
+    public sealed class SeedStockDeleteConflict
+    {
+        public string Message { get; set; } = string.Empty;
+        public int BatchesCount { get; set; }
+    }
+
+    public sealed class SeedStockDeleteResponse
+    {
+        public int Id { get; set; }
+        public string Message { get; set; } = string.Empty;
+    }
 }
