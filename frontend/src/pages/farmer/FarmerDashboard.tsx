@@ -1,46 +1,18 @@
 import React from 'react';
-import { Link, useNavigate } from 'react-router-dom';
-import { Sprout, MapPin, ShieldAlert, ShieldCheck, LogOut, Clock } from 'lucide-react';
+import { Link } from 'react-router-dom';
+import { Sprout, MapPin, ShieldAlert, ShieldCheck, Clock } from 'lucide-react';
 import { useAuth } from '../../context/AuthContext';
 
 export const FarmerDashboard: React.FC = () => {
-  const navigate = useNavigate();
-  const { user, profile, logout } = useAuth();
+  const { user, profile } = useAuth();
   const farm = profile?.farmerProfile;
   const status = farm?.verificationStatus ?? user?.verificationStatus ?? 'Unverified';
 
-  const handleLogout = () => {
-    logout();
-    navigate('/login');
-  };
-
   return (
-    <div className="min-h-screen bg-slate-50">
-      <header className="bg-white border-b border-slate-200 px-6 py-4 flex items-center justify-between">
-        <div className="flex items-center gap-2.5 text-agri-800 font-bold text-lg">
-          <Sprout className="w-6 h-6 text-agri-700" />
-          <span>AgriFlow</span>
-          <span className="ml-2 rounded-full bg-agri-50 border border-emerald-200 px-2.5 py-0.5 text-xs font-medium text-agri-800">
-            Farmer Workspace
-          </span>
-        </div>
-
-        <div className="flex items-center gap-4">
-          <span className="text-xs text-slate-600 hidden sm:inline">
-            {user?.fullName} ({user?.email})
-          </span>
-          <button
-            type="button"
-            onClick={handleLogout}
-            className="inline-flex items-center gap-1.5 rounded-lg border border-slate-200 px-3 py-1.5 text-xs font-medium text-slate-700 hover:bg-slate-50 cursor-pointer"
-          >
-            <LogOut className="w-3.5 h-3.5" />
-            Sign out
-          </button>
-        </div>
-      </header>
-
-      <main className="max-w-5xl mx-auto p-6 space-y-6">
+      <section className="space-y-6" aria-label="Farm overview">
+        <Link to="/farmer/listings" className="inline-flex items-center gap-2 rounded-lg bg-agri-800 px-4 py-2 text-sm font-semibold text-white hover:bg-agri-900">
+          <Sprout size={16} /> Manage listings
+        </Link>
         {status !== 'Verified' && (
           <div className="rounded-xl bg-amber-50 border border-amber-200 p-4 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
             <div className="flex items-start gap-3">
@@ -115,7 +87,6 @@ export const FarmerDashboard: React.FC = () => {
             </div>
           </div>
         </div>
-      </main>
-    </div>
+      </section>
   );
 };

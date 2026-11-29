@@ -7,6 +7,7 @@ import { useAuth } from '../../context/AuthContext';
 import { Avatar, Badge, dateLabel, FarmerPicker, farmerPath, FarmerTable, matchesFarmer, Modal, NeedBadge, needs, QueryMessage, SearchField, useAgentQuery } from './agentUi';
 import { AgentVisits } from './AgentVisits';
 import { AgentRegistration } from './AgentRegistration';
+import { FarmerListings } from '../farmer/FarmerListings';
 import './agent.css';
 
 const navigation = [
@@ -21,7 +22,7 @@ const tabs = [
   { path: '', title: 'Overview', icon: Users },
   { path: 'seed-stock', title: 'Seed stock', icon: Package, summary: 'Individual seed lots and stock changes require a seed stock API.' },
   { path: 'planting-batches', title: 'Planting batches', icon: Sprout, summary: 'Batch details and harvest recording require a planting batch API.' },
-  { path: 'listings', title: 'Listings', icon: Store, summary: 'Farmer listings require a listings API.' },
+  { path: 'listings', title: 'Listings', icon: Store },
   { path: 'orders', title: 'Sales & orders', icon: Truck, summary: 'Individual orders and fulfilment actions require an orders API.' },
 ];
 
@@ -175,7 +176,9 @@ function FarmerWorkspace() {
       <header className="aw-page-heading aw-person"><span className="aw-symbol aw-green"><active.icon size={23} /></span>
         <div><h1>{data.name}’s {active.title.toLowerCase()}</h1><p className="aw-muted">{data.farm} · {data.district}</p></div>
       </header>
-      {tab === '' ? <FarmerOverview farmer={data} /> : <section className="aw-card">
+      {tab === '' ? <FarmerOverview farmer={data} /> : tab === 'listings'
+        ? <FarmerListings farmerId={data.farmerId} />
+        : <section className="aw-card">
         <h2>{active.title} summary</h2>
         {tab === 'seed-stock' && <p>{data.lowStockCount} low stock items</p>}
         {tab === 'planting-batches' && <p>{data.activeBatches} active batches</p>}

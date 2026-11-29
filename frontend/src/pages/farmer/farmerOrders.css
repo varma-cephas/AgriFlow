@@ -1,0 +1,27 @@
+.farmer-orders {
+  --aw-ink: #172b22;
+  --aw-muted: #5c7065;
+  --aw-line: #dce7df;
+  --aw-green: #1b6948;
+  min-width: 0;
+}
+.farmer-orders .aw-person small,
+.farmer-orders td small,
+.farmer-orders .fw-kpi small {
+  display: block;
+  color: var(--aw-muted);
+  font-size: .75rem;
+}
+.farmer-orders .aw-metrics { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+.fw-kpi { display: flex; align-items: center; gap: 10px; }
+.fw-kpi strong { display: block; font-size: 1.1rem; font-variant-numeric: tabular-nums; }
+.fw-order-table { margin-top: 0; }
+.fw-order-table .aw-text-link { cursor: pointer; text-align: left; }
+.fw-order-table .fw-cancel { color: #a93229; }
+.fw-order-table .aw-avatar { width: 30px; height: 30px; }
+.farmer-orders .aw-danger { border-color: #a93229; background: #a93229; color: #fff; }
+.farmer-orders .aw-danger:hover { background: #86251d; }
+.farmer-orders .aw-modal .aw-notice { border: 1px solid #eed8a5; background: #fff3d7; color: #704b11; }
+@media (min-width: 1100px) {
+  .farmer-orders .aw-metrics { grid-template-columns: repeat(4, minmax(0, 1fr)); }
+}
