@@ -38,6 +38,7 @@ builder.Services.AddScoped<IAdminUsersService, AdminUsersService>();
 builder.Services.AddScoped<IAdminAssignmentsService, AdminAssignmentsService>();
 
 
+
 // 3. Controllers & OpenAPI/Swagger
 builder.Services.AddControllers();
 builder.Services.AddEndpointsApiExplorer();
