@@ -45,6 +45,13 @@ namespace backend.Data.Entities
 
         public bool OpenForReservation { get; set; } = true;
 
+        // 'Admin' or 'Farmer' when Status = 'Hidden' (columns already exist in the DB)
+        [MaxLength(10)]
+        public string? HiddenBy { get; set; }
+
+        [MaxLength(500)]
+        public string? HiddenReason { get; set; }
+
         [MaxLength(1000)]
         public string? Description { get; set; }
         public DateTime CreatedAt { get; set; } = DateTime.UtcNow;
