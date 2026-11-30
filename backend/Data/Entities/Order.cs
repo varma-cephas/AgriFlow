@@ -37,5 +37,7 @@ namespace backend.Data.Entities
 
         [ForeignKey(nameof(BuyerBusinessId))]
         public BuyerBusiness BuyerBusiness { get; set; } = null!;
+
+        public ICollection<OrderItem> Items { get; set; } = [];
     }
 }

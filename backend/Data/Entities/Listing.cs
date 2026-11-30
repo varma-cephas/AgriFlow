@@ -19,6 +19,9 @@ namespace backend.Data.Entities
         [Required, MaxLength(1)]
         public string Grade { get; set; } = "A";
 
+        [MaxLength(1000)]
+        public string? Description { get; set; }
+
         [Required, MaxLength(20)]
         public string Unit { get; set; } = string.Empty;
 
