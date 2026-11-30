@@ -30,9 +30,14 @@ builder.Services.AddScoped<IListingDetailService, ListingDetailService>();
 builder.Services.AddScoped<IOrderService, OrderService>();
 
 builder.Services.AddScoped<IAgentService, AgentService>();
+
+builder.Services.AddScoped<IListingReportService, ListingReportService>();
+
+
 builder.Services.AddScoped<IAdminVerificationService, AdminVerificationService>();
 builder.Services.AddScoped<IAdminUsersService, AdminUsersService>();
 builder.Services.AddScoped<IAdminAssignmentsService, AdminAssignmentsService>();
+
 
 
 

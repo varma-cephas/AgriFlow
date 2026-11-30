@@ -18,8 +18,13 @@ namespace backend.Data
         public DbSet<Listing> Listings => Set<Listing>();
         public DbSet<Order> Orders => Set<Order>();
         public DbSet<OrderItem> OrderItems => Set<OrderItem>();
+        public DbSet<ListingReport> ListingReports => Set<ListingReport>();
 
-       
+
+
+
+
+
 
         
 
