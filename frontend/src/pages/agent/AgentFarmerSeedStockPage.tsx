@@ -97,9 +97,19 @@ export const AgentFarmerSeedStockPage: React.FC = () => {
     if (existingId) {
       await agentApi.updateFarmerSeedStock(workspace.farmerId, existingId, payload);
       setToastMessage('Seed stock updated and logged in audit trail.');
+      if (payload.quantity <= 10) {
+        setTimeout(() => {
+          setToastMessage(`⚠️ Low stock: Only ${payload.quantity} ${payload.unit || 'kg'} remaining!`);
+        }, 500);
+      }
     } else {
       await agentApi.addFarmerSeedStock(workspace.farmerId, payload);
       setToastMessage('New seed stock added to farmer records.');
+      if (payload.quantity <= 10) {
+        setTimeout(() => {
+          setToastMessage(`⚠️ Low stock alert: This new stock is below 10 units!`);
+        }, 500);
+      }
     }
     await loadWorkspace();
   };
@@ -299,8 +309,8 @@ export const AgentFarmerSeedStockPage: React.FC = () => {
 
                         <td className="py-4 px-4">
                           {item.isLowStock ? (
-                            <span className="inline-flex items-center gap-1.5 rounded-full bg-amber-50 border border-amber-200/80 px-2.5 py-0.5 text-[11px] font-semibold text-amber-800">
-                              <span className="w-1.5 h-1.5 rounded-full bg-amber-500" />
+                            <span className="inline-flex items-center gap-1.5 rounded-full bg-red-50 border border-red-300 px-2.5 py-0.5 text-[11px] font-bold text-red-700">
+                              <span className="w-1.5 h-1.5 rounded-full bg-red-500" />
                               Low stock
                             </span>
                           ) : (

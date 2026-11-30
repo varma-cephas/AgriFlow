@@ -1,0 +1,502 @@
+using backend.Data;
+using backend.Data.Entities;
+using backend.Models.Admin;
+using backend.Services.Interfaces;
+using Microsoft.Data.SqlClient;
+using Microsoft.EntityFrameworkCore;
+using System.Globalization;
+using System.Net.Mail;
+using System.Security.Cryptography;
+using System.Text;
+
+namespace backend.Services
+{
+    public class AdminUsersService(AppDbContext db) : IAdminUsersService
+    {
+        private const int MaxPageSize = 100;
+        private const string AgentTitlePrefix = "Field agent";
+        private const string DistrictSeparator = " · ";
+        private const string AdminTitle = "Administrator";
+
+        private static readonly string[] ListRoles = ["All", "Farmer", "Buyer", "Agent", "Admin"];
+        private static readonly string[] StaffRoles = ["Agent", "Admin"];
+        private static readonly string[] ListStatuses = ["All", "Active", "Pending", "Rejected", "Suspended"];
+
+        // =================================================================
+        // List
+        // =================================================================
+
+        public async Task<AdminUsersResult<AdminUserListResponse>> GetUsersAsync(
+            string? role, string? search, string? district, string? status, int page, int pageSize,
+            CancellationToken ct = default)
+        {
+            var (query, filterError) = BuildFilteredQuery(role, search, district, status);
+            if (query is null)
+                return new(AdminUsersOutcome.BadRequest, filterError!);
+
+            if (page < 1)
+                return new(AdminUsersOutcome.BadRequest, "page must be 1 or greater.");
+
+            if (pageSize < 1 || pageSize > MaxPageSize)
+                return new(AdminUsersOutcome.BadRequest, $"pageSize must be between 1 and {MaxPageSize}.");
+
+            // Counts + KPIs cover every account, regardless of filters
+            var countsByRole = await db.Users
+                .AsNoTracking()
+                .GroupBy(u => u.Role)
+                .Select(g => new { Role = g.Key, Count = g.Count() })
+                .ToDictionaryAsync(x => x.Role, x => x.Count, ct);
+
+            var counts = new UserRoleCountsDto(
+                countsByRole.Values.Sum(),
+                countsByRole.GetValueOrDefault("Farmer"),
+                countsByRole.GetValueOrDefault("Buyer"),
+                countsByRole.GetValueOrDefault("Agent"),
+                countsByRole.GetValueOrDefault("Admin"));
+
+            var now = DateTime.UtcNow;
+            var monthStart = new DateTime(now.Year, now.Month, 1, 0, 0, 0, DateTimeKind.Utc);
+            var newByRole = await db.Users
+                .AsNoTracking()
+                .Where(u => u.CreatedAt >= monthStart)
+                .GroupBy(u => u.Role)
+                .Select(g => new { Role = g.Key, Count = g.Count() })
+                .ToDictionaryAsync(x => x.Role, x => x.Count, ct);
+
+            // Agent district lives in JobTitle, so distinct districts are counted in memory.
+            var agentTitles = await db.Users
+                .AsNoTracking()
+                .Where(u => u.Role == "Agent")
+                .Select(u => u.JobTitle)
+                .ToListAsync(ct);
+            var agentDistricts = agentTitles
+                .Select(ExtractDistrict)
+                .Where(d => d is not null)
+                .Distinct(StringComparer.OrdinalIgnoreCase)
+                .Count();
+
+            var kpis = new UserKpisDto(
+                counts.All,
+                counts.Agent,
+                newByRole.Values.Sum(),
+                counts.Admin,
+                agentDistricts,
+                newByRole.GetValueOrDefault("Farmer"),
+                newByRole.GetValueOrDefault("Buyer"));
+
+            var totalItems = await query.CountAsync(ct);
+            var totalPages = (int)Math.Ceiling(totalItems / (double)pageSize);
+
+            var rows = await ProjectRows(query
+                    .OrderByDescending(u => u.CreatedAt)
+                    .ThenByDescending(u => u.Id)
+                    .Skip((page - 1) * pageSize)
+                    .Take(pageSize))
+                .ToListAsync(ct);
+
+            var items = rows.Select(ToDto).ToList();
+
+            return new(AdminUsersOutcome.Success, "OK",
+                new AdminUserListResponse(page, pageSize, totalItems, totalPages, counts, kpis, items));
+        }
+
+        // =================================================================
+        // Export (CSV, every row matching the filters)
+        // =================================================================
+
+        public async Task<AdminUsersResult<string>> ExportUsersCsvAsync(
+            string? role, string? search, string? district, string? status, CancellationToken ct = default)
+        {
+            var (query, filterError) = BuildFilteredQuery(role, search, district, status);
+            if (query is null)
+                return new(AdminUsersOutcome.BadRequest, filterError!);
+
+            var rows = await ProjectRows(query
+                    .OrderByDescending(u => u.CreatedAt)
+                    .ThenByDescending(u => u.Id))
+                .ToListAsync(ct);
+
+            var sb = new StringBuilder();
+            sb.AppendLine("Id,Full name,Email,Phone,Role,Organisation,District,Assigned farmers,Status,Created at (UTC),Last login (UTC)");
+
+            foreach (var item in rows.Select(ToDto))
+            {
+                sb.AppendJoin(',',
+                    item.Id.ToString(CultureInfo.InvariantCulture),
+                    Csv(item.FullName),
+                    Csv(item.Email),
+                    Csv(item.Phone),
+                    Csv(item.Role),
+                    Csv(item.Organisation),
+                    Csv(item.District),
+                    item.AssignedFarmers?.ToString(CultureInfo.InvariantCulture) ?? "",
+                    Csv(item.Status),
+                    item.CreatedAt.ToString("yyyy-MM-dd HH:mm", CultureInfo.InvariantCulture),
+                    item.LastLoginAt?.ToString("yyyy-MM-dd HH:mm", CultureInfo.InvariantCulture) ?? "");
+                sb.AppendLine();
+            }
+
+            return new(AdminUsersOutcome.Success, "OK", sb.ToString());
+        }
+
+        // =================================================================
+        // Shared query building
+        // =================================================================
+
+        // Returns (query, null) or (null, error message).
+        private (IQueryable<AppUser>? Query, string? Error) BuildFilteredQuery(
+            string? role, string? search, string? district, string? status)
+        {
+            var normalizedRole = Normalize(role, "All", ListRoles);
+            if (normalizedRole is null)
+                return (null, "Role must be All, Farmer, Buyer, Agent or Admin.");
+
+            var normalizedStatus = Normalize(status, "All", ListStatuses);
+            if (normalizedStatus is null)
+                return (null, "Status must be All, Active, Pending, Rejected or Suspended.");
+
+            var query = db.Users.AsNoTracking().AsQueryable();
+
+            if (normalizedRole != "All")
+                query = query.Where(u => u.Role == normalizedRole);
+
+            if (!string.IsNullOrWhiteSpace(search))
+            {
+                var s = search.Trim();
+                query = query.Where(u =>
+                    u.FullName.Contains(s)
+                    || (u.Email != null && u.Email.Contains(s))
+                    || (u.Phone != null && u.Phone.Contains(s))
+                    || (u.BuyerBusiness != null && u.BuyerBusiness.Name.Contains(s))
+                    || (u.FarmerProfile != null && u.FarmerProfile.FarmName.Contains(s)));
+            }
+
+            if (!string.IsNullOrWhiteSpace(district))
+            {
+                var d = district.Trim();
+                var agentSuffix = "·" + d;          // matches "Field agent · Nyagatare" and "Field agent ·Nyagatare"
+                var agentSuffixSpaced = "· " + d;
+                query = query.Where(u =>
+                    (u.Role == "Farmer" && u.FarmerProfile != null && u.FarmerProfile.District == d)
+                    || (u.Role == "Buyer" && u.BuyerBusiness != null && u.BuyerBusiness.City == d)
+                    || (u.Role == "Agent" && u.JobTitle != null
+                        && (u.JobTitle.EndsWith(agentSuffixSpaced) || u.JobTitle.EndsWith(agentSuffix))));
+            }
+
+            // Same rules as ToDto's status, expressed in SQL
+            query = normalizedStatus switch
+            {
+                "Suspended" => query.Where(u => !u.IsActive),
+                "Rejected" => query.Where(u => u.IsActive && (
+                    (u.Role == "Buyer" && u.BuyerBusiness != null && u.BuyerBusiness.VerificationStatus == "Rejected")
+                    || (u.Role == "Farmer" && u.FarmerProfile != null && u.FarmerProfile.VerificationStatus == "Rejected"))),
+                "Pending" => query.Where(u => u.IsActive && (
+                    (u.Role == "Buyer" && (u.BuyerBusiness == null || u.BuyerBusiness.VerificationStatus == "Pending"))
+                    || (u.Role == "Farmer" && (u.FarmerProfile == null || u.FarmerProfile.VerificationStatus == "Unverified")))),
+                "Active" => query.Where(u => u.IsActive && (
+                    u.Role == "Agent" || u.Role == "Admin"
+                    || (u.Role == "Buyer" && u.BuyerBusiness != null && u.BuyerBusiness.VerificationStatus == "Verified")
+                    || (u.Role == "Farmer" && u.FarmerProfile != null && u.FarmerProfile.VerificationStatus == "Verified"))),
+                _ => query
+            };
+
+            return (query, null);
+        }
+
+        private IQueryable<UserRow> ProjectRows(IQueryable<AppUser> query) =>
+            query.Select(u => new UserRow(
+                    u.Id,
+                    u.FullName,
+                    u.Email,
+                    u.Phone,
+                    u.Role,
+                    u.IsActive,
+                    u.JobTitle,
+                    u.CreatedAt,
+                    u.LastLoginAt,
+                    u.BuyerBusiness != null ? u.BuyerBusiness.Name : null,
+                    u.BuyerBusiness != null ? u.BuyerBusiness.City : null,
+                    u.BuyerBusiness != null ? u.BuyerBusiness.VerificationStatus : null,
+                    u.FarmerProfile != null ? u.FarmerProfile.FarmName : null,
+                    u.FarmerProfile != null ? u.FarmerProfile.District : null,
+                    u.FarmerProfile != null ? u.FarmerProfile.VerificationStatus : null,
+                    db.AgentFarmerAssignments.Count(a => a.AgentId == u.Id)));
+
+        // =================================================================
+        // Create (Agent / Admin)
+        // =================================================================
+
+        public async Task<AdminUsersResult<CreatedAdminUserResponse>> CreateUserAsync(
+            int adminUserId, CreateAdminUserRequest req, CancellationToken ct = default)
+        {
+            var fullName = req.FullName?.Trim();
+            if (string.IsNullOrWhiteSpace(fullName))
+                return new(AdminUsersOutcome.BadRequest, "fullName is required.");
+            if (fullName.Length > 150)
+                return new(AdminUsersOutcome.BadRequest, "fullName must be 150 characters or fewer.");
+
+            var role = Normalize(req.Role, null, StaffRoles);
+            if (role is null)
+                return new(AdminUsersOutcome.BadRequest, "role must be Agent or Admin.");
+
+            var email = req.Email?.Trim().ToLowerInvariant();
+            if (string.IsNullOrWhiteSpace(email) || email.Length > 256 || !IsValidEmail(email))
+                return new(AdminUsersOutcome.BadRequest, "A valid email is required.");
+
+            var phone = string.IsNullOrWhiteSpace(req.Phone) ? null : req.Phone.Trim();
+            if (phone is { Length: > 20 })
+                return new(AdminUsersOutcome.BadRequest, "phone must be 20 characters or fewer.");
+
+            var district = string.IsNullOrWhiteSpace(req.District) ? null : req.District.Trim();
+            if (role == "Agent" && district is null)
+                return new(AdminUsersOutcome.BadRequest, "district is required for agents.");
+            if (district is { Length: > 60 })
+                return new(AdminUsersOutcome.BadRequest, "district must be 60 characters or fewer.");
+
+            if (await db.Users.AnyAsync(u => u.Email == email, ct))
+                return new(AdminUsersOutcome.Conflict, "Email is already in use.");
+
+            var temporaryPassword = GenerateTemporaryPassword();
+
+            var user = new AppUser
+            {
+                FullName = fullName,
+                Email = email,
+                Phone = phone,
+                // Same hashing as registration (AuthService)
+                PasswordHash = BCrypt.Net.BCrypt.HashPassword(temporaryPassword),
+                Role = role,
+                IsActive = true,
+                JobTitle = BuildJobTitle(role, district),
+                CreatedAt = DateTime.UtcNow
+            };
+
+            await using var tx = await db.Database.BeginTransactionAsync(ct);
+            try
+            {
+                db.Users.Add(user);
+                await db.SaveChangesAsync(ct);
+
+                AddAudit(adminUserId, user.Id, "CreateUser",
+                    $"Created {role} account for {user.FullName} ({user.Email})"
+                    + (district is null ? "" : $" · district {district}"));
+
+                await db.SaveChangesAsync(ct);
+                await tx.CommitAsync(ct);
+            }
+            catch (DbUpdateException ex) when (IsUniqueConstraintViolation(ex))
+            {
+                await tx.RollbackAsync(ct);
+                return new(AdminUsersOutcome.Conflict, "Email is already in use.");
+            }
+
+            var dto = ToDto(new UserRow(user.Id, user.FullName, user.Email, user.Phone, user.Role, user.IsActive,
+                user.JobTitle, user.CreatedAt, user.LastLoginAt, null, null, null, null, null, null, 0));
+
+            return new(AdminUsersOutcome.Success, "User created.",
+                new CreatedAdminUserResponse(dto, temporaryPassword,
+                    "User created. Share the temporary password securely – it will not be shown again."));
+        }
+
+        // =================================================================
+        // Change role (Agent <-> Admin)
+        // =================================================================
+
+        public async Task<AdminUsersResult<ChangeUserRoleResponse>> ChangeRoleAsync(
+            int adminUserId, int userId, ChangeUserRoleRequest req, CancellationToken ct = default)
+        {
+            var newRole = Normalize(req.Role, null, StaffRoles);
+            if (newRole is null)
+                return new(AdminUsersOutcome.BadRequest, "role must be Agent or Admin.");
+
+            var newDistrict = string.IsNullOrWhiteSpace(req.District) ? null : req.District.Trim();
+            if (newRole == "Agent" && newDistrict is null)
+                return new(AdminUsersOutcome.BadRequest, "district is required when the new role is Agent.");
+            if (newDistrict is { Length: > 60 })
+                return new(AdminUsersOutcome.BadRequest, "district must be 60 characters or fewer.");
+
+            var user = await db.Users.FirstOrDefaultAsync(u => u.Id == userId, ct);
+            if (user is null)
+                return new(AdminUsersOutcome.NotFound, "User not found.");
+
+            if (user.Id == adminUserId)
+                return new(AdminUsersOutcome.BadRequest, "You can't change your own role.");
+
+            if (!StaffRoles.Contains(user.Role))
+                return new(AdminUsersOutcome.BadRequest,
+                    $"Only Agent or Admin users can have their role changed. This user is a {user.Role}.");
+
+            if (user.Role == newRole)
+                return new(AdminUsersOutcome.BadRequest, $"User is already {newRole}.");
+
+            var previousRole = user.Role;
+            var previousDistrict = previousRole == "Agent" ? ExtractDistrict(user.JobTitle) : null;
+
+            user.Role = newRole;
+            // Agent district lives in JobTitle ("Field agent · X"); no extra column.
+            user.JobTitle = BuildJobTitle(newRole, newDistrict);
+
+            var summary = $"{previousRole} → {newRole} for {user.FullName} ({user.Email})";
+            if (previousDistrict is not null)
+                summary += $" · was agent in {previousDistrict}";
+            if (newRole == "Agent")
+                summary += $" · district {newDistrict}";
+
+            AddAudit(adminUserId, user.Id, "ChangeUserRole", summary);
+
+            await db.SaveChangesAsync(ct);
+
+            var assigned = newRole == "Agent"
+                ? await db.AgentFarmerAssignments.CountAsync(a => a.AgentId == user.Id, ct)
+                : 0;
+
+            var dto = ToDto(new UserRow(user.Id, user.FullName, user.Email, user.Phone, user.Role, user.IsActive,
+                user.JobTitle, user.CreatedAt, user.LastLoginAt, null, null, null, null, null, null, assigned));
+
+            return new(AdminUsersOutcome.Success, "Role updated.",
+                new ChangeUserRoleResponse(dto, previousRole, $"Role changed from {previousRole} to {newRole}."));
+        }
+
+        // =================================================================
+        // Helpers
+        // =================================================================
+
+        private sealed record UserRow(
+            int Id,
+            string FullName,
+            string? Email,
+            string? Phone,
+            string Role,
+            bool IsActive,
+            string? JobTitle,
+            DateTime CreatedAt,
+            DateTime? LastLoginAt,
+            string? BusinessName,
+            string? BusinessCity,
+            string? BusinessStatus,
+            string? FarmName,
+            string? FarmDistrict,
+            string? FarmStatus,
+            int AssignedFarmers);
+
+        private static AdminUserItemDto ToDto(UserRow r)
+        {
+            string? organisation = null;
+            string? district = null;
+            int? assigned = null;
+            string? verificationStatus = null;   // only buyers and farmers are verified
+
+            switch (r.Role)
+            {
+                case "Buyer":
+                    organisation = r.BusinessName;
+                    district = r.BusinessCity;
+                    verificationStatus = r.BusinessStatus ?? "Pending";
+                    break;
+                case "Farmer":
+                    organisation = r.FarmName;
+                    district = r.FarmDistrict;
+                    verificationStatus = r.FarmStatus ?? "Unverified";
+                    break;
+                case "Agent":
+                    district = ExtractDistrict(r.JobTitle);
+                    assigned = r.AssignedFarmers;
+                    var farmersLabel = r.AssignedFarmers == 1 ? "farmer" : "farmers";
+                    organisation = district is null
+                        ? $"{r.AssignedFarmers} {farmersLabel}"
+                        : $"{district} · {r.AssignedFarmers} {farmersLabel}";
+                    break;
+            }
+
+            var status = !r.IsActive ? "Suspended"
+                : verificationStatus is null or "Verified" ? "Active"
+                : verificationStatus == "Rejected" ? "Rejected"
+                : "Pending";   // business "Pending" / farm "Unverified"
+
+            return new AdminUserItemDto(r.Id, r.FullName, r.Email, r.Phone, r.Role, organisation, district,
+                assigned, status, r.CreatedAt, r.LastLoginAt);
+        }
+
+        private static string BuildJobTitle(string role, string? district) =>
+            role == "Agent" ? $"{AgentTitlePrefix}{DistrictSeparator}{district}" : AdminTitle;
+
+        // "Field agent · Nyagatare" -> "Nyagatare" (same convention as AgentService)
+        private static string? ExtractDistrict(string? jobTitle)
+        {
+            if (string.IsNullOrWhiteSpace(jobTitle))
+                return null;
+
+            var idx = jobTitle.LastIndexOf('·');
+            if (idx < 0 || idx == jobTitle.Length - 1)
+                return null;
+
+            var district = jobTitle[(idx + 1)..].Trim();
+            return district.Length == 0 ? null : district;
+        }
+
+        private static string GenerateTemporaryPassword()
+        {
+            // No look-alike characters (0/O, 1/l/I). Guaranteed upper, lower, digit and symbol.
+            const string upper = "ABCDEFGHJKLMNPQRSTUVWXYZ";
+            const string lower = "abcdefghijkmnpqrstuvwxyz";
+            const string digits = "23456789";
+            const string symbols = "!@#$%*?";
+            const string all = upper + lower + digits + symbols;
+            const int length = 12;
+
+            var chars = new char[length];
+            chars[0] = upper[RandomNumberGenerator.GetInt32(upper.Length)];
+            chars[1] = lower[RandomNumberGenerator.GetInt32(lower.Length)];
+            chars[2] = digits[RandomNumberGenerator.GetInt32(digits.Length)];
+            chars[3] = symbols[RandomNumberGenerator.GetInt32(symbols.Length)];
+            for (var i = 4; i < length; i++)
+                chars[i] = all[RandomNumberGenerator.GetInt32(all.Length)];
+
+            RandomNumberGenerator.Shuffle(chars.AsSpan());
+            return new string(chars);
+        }
+
+        // RFC 4180 quoting + neutralise spreadsheet formulas (=, +, -, @ at the start of a cell).
+        private static string Csv(string? value)
+        {
+            if (string.IsNullOrEmpty(value))
+                return "";
+
+            var v = value;
+            var looksLikePhone = v.Length > 1 && v[0] == '+' && v[1..].All(c => char.IsDigit(c) || c == ' ');
+            if (!looksLikePhone && v[0] is '=' or '+' or '-' or '@' or '\t' or '\r')
+                v = "'" + v;
+
+            return v.IndexOfAny([',', '"', '\n', '\r']) >= 0
+                ? $"\"{v.Replace("\"", "\"\"")}\""
+                : v;
+        }
+
+        private static bool IsValidEmail(string email) =>
+            MailAddress.TryCreate(email, out var addr) && addr.Address == email;
+
+        private static string? Normalize(string? value, string? defaultValue, string[] allowed)
+        {
+            if (string.IsNullOrWhiteSpace(value))
+                return defaultValue;
+
+            return allowed.FirstOrDefault(a => a.Equals(value.Trim(), StringComparison.OrdinalIgnoreCase));
+        }
+
+        private void AddAudit(int actorUserId, int targetUserId, string action, string summary)
+        {
+            db.AuditLogs.Add(new AuditLog
+            {
+                ActorUserId = actorUserId,
+                Entity = "AppUser",
+                EntityId = targetUserId.ToString(),
+                Action = action,
+                Summary = summary.Length > 500 ? summary[..500] : summary,
+                Result = "Success"
+            });
+        }
+
+        private static bool IsUniqueConstraintViolation(DbUpdateException ex) =>
+            ex.InnerException is SqlException { Number: 2601 or 2627 };
+    }
+}
