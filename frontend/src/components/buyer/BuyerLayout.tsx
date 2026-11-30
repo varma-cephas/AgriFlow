@@ -92,14 +92,10 @@ export const BuyerLayout: React.FC<BuyerLayoutProps> = ({
                 <span>Marketplace</span>
               </NavLink>
 
-              <button
-                type="button"
-                onClick={() => onComingSoon?.('My orders')}
-                className={`w-full cursor-pointer ${navClass(false)}`}
-              >
+              <NavLink to="/buyer/orders" className={({ isActive }) => navClass(isActive)}>
                 <Truck className="w-4 h-4 shrink-0" />
                 <span>My orders</span>
-              </button>
+              </NavLink>
 
               <button
                 type="button"
