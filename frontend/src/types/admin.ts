@@ -215,3 +215,76 @@ export interface ChangeUserRoleResponse {
   previousRole: string;
   message: string;
 }
+
+// ---------- Agent assignments (D4) ----------
+
+export interface AssignmentKpis {
+  assignedFarmers: number;
+  farmersWithoutAgent: number;
+  activeAgents: number;
+  avgFarmersPerAgent: number;
+}
+
+export interface AssignedFarmer {
+  farmerId: number;
+  fullName: string;
+  farmName: string;
+  district: string;
+  sector: string;
+  verificationStatus: string;
+  assignedAt: string;
+}
+
+export interface AgentAssignments {
+  id: number;
+  fullName: string;
+  email: string | null;
+  phone: string | null;
+  district: string | null;
+  isActive: boolean;
+  lastLoginAt: string | null;
+  farmerCount: number;
+  farmers: AssignedFarmer[];
+}
+
+export interface UnassignedFarmer {
+  farmerId: number;
+  fullName: string;
+  farmName: string;
+  district: string;
+  sector: string;
+  verificationStatus: string;
+}
+
+export interface AssignmentsOverview {
+  kpis: AssignmentKpis;
+  agents: AgentAssignments[];
+  unassignedFarmers: UnassignedFarmer[];
+}
+
+export interface AssignFarmersPayload {
+  agentId: number;
+  farmerIds: number[];
+}
+
+export type FarmerAssignmentStatus = 'New' | 'Moved' | 'Unchanged';
+
+export interface FarmerAssignmentResult {
+  farmerId: number;
+  farmerName: string;
+  status: FarmerAssignmentStatus;
+  previousAgentId: number | null;
+  previousAgentName: string | null;
+}
+
+export interface AssignFarmersResponse {
+  agentId: number;
+  agentName: string;
+  results: FarmerAssignmentResult[];
+}
+
+export interface RemoveAssignmentResponse {
+  message: string;
+  farmerId: number;
+  previousAgentId: number;
+}

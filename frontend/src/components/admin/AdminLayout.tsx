@@ -39,7 +39,7 @@ const NAV_ITEMS: NavItem[] = [
   { label: 'Overview', icon: House },
   { label: 'Verification', icon: ShieldCheck, to: '/admin/verification' },
   { label: 'Users & roles', icon: Users, to: '/admin/users' },
-  { label: 'Agent assignments', icon: LinkIcon },
+  { label: 'Agent assignments', icon: LinkIcon, to: '/admin/assignments' },
   { label: 'Moderation', icon: Flag },
   { label: 'Orders & disputes', icon: TriangleAlert },
   { label: 'Audit log', icon: FileText },
