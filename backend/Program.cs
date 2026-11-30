@@ -26,6 +26,7 @@ builder.Services.AddScoped<IAuthService, AuthService>();
 
 builder.Services.AddScoped<IMarketplaceService, MarketplaceService>();
 builder.Services.AddScoped<IAgentService, AgentService>();
+builder.Services.AddScoped<IAdminVerificationService, AdminVerificationService>();
 
 
 // 3. Controllers & OpenAPI/Swagger
