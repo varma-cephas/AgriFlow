@@ -199,14 +199,13 @@ export const BuyerDashboard: React.FC = () => {
                   <Store className="w-3.5 h-3.5" />
                   Browse marketplace
                 </Link>
-                <button
-                  type="button"
-                  onClick={() => notify('My orders')}
+                <Link
+                  to="/buyer/orders"
                   className="inline-flex items-center gap-1.5 rounded-lg border border-white/25 bg-white/10 px-3 py-2 text-xs font-semibold text-white hover:bg-white/15 transition cursor-pointer"
                 >
                   <Truck className="w-3.5 h-3.5" />
                   View my orders
-                </button>
+                </Link>
               </div>
             </div>
 
@@ -356,13 +355,9 @@ export const BuyerDashboard: React.FC = () => {
           <section className="rounded-2xl border border-slate-200 bg-white p-5">
             <div className="flex items-center justify-between">
               <h2 className="text-sm font-bold text-slate-900">Recent orders</h2>
-              <button
-                type="button"
-                onClick={() => notify('All orders')}
-                className="text-xs font-semibold text-agri-700 hover:text-agri-900 cursor-pointer"
-              >
+              <Link to="/buyer/orders" className="text-xs font-semibold text-agri-700 hover:text-agri-900">
                 All orders
-              </button>
+              </Link>
             </div>
 
             {data.recentOrders.length === 0 ? (

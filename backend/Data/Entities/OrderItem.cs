@@ -24,6 +24,9 @@ namespace backend.Data.Entities
         [Required, MaxLength(10)]
         public string Status { get; set; } = "Placed";
 
+        [MaxLength(10)]
+        public string? CancelType { get; set; }
+
         public DateTime? ReservedAt { get; set; }
         [Column(TypeName = "decimal(12,2)")]
         public decimal? QtyAccepted { get; set; }
