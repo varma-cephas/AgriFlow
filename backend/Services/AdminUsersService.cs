@@ -4,8 +4,10 @@ using backend.Models.Admin;
 using backend.Services.Interfaces;
 using Microsoft.Data.SqlClient;
 using Microsoft.EntityFrameworkCore;
+using System.Globalization;
 using System.Net.Mail;
 using System.Security.Cryptography;
+using System.Text;
 
 namespace backend.Services
 {
@@ -18,17 +20,19 @@ namespace backend.Services
 
         private static readonly string[] ListRoles = ["All", "Farmer", "Buyer", "Agent", "Admin"];
         private static readonly string[] StaffRoles = ["Agent", "Admin"];
+        private static readonly string[] ListStatuses = ["All", "Active", "Pending", "Rejected", "Suspended"];
 
         // =================================================================
         // List
         // =================================================================
 
         public async Task<AdminUsersResult<AdminUserListResponse>> GetUsersAsync(
-            string? role, string? search, string? district, int page, int pageSize, CancellationToken ct = default)
+            string? role, string? search, string? district, string? status, int page, int pageSize,
+            CancellationToken ct = default)
         {
-            var normalizedRole = Normalize(role, "All", ListRoles);
-            if (normalizedRole is null)
-                return new(AdminUsersOutcome.BadRequest, "Role must be All, Farmer, Buyer, Agent or Admin.");
+            var (query, filterError) = BuildFilteredQuery(role, search, district, status);
+            if (query is null)
+                return new(AdminUsersOutcome.BadRequest, filterError!);
 
             if (page < 1)
                 return new(AdminUsersOutcome.BadRequest, "page must be 1 or greater.");
@@ -52,11 +56,105 @@ namespace backend.Services
 
             var now = DateTime.UtcNow;
             var monthStart = new DateTime(now.Year, now.Month, 1, 0, 0, 0, DateTimeKind.Utc);
-            var newThisMonth = await db.Users.AsNoTracking().CountAsync(u => u.CreatedAt >= monthStart, ct);
+            var newByRole = await db.Users
+                .AsNoTracking()
+                .Where(u => u.CreatedAt >= monthStart)
+                .GroupBy(u => u.Role)
+                .Select(g => new { Role = g.Key, Count = g.Count() })
+                .ToDictionaryAsync(x => x.Role, x => x.Count, ct);
 
-            var kpis = new UserKpisDto(counts.All, counts.Agent, newThisMonth, counts.Admin);
+            // Agent district lives in JobTitle, so distinct districts are counted in memory.
+            var agentTitles = await db.Users
+                .AsNoTracking()
+                .Where(u => u.Role == "Agent")
+                .Select(u => u.JobTitle)
+                .ToListAsync(ct);
+            var agentDistricts = agentTitles
+                .Select(ExtractDistrict)
+                .Where(d => d is not null)
+                .Distinct(StringComparer.OrdinalIgnoreCase)
+                .Count();
 
-            // Filtered query
+            var kpis = new UserKpisDto(
+                counts.All,
+                counts.Agent,
+                newByRole.Values.Sum(),
+                counts.Admin,
+                agentDistricts,
+                newByRole.GetValueOrDefault("Farmer"),
+                newByRole.GetValueOrDefault("Buyer"));
+
+            var totalItems = await query.CountAsync(ct);
+            var totalPages = (int)Math.Ceiling(totalItems / (double)pageSize);
+
+            var rows = await ProjectRows(query
+                    .OrderByDescending(u => u.CreatedAt)
+                    .ThenByDescending(u => u.Id)
+                    .Skip((page - 1) * pageSize)
+                    .Take(pageSize))
+                .ToListAsync(ct);
+
+            var items = rows.Select(ToDto).ToList();
+
+            return new(AdminUsersOutcome.Success, "OK",
+                new AdminUserListResponse(page, pageSize, totalItems, totalPages, counts, kpis, items));
+        }
+
+        // =================================================================
+        // Export (CSV, every row matching the filters)
+        // =================================================================
+
+        public async Task<AdminUsersResult<string>> ExportUsersCsvAsync(
+            string? role, string? search, string? district, string? status, CancellationToken ct = default)
+        {
+            var (query, filterError) = BuildFilteredQuery(role, search, district, status);
+            if (query is null)
+                return new(AdminUsersOutcome.BadRequest, filterError!);
+
+            var rows = await ProjectRows(query
+                    .OrderByDescending(u => u.CreatedAt)
+                    .ThenByDescending(u => u.Id))
+                .ToListAsync(ct);
+
+            var sb = new StringBuilder();
+            sb.AppendLine("Id,Full name,Email,Phone,Role,Organisation,District,Assigned farmers,Status,Created at (UTC),Last login (UTC)");
+
+            foreach (var item in rows.Select(ToDto))
+            {
+                sb.AppendJoin(',',
+                    item.Id.ToString(CultureInfo.InvariantCulture),
+                    Csv(item.FullName),
+                    Csv(item.Email),
+                    Csv(item.Phone),
+                    Csv(item.Role),
+                    Csv(item.Organisation),
+                    Csv(item.District),
+                    item.AssignedFarmers?.ToString(CultureInfo.InvariantCulture) ?? "",
+                    Csv(item.Status),
+                    item.CreatedAt.ToString("yyyy-MM-dd HH:mm", CultureInfo.InvariantCulture),
+                    item.LastLoginAt?.ToString("yyyy-MM-dd HH:mm", CultureInfo.InvariantCulture) ?? "");
+                sb.AppendLine();
+            }
+
+            return new(AdminUsersOutcome.Success, "OK", sb.ToString());
+        }
+
+        // =================================================================
+        // Shared query building
+        // =================================================================
+
+        // Returns (query, null) or (null, error message).
+        private (IQueryable<AppUser>? Query, string? Error) BuildFilteredQuery(
+            string? role, string? search, string? district, string? status)
+        {
+            var normalizedRole = Normalize(role, "All", ListRoles);
+            if (normalizedRole is null)
+                return (null, "Role must be All, Farmer, Buyer, Agent or Admin.");
+
+            var normalizedStatus = Normalize(status, "All", ListStatuses);
+            if (normalizedStatus is null)
+                return (null, "Status must be All, Active, Pending, Rejected or Suspended.");
+
             var query = db.Users.AsNoTracking().AsQueryable();
 
             if (normalizedRole != "All")
@@ -85,15 +183,28 @@ namespace backend.Services
                         && (u.JobTitle.EndsWith(agentSuffixSpaced) || u.JobTitle.EndsWith(agentSuffix))));
             }
 
-            var totalItems = await query.CountAsync(ct);
-            var totalPages = (int)Math.Ceiling(totalItems / (double)pageSize);
+            // Same rules as ToDto's status, expressed in SQL
+            query = normalizedStatus switch
+            {
+                "Suspended" => query.Where(u => !u.IsActive),
+                "Rejected" => query.Where(u => u.IsActive && (
+                    (u.Role == "Buyer" && u.BuyerBusiness != null && u.BuyerBusiness.VerificationStatus == "Rejected")
+                    || (u.Role == "Farmer" && u.FarmerProfile != null && u.FarmerProfile.VerificationStatus == "Rejected"))),
+                "Pending" => query.Where(u => u.IsActive && (
+                    (u.Role == "Buyer" && (u.BuyerBusiness == null || u.BuyerBusiness.VerificationStatus == "Pending"))
+                    || (u.Role == "Farmer" && (u.FarmerProfile == null || u.FarmerProfile.VerificationStatus == "Unverified")))),
+                "Active" => query.Where(u => u.IsActive && (
+                    u.Role == "Agent" || u.Role == "Admin"
+                    || (u.Role == "Buyer" && u.BuyerBusiness != null && u.BuyerBusiness.VerificationStatus == "Verified")
+                    || (u.Role == "Farmer" && u.FarmerProfile != null && u.FarmerProfile.VerificationStatus == "Verified"))),
+                _ => query
+            };
 
-            var rows = await query
-                .OrderByDescending(u => u.CreatedAt)
-                .ThenByDescending(u => u.Id)
-                .Skip((page - 1) * pageSize)
-                .Take(pageSize)
-                .Select(u => new UserRow(
+            return (query, null);
+        }
+
+        private IQueryable<UserRow> ProjectRows(IQueryable<AppUser> query) =>
+            query.Select(u => new UserRow(
                     u.Id,
                     u.FullName,
                     u.Email,
@@ -109,14 +220,7 @@ namespace backend.Services
                     u.FarmerProfile != null ? u.FarmerProfile.FarmName : null,
                     u.FarmerProfile != null ? u.FarmerProfile.District : null,
                     u.FarmerProfile != null ? u.FarmerProfile.VerificationStatus : null,
-                    db.AgentFarmerAssignments.Count(a => a.AgentId == u.Id)))
-                .ToListAsync(ct);
-
-            var items = rows.Select(ToDto).ToList();
-
-            return new(AdminUsersOutcome.Success, "OK",
-                new AdminUserListResponse(page, pageSize, totalItems, totalPages, counts, kpis, items));
-        }
+                    db.AgentFarmerAssignments.Count(a => a.AgentId == u.Id)));
 
         // =================================================================
         // Create (Agent / Admin)
@@ -350,6 +454,22 @@ namespace backend.Services
 
             RandomNumberGenerator.Shuffle(chars.AsSpan());
             return new string(chars);
+        }
+
+        // RFC 4180 quoting + neutralise spreadsheet formulas (=, +, -, @ at the start of a cell).
+        private static string Csv(string? value)
+        {
+            if (string.IsNullOrEmpty(value))
+                return "";
+
+            var v = value;
+            var looksLikePhone = v.Length > 1 && v[0] == '+' && v[1..].All(c => char.IsDigit(c) || c == ' ');
+            if (!looksLikePhone && v[0] is '=' or '+' or '-' or '@' or '\t' or '\r')
+                v = "'" + v;
+
+            return v.IndexOfAny([',', '"', '\n', '\r']) >= 0
+                ? $"\"{v.Replace("\"", "\"\"")}\""
+                : v;
         }
 
         private static bool IsValidEmail(string email) =>

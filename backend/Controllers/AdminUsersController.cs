@@ -22,16 +22,37 @@ namespace backend.Controllers
             _ => BadRequest(new { message = result.Message })
         };
 
-        // GET /api/admin/users?role=All&search=&district=&page=1&pageSize=20
+        // GET /api/admin/users?role=All&search=&district=&status=All&page=1&pageSize=20
         [HttpGet]
         public async Task<IActionResult> GetUsers(
             [FromQuery] string? role,
             [FromQuery] string? search,
             [FromQuery] string? district,
+            [FromQuery] string? status,
             [FromQuery] int page = 1,
             [FromQuery] int pageSize = 20,
             CancellationToken ct = default) =>
-            ToActionResult(await usersService.GetUsersAsync(role, search, district, page, pageSize, ct));
+            ToActionResult(await usersService.GetUsersAsync(role, search, district, status, page, pageSize, ct));
+
+        // GET /api/admin/users/export?role=&search=&district=&status=  – CSV of every matching user
+        [HttpGet("export")]
+        public async Task<IActionResult> ExportUsers(
+            [FromQuery] string? role,
+            [FromQuery] string? search,
+            [FromQuery] string? district,
+            [FromQuery] string? status,
+            CancellationToken ct = default)
+        {
+            var result = await usersService.ExportUsersCsvAsync(role, search, district, status, ct);
+            if (result.Outcome != AdminUsersOutcome.Success)
+                return ToActionResult(result);
+
+            // UTF-8 BOM so Excel shows names like "Mukamana" with accents correctly
+            var bytes = System.Text.Encoding.UTF8.GetPreamble()
+                .Concat(System.Text.Encoding.UTF8.GetBytes(result.Data!))
+                .ToArray();
+            return File(bytes, "text/csv", $"agriflow-users-{DateTime.UtcNow:yyyyMMdd}.csv");
+        }
 
         // POST /api/admin/users  – creates an Agent or Admin with a one-time temporary password
         [HttpPost]

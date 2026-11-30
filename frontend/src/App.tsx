@@ -14,6 +14,7 @@ import { AgentFarmVisitsPage } from './pages/agent/AgentVisitsFarmPage';
 import { AgentRegisterFarmerPage } from './pages/agent/AgentRegisterFarmerPage';
 import { AgentAuditLogPage } from './pages/agent/AgentAuditLogPage';
 import { AdminVerificationPage } from './pages/admin/AdminVerificationPage';
+import { AdminUsersPage } from './pages/admin/AdminUsersPage';
 
 export function App() {
   return (
@@ -105,6 +106,15 @@ export function App() {
             element={
               <ProtectedRoute allowedRoles={['Admin']}>
                 <AdminVerificationPage />
+              </ProtectedRoute>
+            }
+          />
+
+          <Route
+            path="/admin/users"
+            element={
+              <ProtectedRoute allowedRoles={['Admin']}>
+                <AdminUsersPage />
               </ProtectedRoute>
             }
           />

@@ -35,7 +35,15 @@ namespace backend.Models.Admin
 
     public record UserRoleCountsDto(int All, int Farmer, int Buyer, int Agent, int Admin);
 
-    public record UserKpisDto(int TotalAccounts, int Agents, int NewThisMonth, int Admins);
+    public record UserKpisDto(
+        int TotalAccounts,
+        int Agents,
+        int NewThisMonth,
+        int Admins,
+        int AgentDistricts,        // distinct districts across agents
+        int NewFarmersThisMonth,
+        int NewBuyersThisMonth
+    );
 
     public record AdminUserListResponse(
         int Page,

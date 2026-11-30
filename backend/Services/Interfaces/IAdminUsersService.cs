@@ -5,7 +5,11 @@ namespace backend.Services.Interfaces
     public interface IAdminUsersService
     {
         Task<AdminUsersResult<AdminUserListResponse>> GetUsersAsync(
-            string? role, string? search, string? district, int page, int pageSize, CancellationToken ct = default);
+            string? role, string? search, string? district, string? status, int page, int pageSize,
+            CancellationToken ct = default);
+
+        Task<AdminUsersResult<string>> ExportUsersCsvAsync(
+            string? role, string? search, string? district, string? status, CancellationToken ct = default);
 
         Task<AdminUsersResult<CreatedAdminUserResponse>> CreateUserAsync(
             int adminUserId, CreateAdminUserRequest req, CancellationToken ct = default);
