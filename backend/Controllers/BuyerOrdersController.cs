@@ -47,5 +47,15 @@ namespace backend.Controllers
         [HttpPost("{orderId:int}/cancel")]
         public async Task<IActionResult> CancelOrder(int orderId, [FromBody] CancelOrderRequest req, CancellationToken ct) =>
             ToActionResult(await ordersService.CancelOrderAsync(GetCurrentUserId(), orderId, req?.Reason, ct));
+
+        // GET /api/buyer/orders/{orderId}  – order details, items, timeline and invoice
+        [HttpGet("{orderId:int}")]
+        public async Task<IActionResult> GetOrderDetails(int orderId, CancellationToken ct) =>
+            ToActionResult(await ordersService.GetOrderDetailsAsync(GetCurrentUserId(), orderId, ct));
+
+        // POST /api/buyer/orders/{orderId}/delivery-check  – { items: [{ orderItemId, qtyAccepted, qtyRejected, rejectReason, note }] }
+        [HttpPost("{orderId:int}/delivery-check")]
+        public async Task<IActionResult> DeliveryCheck(int orderId, [FromBody] DeliveryCheckRequest req, CancellationToken ct) =>
+            ToActionResult(await ordersService.DeliveryCheckAsync(GetCurrentUserId(), orderId, req, ct));
     }
 }

@@ -2,6 +2,7 @@ using backend.Data;
 using backend.Data.Entities;
 using backend.Models.Buyer;
 using backend.Services.Interfaces;
+using Microsoft.Data.SqlClient;
 using Microsoft.EntityFrameworkCore;
 using System.Globalization;
 using System.Text;
@@ -264,6 +265,219 @@ namespace backend.Services
 
             var row = await BaseRows(businessId.Value).FirstAsync(r => r.OrderId == order.Id, ct);
             return new(BuyerOrdersOutcome.Success, "Order cancelled.", ToDto(row));
+        }
+
+        // =================================================================
+        // GET /api/buyer/orders/{orderId}
+        // =================================================================
+        public async Task<BuyerOrdersResult<BuyerOrderDetailsDto>> GetOrderDetailsAsync(
+            int buyerUserId, int orderId, CancellationToken ct = default)
+        {
+            var businessId = await GetBusinessIdAsync(buyerUserId, ct);
+            if (businessId is null)
+                return new(BuyerOrdersOutcome.Forbidden, "Your account is not linked to a business.");
+
+            var order = await db.Orders
+                .AsNoTracking()
+                .FirstOrDefaultAsync(o => o.Id == orderId && o.BuyerBusinessId == businessId.Value, ct);
+            if (order is null)
+                return new(BuyerOrdersOutcome.NotFound, "Order not found.");
+
+            var items = await (
+                from i in db.OrderItems
+                join l in db.Listings on i.ListingId equals l.Id
+                join c in db.Crops on l.CropId equals c.Id
+                join f in db.FarmerProfiles on l.FarmerId equals f.UserId
+                join u in db.Users on f.UserId equals u.Id
+                where i.OrderId == order.Id
+                orderby i.Id
+                select new
+                {
+                    Item = new OrderItemDetailDto(
+                        i.Id, c.Name, l.Grade, l.Unit, i.UnitPrice,
+                        i.QtyRequested, i.QtyConfirmed, i.QtyDispatched,
+                        i.QtyAccepted, i.QtyRejected, i.RejectReason, i.VehicleInfo, i.Status),
+                    Farm = new OrderFarmDto(f.FarmName, u.FullName, f.District),
+                    i.ConfirmedAt,
+                    i.DispatchedAt,
+                    i.DeliveredAt
+                }).ToListAsync(ct);
+
+            var invoice = await db.Invoices
+                .AsNoTracking()
+                .Where(inv => inv.OrderId == order.Id)
+                .Select(inv => new InvoiceSummaryDto(inv.InvoiceNumber, inv.Amount, inv.Status, inv.DueDate))
+                .FirstOrDefaultAsync(ct);
+
+            var timeline = new OrderTimelineDto(
+                order.CreatedAt,
+                items.Min(x => x.ConfirmedAt),
+                items.Min(x => x.DispatchedAt),
+                items.Max(x => x.DeliveredAt));
+
+            var dto = new BuyerOrderDetailsDto(
+                order.Id,
+                order.OrderNumber,
+                order.Status,
+                order.TotalAmount,
+                items.FirstOrDefault()?.Farm,
+                items.Select(x => x.Item).ToList(),
+                order.DeliveryDate,
+                order.DeliveryAddress,
+                items.Select(x => x.Item.VehicleInfo).FirstOrDefault(v => !string.IsNullOrWhiteSpace(v)),
+                timeline,
+                invoice,
+                CanCheckDelivery: invoice is null && items.Any(x => x.Item.Status == "Dispatched"));
+
+            return new(BuyerOrdersOutcome.Success, "OK", dto);
+        }
+
+        // =================================================================
+        // POST /api/buyer/orders/{orderId}/delivery-check
+        // =================================================================
+        public async Task<BuyerOrdersResult<DeliveryCheckResultDto>> DeliveryCheckAsync(
+            int buyerUserId, int orderId, DeliveryCheckRequest? req, CancellationToken ct = default)
+        {
+            var businessId = await GetBusinessIdAsync(buyerUserId, ct);
+            if (businessId is null)
+                return new(BuyerOrdersOutcome.Forbidden, "Your account is not linked to a business.");
+
+            await using var tx = await db.Database.BeginTransactionAsync(ct);
+
+            var order = await db.Orders
+                .FirstOrDefaultAsync(o => o.Id == orderId && o.BuyerBusinessId == businessId.Value, ct);
+            if (order is null)
+                return new(BuyerOrdersOutcome.NotFound, "Order not found.");
+
+            // ---- a second check on the same order ----
+            if (order.Status == "Delivered" || await db.Invoices.AnyAsync(inv => inv.OrderId == order.Id, ct))
+                return new(BuyerOrdersOutcome.Conflict, "The delivery for this order has already been checked.");
+
+            // ---- request shape ----
+            var lines = req?.Items;
+            if (lines is null || lines.Count == 0)
+                return new(BuyerOrdersOutcome.BadRequest, "Add at least one item to the delivery check.");
+            if (lines.Select(l => l.OrderItemId).Distinct().Count() != lines.Count)
+                return new(BuyerOrdersOutcome.BadRequest, "Each order item can appear only once.");
+
+            var items = await db.OrderItems
+                .Include(i => i.Listing)
+                .Where(i => i.OrderId == order.Id)
+                .ToListAsync(ct);
+            var byId = items.ToDictionary(i => i.Id);
+
+            // ---- rules per line ----
+            foreach (var line in lines)
+            {
+                if (!byId.TryGetValue(line.OrderItemId, out var item))
+                    return new(BuyerOrdersOutcome.BadRequest, $"Order item {line.OrderItemId} is not part of this order.");
+
+                if (item.Status != "Dispatched")
+                    return new(BuyerOrdersOutcome.BadRequest,
+                        $"Order item {item.Id} is {item.Status}. Only dispatched items can be checked.");
+
+                if (line.QtyAccepted < 0 || line.QtyRejected < 0)
+                    return new(BuyerOrdersOutcome.BadRequest, "Quantities cannot be negative.");
+
+                if (decimal.Round(line.QtyAccepted, 2) != line.QtyAccepted ||
+                    decimal.Round(line.QtyRejected, 2) != line.QtyRejected)
+                    return new(BuyerOrdersOutcome.BadRequest, "Quantities can have at most 2 decimal places.");
+
+                var dispatched = item.QtyDispatched ?? 0;
+                if (line.QtyAccepted + line.QtyRejected != dispatched)
+                    return new(BuyerOrdersOutcome.BadRequest,
+                        $"Order item {item.Id}: accepted + rejected must equal the dispatched quantity ({dispatched:0.##} {item.Listing.Unit}).");
+
+                line.RejectReason = line.RejectReason?.Trim();
+                if (line.QtyRejected > 0 && string.IsNullOrEmpty(line.RejectReason))
+                    return new(BuyerOrdersOutcome.BadRequest, $"Order item {item.Id}: a reject reason is required when goods are rejected.");
+                if (line.RejectReason?.Length > 300)
+                    return new(BuyerOrdersOutcome.BadRequest, "Reject reason must be 300 characters or fewer.");
+            }
+
+            // One invoice per order, so every dispatched item must be checked together.
+            var missing = items.FirstOrDefault(i => i.Status == "Dispatched" && !lines.Any(l => l.OrderItemId == i.Id));
+            if (missing is not null)
+                return new(BuyerOrdersOutcome.BadRequest, $"Order item {missing.Id} is dispatched but missing from the delivery check.");
+
+            // ---- save the check (rejected goods are NOT returned to the listing) ----
+            var now = DateTime.UtcNow;
+            decimal amount = 0;
+            var summaryParts = new List<string>();
+
+            foreach (var line in lines)
+            {
+                var item = byId[line.OrderItemId];
+                item.QtyAccepted = line.QtyAccepted;
+                item.QtyRejected = line.QtyRejected;
+                item.RejectReason = line.QtyRejected > 0 ? line.RejectReason : null;
+                item.Status = "Delivered";
+                item.DeliveredAt = now;
+
+                amount += line.QtyAccepted * item.UnitPrice;
+
+                var part = $"#{item.Id} accepted {line.QtyAccepted:0.##}, rejected {line.QtyRejected:0.##} {item.Listing.Unit}";
+                if (line.QtyRejected > 0) part += $" ({line.RejectReason})";
+                if (!string.IsNullOrWhiteSpace(line.Note)) part += $", note: {line.Note.Trim()}";
+                summaryParts.Add(part);
+            }
+
+            order.Status = "Delivered";
+            order.UpdatedAt = now;
+
+            var invoice = new Invoice
+            {
+                InvoiceNumber = await NextInvoiceNumberAsync(ct),
+                OrderId = order.Id,
+                Amount = decimal.Round(amount, 2),
+                Status = "Unpaid",
+                IssuedAt = now,
+                DueDate = DateOnly.FromDateTime(now).AddDays(14)
+            };
+            db.Invoices.Add(invoice);
+
+            var summary = $"Delivery checked for order {order.OrderNumber}: {string.Join("; ", summaryParts)}. " +
+                          $"Invoice {invoice.InvoiceNumber} for {invoice.Amount:0.##} RWF.";
+            db.AuditLogs.Add(new AuditLog
+            {
+                ActorUserId = buyerUserId,
+                Entity = AuditEntity,
+                EntityId = order.Id.ToString(),
+                Action = "Delivery checked",
+                Summary = summary.Length > 500 ? summary[..500] : summary,
+                Result = "Success"
+            });
+
+            try
+            {
+                await db.SaveChangesAsync(ct);
+                await tx.CommitAsync(ct);
+            }
+            catch (DbUpdateException ex) when (ex.InnerException is SqlException { Number: 2601 or 2627 })
+            {
+                // UX_i_order (same order checked twice at once) or UX_i_number (invoice number race)
+                return new(BuyerOrdersOutcome.Conflict,
+                    "This delivery was checked at the same time by another request. Please refresh and try again.");
+            }
+
+            return new(BuyerOrdersOutcome.Success, "Delivery checked.",
+                new DeliveryCheckResultDto(invoice.InvoiceNumber, invoice.Amount, invoice.DueDate));
+        }
+
+        // INV-0001 style: next number above the highest numeric INV-#### (non-numeric ones are ignored).
+        private async Task<string> NextInvoiceNumberAsync(CancellationToken ct)
+        {
+            var numbers = await db.Invoices
+                .Where(i => i.InvoiceNumber.StartsWith("INV-"))
+                .Select(i => i.InvoiceNumber)
+                .ToListAsync(ct);
+
+            var max = numbers
+                .Select(n => int.TryParse(n.AsSpan(4), NumberStyles.None, CultureInfo.InvariantCulture, out var v) ? v : 0)
+                .DefaultIfEmpty(0)
+                .Max();
+
+            return $"INV-{max + 1:D4}";
         }
 
         // =================================================================
