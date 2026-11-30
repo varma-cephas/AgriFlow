@@ -28,6 +28,7 @@ builder.Services.AddScoped<IMarketplaceService, MarketplaceService>();
 
 builder.Services.AddScoped<IListingDetailService, ListingDetailService>();
 builder.Services.AddScoped<IOrderService, OrderService>();
+builder.Services.AddScoped<IReservationService, ReservationService>();
 
 builder.Services.AddScoped<IAgentService, AgentService>();
 builder.Services.AddScoped<IListingReportService, ListingReportService>();
