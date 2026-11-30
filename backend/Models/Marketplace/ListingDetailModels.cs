@@ -20,7 +20,9 @@ public record ListingTraceabilityDto(
     DateOnly? HarvestDate,
     decimal? HarvestAmount,
     string? HarvestUnit,
-    DateTime ListedAt);
+    DateTime ListedAt,
+    string BatchCode,           // e.g. B-017
+    string? FieldName);         // e.g. North field
 
 public record ListingDetailDto(
     int Id,
