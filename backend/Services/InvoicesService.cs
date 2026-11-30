@@ -16,10 +16,10 @@ namespace backend.Services
         // One invoice joined with its order (no items yet).
         private sealed record InvoiceHeader(
             int Id, string InvoiceNumber, DateTime IssuedAt, decimal Amount, string Status, DateOnly DueDate,
-            DateTime? PaidAt, int OrderId, string OrderNumber, int BuyerBusinessId, string BuyerBusiness);
+            DateTime? PaidAt, int OrderId, string OrderNumber, int BuyerBusinessId, string BuyerBusiness, string BuyerCity);
 
         private sealed record ItemRow(
-            int OrderId, int FarmerId, string FarmName, string Unit, decimal? QtyAccepted, decimal? QtyRejected);
+            int OrderId, int FarmerId, string FarmName, string CropName, string Unit, decimal? QtyAccepted, decimal? QtyRejected);
 
         // =================================================================
         // GET /api/buyer/invoices
@@ -45,10 +45,22 @@ namespace backend.Services
 
             var (today, weekEnd, monthStart) = Dates();
 
+            var unpaid = headers.Where(h => h.Status == "Unpaid").ToList();
+            var dueThisWeek = unpaid.Where(h => h.DueDate <= weekEnd).OrderBy(h => h.DueDate).ToList();
+            var overdue = unpaid.Where(h => h.DueDate < today).ToList();
+            var paidThisMonth = headers.Where(h => h.Status == "Paid" && h.PaidAt >= monthStart).ToList();
+
             var totals = new BuyerInvoiceTotals(
-                UnpaidTotal: headers.Where(h => h.Status == "Unpaid").Sum(h => h.Amount),
-                DueThisWeek: headers.Where(h => h.Status == "Unpaid" && h.DueDate <= weekEnd).Sum(h => h.Amount),
-                PaidThisMonth: headers.Where(h => h.Status == "Paid" && h.PaidAt >= monthStart).Sum(h => h.Amount));
+                UnpaidCount: unpaid.Count,
+                UnpaidTotal: unpaid.Sum(h => h.Amount),
+                DueThisWeekCount: dueThisWeek.Count,
+                DueThisWeek: dueThisWeek.Sum(h => h.Amount),
+                NextDueInvoiceNumber: dueThisWeek.FirstOrDefault()?.InvoiceNumber,
+                NextDueDate: dueThisWeek.FirstOrDefault()?.DueDate,
+                PaidThisMonthCount: paidThisMonth.Count,
+                PaidThisMonth: paidThisMonth.Sum(h => h.Amount),
+                OverdueCount: overdue.Count,
+                OverdueTotal: overdue.Sum(h => h.Amount));
 
             var rows = headers
                 .Where(h => status is null || h.Status == status)
@@ -59,15 +71,17 @@ namespace backend.Services
                     return new BuyerInvoiceRowDto(
                         h.Id, h.InvoiceNumber, h.IssuedAt, h.OrderId, h.OrderNumber,
                         FarmName: string.Join(", ", lines.Select(l => l.FarmName).Distinct()),
+                        CropName: string.Join(", ", lines.Select(l => l.CropName).Distinct()),
                         QtyAccepted: lines.Sum(l => l.QtyAccepted ?? 0),
                         QtyRejected: lines.Sum(l => l.QtyRejected ?? 0),
                         Unit: lines.FirstOrDefault()?.Unit ?? "",
                         h.Amount, h.DueDate,
-                        DisplayStatus(h.Status, h.DueDate, today));
+                        DisplayStatus(h.Status, h.DueDate, today),
+                        h.PaidAt);
                 })
                 .ToList();
 
-            return new(InvoicesOutcome.Success, "OK", new BuyerInvoicesResponse(totals, rows));
+            return new(InvoicesOutcome.Success, "OK", new BuyerInvoicesResponse(totals, Counts(headers), rows));
         }
 
         // =================================================================
@@ -94,10 +108,17 @@ namespace backend.Services
 
             var (today, _, monthStart) = Dates();
 
+            var paid = headers.Where(h => h.Status == "Paid" && h.PaidAt >= monthStart).ToList();
+            var waiting = headers.Where(h => h.Status == "Unpaid" && h.DueDate >= today).ToList();
+            var late = headers.Where(h => h.Status == "Unpaid" && h.DueDate < today).ToList();
+
             var totals = new FarmerInvoiceTotals(
-                PaidThisMonth: headers.Where(h => h.Status == "Paid" && h.PaidAt >= monthStart).Sum(h => h.Amount),
-                WaitingForPayment: headers.Where(h => h.Status == "Unpaid" && h.DueDate >= today).Sum(h => h.Amount),
-                Overdue: headers.Where(h => h.Status == "Unpaid" && h.DueDate < today).Sum(h => h.Amount));
+                PaidThisMonthCount: paid.Count,
+                PaidThisMonth: paid.Sum(h => h.Amount),
+                WaitingCount: waiting.Count,
+                WaitingForPayment: waiting.Sum(h => h.Amount),
+                OverdueCount: late.Count,
+                Overdue: late.Sum(h => h.Amount));
 
             var rows = headers
                 .Where(h => status is null || h.Status == status)
@@ -106,15 +127,17 @@ namespace backend.Services
                 {
                     var lines = itemsByOrder[h.OrderId].ToList();
                     return new FarmerInvoiceRowDto(
-                        h.Id, h.InvoiceNumber, h.BuyerBusiness, h.OrderId, h.OrderNumber,
+                        h.Id, h.InvoiceNumber, h.IssuedAt, h.BuyerBusiness, h.BuyerCity, h.OrderId, h.OrderNumber,
                         QtyAccepted: lines.Sum(l => l.QtyAccepted ?? 0),
+                        QtyRejected: lines.Sum(l => l.QtyRejected ?? 0),
                         Unit: lines.FirstOrDefault()?.Unit ?? "",
                         h.Amount, h.DueDate,
-                        DisplayStatus(h.Status, h.DueDate, today));
+                        DisplayStatus(h.Status, h.DueDate, today),
+                        h.PaidAt);
                 })
                 .ToList();
 
-            return new(InvoicesOutcome.Success, "OK", new FarmerInvoicesResponse(totals, rows));
+            return new(InvoicesOutcome.Success, "OK", new FarmerInvoicesResponse(totals, Counts(headers), rows));
         }
 
         // =================================================================
@@ -234,13 +257,13 @@ namespace backend.Services
             join o in db.Orders.AsNoTracking() on i.OrderId equals o.Id
             select new InvoiceHeader(
                 i.Id, i.InvoiceNumber, i.IssuedAt, i.Amount, i.Status, i.DueDate, i.PaidAt,
-                o.Id, o.OrderNumber, o.BuyerBusinessId, o.BuyerBusiness.Name);
+                o.Id, o.OrderNumber, o.BuyerBusinessId, o.BuyerBusiness.Name, o.BuyerBusiness.City);
 
         private static IQueryable<ItemRow> ItemRows(IQueryable<OrderItem> items) =>
             items.AsNoTracking()
                 .Where(oi => oi.Status != "Cancelled")
                 .Select(oi => new ItemRow(
-                    oi.OrderId, oi.Listing.FarmerId, oi.Listing.Farmer.FarmName, oi.Listing.Unit,
+                    oi.OrderId, oi.Listing.FarmerId, oi.Listing.Farmer.FarmName, oi.Listing.Crop.Name, oi.Listing.Unit,
                     oi.QtyAccepted, oi.QtyRejected));
 
         private async Task<int?> GetBusinessIdAsync(int userId, CancellationToken ct) =>
@@ -289,6 +312,9 @@ namespace backend.Services
                     return false;
             }
         }
+
+        private static InvoiceStatusCounts Counts(List<InvoiceHeader> headers) =>
+            new(headers.Count, headers.Count(h => h.Status == "Unpaid"), headers.Count(h => h.Status == "Paid"));
 
         // null = All
         private static bool TryParseStatus(string? value, out string? status)

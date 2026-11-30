@@ -28,40 +28,61 @@ namespace backend.Models.Invoices
         int OrderId,
         string OrderNumber,
         string FarmName,
+        string CropName,
         decimal QtyAccepted,
         decimal QtyRejected,
         string Unit,
         decimal Amount,          // RWF
         DateOnly DueDate,
-        string Status);          // Unpaid | Overdue | Paid
+        string Status,           // Unpaid | Overdue | Paid
+        DateTime? PaidAt);
 
     public record BuyerInvoiceTotals(
+        int UnpaidCount,
         decimal UnpaidTotal,
+        int DueThisWeekCount,
         decimal DueThisWeek,
-        decimal PaidThisMonth);
+        string? NextDueInvoiceNumber,   // earliest unpaid invoice due within 7 days
+        DateOnly? NextDueDate,
+        int PaidThisMonthCount,
+        decimal PaidThisMonth,
+        int OverdueCount,
+        decimal OverdueTotal);
 
-    public record BuyerInvoicesResponse(BuyerInvoiceTotals Totals, List<BuyerInvoiceRowDto> Invoices);
+    // Counts per tab; they ignore the status filter so the tabs stay stable.
+    public record InvoiceStatusCounts(int All, int Unpaid, int Paid);
+
+    public record BuyerInvoicesResponse(
+        BuyerInvoiceTotals Totals, InvoiceStatusCounts Counts, List<BuyerInvoiceRowDto> Invoices);
 
     // ---------- Farmer list ----------
 
     public record FarmerInvoiceRowDto(
         int Id,
         string InvoiceNumber,
+        DateTime IssuedAt,
         string BuyerBusiness,
+        string BuyerCity,
         int OrderId,
         string OrderNumber,
         decimal QtyAccepted,
+        decimal QtyRejected,
         string Unit,
         decimal Amount,          // RWF
         DateOnly DueDate,
-        string Status);          // Unpaid | Overdue | Paid
+        string Status,           // Unpaid | Overdue | Paid
+        DateTime? PaidAt);
 
     public record FarmerInvoiceTotals(
+        int PaidThisMonthCount,
         decimal PaidThisMonth,
+        int WaitingCount,
         decimal WaitingForPayment,
+        int OverdueCount,
         decimal Overdue);
 
-    public record FarmerInvoicesResponse(FarmerInvoiceTotals Totals, List<FarmerInvoiceRowDto> Invoices);
+    public record FarmerInvoicesResponse(
+        FarmerInvoiceTotals Totals, InvoiceStatusCounts Counts, List<FarmerInvoiceRowDto> Invoices);
 
     // ---------- Details ----------
 

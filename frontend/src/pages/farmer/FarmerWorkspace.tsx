@@ -18,7 +18,9 @@ export function FarmerWorkspace() {
   const navigate = useNavigate();
   const [menuOpen, setMenuOpen] = useState(false);
   const [today] = useState(() => new Date().toLocaleDateString('en-GB', { weekday: 'short', day: 'numeric', month: 'short', year: 'numeric' }).replace(',', ''));
-  const section = sections.find(item => item.path === pathname)?.label ?? 'Overview';
+  // Invoices live under Sales & orders (sidebar highlight + breadcrumb)
+  const onInvoices = pathname.startsWith('/farmer/invoices');
+  const section = onInvoices ? 'Sales & orders' : sections.find(item => item.path === pathname)?.label ?? 'Overview';
   const name = user?.fullName ?? 'Farmer';
   const initials = name.trim().split(/\s+/).slice(0, 2).map(part => part[0]).join('').toUpperCase();
   const navItem = 'flex items-center gap-3 rounded-lg px-3 py-2.5 text-sm font-medium';
@@ -39,7 +41,7 @@ export function FarmerWorkspace() {
         <nav aria-label="Farmer workspace" className="space-y-1">
           {sections.map(({ label, path, icon: Icon }) => path
             ? <NavLink key={label} end to={path} onClick={() => setMenuOpen(false)} className={({ isActive }) =>
-              `${navItem} ${isActive ? 'bg-white/15 text-white' : 'text-[#d4e5db] hover:bg-white/10'}`}>
+              `${navItem} ${isActive || (onInvoices && path === '/farmer/orders') ? 'bg-white/15 text-white' : 'text-[#d4e5db] hover:bg-white/10'}`}>
               <Icon size={17} /> {label}
             </NavLink>
             : <span key={label} aria-disabled="true" title="This section is unavailable" className={`${navItem} text-[#a7c6b3]`}>
@@ -66,7 +68,11 @@ export function FarmerWorkspace() {
         <nav aria-label="Breadcrumb" className="flex flex-wrap items-center gap-2 text-sm text-[#637169]">
           <NavLink to="/farmer/dashboard" className="hover:text-[#1e6b45] hover:underline">Farmer workspace</NavLink>
           <span aria-hidden="true">/</span>
-          <span aria-current="page">{section}</span>
+          {onInvoices
+            ? <><NavLink to="/farmer/orders" className="hover:text-[#1e6b45] hover:underline">{section}</NavLink>
+              <span aria-hidden="true">/</span>
+              <span aria-current="page">Invoices</span></>
+            : <span aria-current="page">{section}</span>}
         </nav>
         <div className="flex items-center gap-3">
           <label className="hidden w-64 items-center gap-2 rounded-[10px] border border-[#dde5de] px-3 py-2 text-sm text-[#637169] md:flex">

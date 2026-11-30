@@ -9,9 +9,12 @@ import { FarmerDashboard } from './pages/farmer/FarmerDashboard';
 import { FarmerListingsPage } from './pages/farmer/FarmerListings';
 import { FarmerOrdersPage } from './pages/farmer/FarmerOrders';
 import { FarmerWorkspace } from './pages/farmer/FarmerWorkspace';
+import { FarmerInvoicesPage } from './pages/farmer/FarmerInvoices';
 import { BuyerDashboard } from './pages/buyer/BuyerDashboard';
 import { BuyerOrdersPage } from './pages/buyer/BuyerOrdersPage';
 import { BuyerOrderDetailsPage } from './pages/buyer/BuyerOrderDetailsPage';
+import { BuyerInvoicesPage } from './pages/buyer/BuyerInvoicesPage';
+import { InvoiceDocumentPage } from './pages/InvoiceDocumentPage';
 import { AgentDashboard } from './pages/agent/AgentDashboard';
 import { NotFoundPage } from './pages/NotFoundPage';
 import { AgentFarmerSeedStockPage } from './pages/agent/AgentFarmerSeedStockPage';
@@ -55,7 +58,16 @@ export function App() {
             <Route path="dashboard" element={<FarmerDashboard />} />
             <Route path="listings" element={<FarmerListingsPage />} />
             <Route path="orders" element={<FarmerOrdersPage />} />
+            <Route path="invoices" element={<FarmerInvoicesPage />} />
           </Route>
+          <Route
+            path="/farmer/invoices/:invoiceId/receipt"
+            element={
+              <ProtectedRoute allowedRoles={['Farmer']}>
+                <InvoiceDocumentPage backTo="/farmer/invoices" backLabel="Back to invoices" />
+              </ProtectedRoute>
+            }
+          />
 
           <Route
             path="/buyer/dashboard"
@@ -94,6 +106,22 @@ export function App() {
             element={
               <ProtectedRoute allowedRoles={['Buyer']}>
                 <BuyerOrderDetailsPage />
+              </ProtectedRoute>
+            }
+          />
+          <Route
+            path="/buyer/invoices"
+            element={
+              <ProtectedRoute allowedRoles={['Buyer']}>
+                <BuyerInvoicesPage />
+              </ProtectedRoute>
+            }
+          />
+          <Route
+            path="/buyer/invoices/:invoiceId/receipt"
+            element={
+              <ProtectedRoute allowedRoles={['Buyer']}>
+                <InvoiceDocumentPage backTo="/buyer/invoices" backLabel="Back to invoices" />
               </ProtectedRoute>
             }
           />
