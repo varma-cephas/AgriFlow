@@ -1,7 +1,16 @@
 import React, { useCallback, useEffect, useRef, useState } from 'react';
 import { ArrowRight, ChevronDown, ChevronLeft, ChevronRight, Download, Search, Truck } from 'lucide-react';
+import { useNavigate } from 'react-router-dom';
 import { BuyerLayout } from '../../components/buyer/BuyerLayout';
 import { CancelOrderModal } from '../../components/buyer/CancelOrderModal';
+import {
+  cardClass,
+  cropTone,
+  formatQty,
+  formatRwf,
+  STATUS_TONES,
+  unitLabel,
+} from '../../components/buyer/orderFormat';
 import { buyerOrdersApi } from '../../api/buyerOrdersApi';
 import type {
   BuyerOrder,
@@ -17,25 +26,12 @@ const SEARCH_DEBOUNCE_MS = 300;
 
 // ---------- Formatting helpers ----------
 
-function formatQty(n: number): string {
-  return Number.isInteger(n) ? String(n) : n.toFixed(2).replace(/0+$/, '').replace(/\.$/, '');
-}
-
-function unitLabel(unit: string, qty: number): string {
-  if (qty === 1 || unit.endsWith('s')) return unit;
-  return `${unit}s`;
-}
-
 // "20 crates" or "50 of 60 bags" when the farm confirmed less than requested
 function quantityLabel(o: BuyerOrder): string {
   if (o.qtyConfirmed !== null && o.qtyConfirmed < o.qtyRequested) {
     return `${formatQty(o.qtyConfirmed)} of ${formatQty(o.qtyRequested)} ${unitLabel(o.unit, o.qtyRequested)}`;
   }
   return `${formatQty(o.qtyRequested)} ${unitLabel(o.unit, o.qtyRequested)}`;
-}
-
-function formatRwf(amount: number): string {
-  return `RWF ${Math.round(amount).toLocaleString('en-US')}`;
 }
 
 function shortDate(iso: string): string {
@@ -91,8 +87,6 @@ async function blobErrorMessage(err: any, fallback: string): Promise<string> {
 }
 
 // ---------- Presentational pieces ----------
-
-const cardClass = 'rounded-2xl bg-white border border-[#DDE5DE] shadow-[0_2px_8px_rgba(15,51,31,0.06)]';
 
 const actionLinkClass =
   'text-sm font-semibold text-[#1E6B45] hover:text-[#185A3A] hover:underline cursor-pointer whitespace-nowrap';
@@ -169,15 +163,6 @@ const FilterSelect: React.FC<FilterSelectProps> = ({ label, value, options, onCh
   </div>
 );
 
-const STATUS_TONES: Record<string, { pill: string; dot: string }> = {
-  Reserved: { pill: 'bg-[#E4EDFB] text-[#2558A8]', dot: 'bg-[#2558A8]' },
-  Placed: { pill: 'bg-[#E4EDFB] text-[#2558A8]', dot: 'bg-[#2558A8]' },
-  Confirmed: { pill: 'bg-[#E3F1E7] text-[#1E6B45]', dot: 'bg-[#1E6B45]' },
-  Dispatched: { pill: 'bg-[#FFF3D6] text-[#9A6B12]', dot: 'bg-[#9A6B12]' },
-  Delivered: { pill: 'bg-[#EFE9FB] text-[#6B46C1]', dot: 'bg-[#6B46C1]' },
-  Cancelled: { pill: 'bg-[#FBE6E3] text-[#B3392F]', dot: 'bg-[#B3392F]' },
-};
-
 const StatusCell: React.FC<{ order: BuyerOrder }> = ({ order }) => {
   const tone = STATUS_TONES[order.status] ?? STATUS_TONES.Placed;
   return (
@@ -190,20 +175,6 @@ const StatusCell: React.FC<{ order: BuyerOrder }> = ({ order }) => {
     </div>
   );
 };
-
-const CROP_TONES = [
-  'bg-[#FFF3D6] text-[#9A6B12]',
-  'bg-[#FBE6E3] text-[#B3392F]',
-  'bg-[#E3F1E7] text-[#1E6B45]',
-  'bg-[#E4EDFB] text-[#2558A8]',
-  'bg-[#EFE9FB] text-[#6B46C1]',
-];
-
-function cropTone(name: string): string {
-  let hash = 0;
-  for (const ch of name) hash = (hash * 31 + ch.charCodeAt(0)) >>> 0;
-  return CROP_TONES[hash % CROP_TONES.length];
-}
 
 const STATUS_PILLS: { key: BuyerOrderStatusFilter; countKey: keyof BuyerOrderStatusCounts }[] = [
   { key: 'All', countKey: 'all' },
@@ -228,6 +199,7 @@ const EMPTY_COUNTS: BuyerOrderStatusCounts = {
 // ---------- Page ----------
 
 export const BuyerOrdersPage: React.FC = () => {
+  const navigate = useNavigate();
   const [status, setStatus] = useState<BuyerOrderStatusFilter>('All');
   const [farm, setFarm] = useState('');
   const [dateRange, setDateRange] = useState<DateRange>('last90');
@@ -336,11 +308,13 @@ export const BuyerOrdersPage: React.FC = () => {
 
   const farmOptions = [{ value: '', label: 'All' }, ...(data?.farms ?? []).map((f) => ({ value: f, label: f }))];
 
+  const openOrder = (o: BuyerOrder) => navigate(`/buyer/orders/${o.id}`);
+
   const renderActions = (o: BuyerOrder) => {
     if (o.canCancel) {
       return (
         <div className="flex flex-col items-start gap-1">
-          <button type="button" onClick={() => comingSoon('Order details')} className={actionLinkClass}>
+          <button type="button" onClick={() => openOrder(o)} className={actionLinkClass}>
             View
           </button>
           <button
@@ -357,7 +331,7 @@ export const BuyerOrdersPage: React.FC = () => {
       return (
         <button
           type="button"
-          onClick={() => comingSoon('Delivery check')}
+          onClick={() => openOrder(o)}
           className={`${actionLinkClass} inline-flex items-center gap-1`}
         >
           Check delivery <ArrowRight className="w-4 h-4" />
@@ -372,7 +346,7 @@ export const BuyerOrdersPage: React.FC = () => {
       );
     }
     return (
-      <button type="button" onClick={() => comingSoon('Order details')} className={actionLinkClass}>
+      <button type="button" onClick={() => openOrder(o)} className={actionLinkClass}>
         View
       </button>
     );

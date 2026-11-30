@@ -24,7 +24,62 @@ namespace backend.Models.Buyer
         public string? Reason { get; set; }
     }
 
+    public class DeliveryCheckRequest
+    {
+        public List<DeliveryCheckItem>? Items { get; set; }
+    }
+
+    public class DeliveryCheckItem
+    {
+        public int OrderItemId { get; set; }
+        public decimal QtyAccepted { get; set; }
+        public decimal QtyRejected { get; set; }
+        public string? RejectReason { get; set; }
+        public string? Note { get; set; }
+    }
+
     // ---------- Responses ----------
+
+    public record OrderFarmDto(string Name, string Farmer, string District, string? Phone);
+
+    public record OrderItemDetailDto(
+        int OrderItemId,
+        string CropName,
+        string Grade,
+        string Unit,
+        decimal UnitPrice,
+        decimal QtyRequested,
+        decimal? QtyConfirmed,
+        decimal? QtyDispatched,
+        decimal? QtyAccepted,
+        decimal? QtyRejected,
+        string? RejectReason,
+        string? VehicleInfo,
+        string Status);
+
+    public record OrderTimelineDto(
+        DateTime PlacedAt,
+        DateTime? ConfirmedAt,
+        DateTime? DispatchedAt,
+        DateTime? DeliveredAt);
+
+    public record InvoiceSummaryDto(string InvoiceNumber, decimal Amount, string Status, DateOnly DueDate);
+
+    public record BuyerOrderDetailsDto(
+        int Id,
+        string OrderNumber,
+        string Status,
+        decimal TotalAmount,
+        OrderFarmDto? Farm,
+        IReadOnlyList<OrderItemDetailDto> Items,
+        DateOnly? DeliveryDate,
+        string DeliveryAddress,
+        string? VehicleInfo,
+        OrderTimelineDto Timeline,
+        InvoiceSummaryDto? Invoice,
+        bool CanCheckDelivery);
+
+    public record DeliveryCheckResultDto(string InvoiceNumber, decimal Amount, DateOnly DueDate);
 
     public record BuyerOrderDto(
         int Id,
