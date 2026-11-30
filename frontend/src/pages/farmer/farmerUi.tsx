@@ -1,13 +1,9 @@
 import { useEffect, useRef, useState } from 'react';
 import type { ReactNode } from 'react';
 import { isAxiosError } from 'axios';
-import { Search, X } from 'lucide-react';
+import { X } from 'lucide-react';
 
 // Small shared UI helpers for the farmer workspace pages.
-
-export const dateLabel = (value: string) => new Date(value.slice(0, 10) + 'T12:00:00').toLocaleDateString('en-GB', {
-  day: 'numeric', month: 'short', year: 'numeric',
-});
 
 export function useFarmerQuery<T>(load: (signal: AbortSignal) => Promise<T>) {
   const [attempt, setAttempt] = useState(0);
@@ -37,11 +33,9 @@ export function Badge({ children, tone = 'green' }: { children: ReactNode; tone?
   return <span className={'aw-badge aw-' + tone}>{children}</span>;
 }
 
-export function SearchField({ value, onChange, label }: { value: string; onChange: (value: string) => void; label: string }) {
-  return <label className="aw-search"><Search size={16} /><input type="search" value={value} onChange={event => onChange(event.target.value)} placeholder={label} aria-label={label} /></label>;
-}
-
-export function Modal({ title, children, onClose }: { title: string; children: ReactNode; onClose: () => void }) {
+export function Modal({ title, subtitle, icon, tone = 'green', children, onClose }: {
+  title: string; subtitle?: ReactNode; icon?: ReactNode; tone?: string; children: ReactNode; onClose: () => void;
+}) {
   const ref = useRef<HTMLDialogElement>(null);
   useEffect(() => {
     const dialog = ref.current;
@@ -50,7 +44,11 @@ export function Modal({ title, children, onClose }: { title: string; children: R
   }, []);
   return <dialog ref={ref} className="aw-modal" aria-label={title}
     onCancel={event => { event.preventDefault(); onClose(); }}>
-    <header><h2>{title}</h2><button type="button" aria-label="Close dialog" className="aw-icon-button" onClick={onClose}><X size={18} /></button></header>
+    <header>
+      {icon && <span aria-hidden="true" className={'aw-modal-icon aw-' + tone}>{icon}</span>}
+      <div className="aw-modal-title"><h2>{title}</h2>{subtitle && <p className="aw-muted">{subtitle}</p>}</div>
+      <button type="button" aria-label="Close dialog" className="aw-icon-button" onClick={onClose}><X size={18} /></button>
+    </header>
     {children}
   </dialog>;
 }

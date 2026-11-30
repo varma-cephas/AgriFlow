@@ -30,8 +30,9 @@ public class FarmerOrdersController(AppDbContext db) : ControllerBase
                     join listing in db.Listings.AsNoTracking() on item.ListingId equals listing.Id
                     join order in db.Orders.AsNoTracking() on item.OrderId equals order.Id
                     join business in db.BuyerBusinesses.AsNoTracking() on order.BuyerBusinessId equals business.Id
+                    join crop in db.Crops.AsNoTracking() on listing.CropId equals crop.Id
                     where listing.FarmerId == target.Value
-                    select new { item, listing, order, business };
+                    select new { item, listing, order, business, crop };
 
         if (string.Equals(status, "ToConfirm", StringComparison.OrdinalIgnoreCase))
             query = query.Where(x => x.item.Status == "Placed" || x.item.Status == "Reserved");
@@ -43,7 +44,7 @@ public class FarmerOrdersController(AppDbContext db) : ControllerBase
             itemId = x.item.Id,
             orderNumber = x.order.OrderNumber,
             buyer = new { business = x.business.Name, city = x.business.City },
-            item = new { listingId = x.listing.Id, listingCode = x.listing.ListingCode, cropId = x.listing.CropId, grade = x.listing.Grade, unit = x.listing.Unit },
+            item = new { listingId = x.listing.Id, listingCode = x.listing.ListingCode, cropId = x.listing.CropId, cropName = x.crop.Name, grade = x.listing.Grade, unit = x.listing.Unit },
             requestedQty = x.item.QtyRequested,
             confirmedQty = x.item.QtyConfirmed,
             dispatchedQty = x.item.QtyDispatched,
@@ -53,7 +54,8 @@ public class FarmerOrdersController(AppDbContext db) : ControllerBase
             status = x.item.Status,
             orderStatus = x.order.Status,
             vehicleInfo = x.item.VehicleInfo,
-            createdAt = x.order.CreatedAt
+            createdAt = x.order.CreatedAt,
+            reservedAt = x.item.ReservedAt
         }).ToListAsync(ct);
 
         var all = await (from item in db.OrderItems.AsNoTracking()
@@ -61,7 +63,17 @@ public class FarmerOrdersController(AppDbContext db) : ControllerBase
                          join order in db.Orders.AsNoTracking() on item.OrderId equals order.Id
                          where listing.FarmerId == target.Value
                          select new { item, order }).ToListAsync(ct);
-        var monthStart = new DateTime(DateTime.UtcNow.Year, DateTime.UtcNow.Month, 1);
+        var monthStart = new DateTime(DateTime.UtcNow.Year, DateTime.UtcNow.Month, 1, 0, 0, 0, DateTimeKind.Utc);
+
+        // Paid this month = this farmer's share of orders whose invoice was paid this month
+        var orderIds = all.Select(x => x.order.Id).Distinct().ToList();
+        var paidOrderIds = await db.Invoices.AsNoTracking()
+            .Where(i => orderIds.Contains(i.OrderId) && i.Status == "Paid" && i.PaidAt >= monthStart)
+            .Select(i => i.OrderId)
+            .Distinct()
+            .ToListAsync(ct);
+        var paidItems = all.Where(x => paidOrderIds.Contains(x.order.Id) && x.item.Status != "Cancelled").ToList();
+
         return Ok(new
         {
             orders = rows,
@@ -77,7 +89,8 @@ public class FarmerOrdersController(AppDbContext db) : ControllerBase
             totals = new
             {
                 toConfirmValueRwf = all.Where(x => x.item.Status == "Placed" || x.item.Status == "Reserved").Sum(x => x.item.QtyRequested * x.item.UnitPrice),
-                paidThisMonthRwf = all.Where(x => x.order.Status == "Paid" && x.order.CreatedAt >= monthStart).Sum(x => (x.item.QtyAccepted ?? x.item.QtyDispatched ?? x.item.QtyConfirmed ?? x.item.QtyRequested) * x.item.UnitPrice)
+                paidThisMonthRwf = paidItems.Sum(x => (x.item.QtyAccepted ?? x.item.QtyDispatched ?? x.item.QtyConfirmed ?? x.item.QtyRequested) * x.item.UnitPrice),
+                paidInvoicesThisMonth = paidOrderIds.Count
             }
         });
     }

@@ -47,7 +47,7 @@ public class FarmerListingsController(AppDbContext db) : ControllerBase
             {
                 id = x.l.Id,
                 listingCode = x.l.ListingCode,
-                batch = new { id = x.b.Id, code = x.b.BatchCode },
+                batch = new { id = x.b.Id, code = x.b.BatchCode, predictedHarvestDate = x.b.PredictedHarvestDate },
                 crop = new { id = x.c.Id, name = x.c.Name },
                 grade = x.l.Grade,
                 status = x.l.Status,
@@ -55,6 +55,7 @@ public class FarmerListingsController(AppDbContext db) : ControllerBase
                 pricePerUnit = x.l.PricePerUnit,
                 minimumOrder = x.l.MinOrderQty,
                 unit = x.l.Unit,
+                unitSizeKg = x.l.UnitSizeKg,
                 estimatedQuantity = x.l.EstimatedQty,
                 availableQuantity = x.l.AvailableQty,
                 reservedQuantity = x.l.ReservedQty,

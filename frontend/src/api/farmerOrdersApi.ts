@@ -1,4 +1,4 @@
-﻿import { isAxiosError } from 'axios';
+import { isAxiosError } from 'axios';
 import client from './axiosClient';
 
 export type OrderStatus = 'Placed' | 'Reserved' | 'Confirmed' | 'Dispatched' | 'Delivered' | 'Cancelled';
@@ -8,14 +8,15 @@ export interface FarmerOrder {
   itemId: number;
   orderNumber: string;
   buyer: { business: string; city: string };
-  item: { listingCode: string; cropId: number; grade: string; unit: string };
+  item: { listingId: number; listingCode: string; cropId: number; cropName: string; grade: string; unit: string };
   requestedQty: number;
   confirmedQty: number | null;
   dispatchedQty: number | null;
   valueRwf: number;
   unitPriceRwf: number;
   deliverBy: string | null;
-  createdAt?: string;
+  createdAt: string;
+  reservedAt: string | null;
   status: OrderStatus;
   vehicleInfo: string | null;
 }
@@ -23,7 +24,7 @@ export interface FarmerOrder {
 interface FarmerOrdersResponse {
   orders: FarmerOrder[];
   counts: Record<'total' | 'toConfirm' | 'confirmed' | 'dispatched' | 'delivered' | 'cancelled', number>;
-  totals: { toConfirmValueRwf: number; paidThisMonthRwf: number };
+  totals: { toConfirmValueRwf: number; paidThisMonthRwf: number; paidInvoicesThisMonth: number };
 }
 
 export type OrderChange =

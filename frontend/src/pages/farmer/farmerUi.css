@@ -64,7 +64,7 @@
 .aw-next:hover { background: #ffffff24; }
 .aw-next small { color: #d6ebdf; margin-top: 3px; }
 .aw-actions, .aw-modal footer { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin-top: 14px; }
-.aw-button { display: inline-flex; align-items: center; justify-content: center; gap: 7px; min-height: 37px; padding: 7px 12px; color: var(--aw-ink); border: 1px solid var(--aw-line); border-radius: 7px; background: #fff; font-weight: 630; cursor: pointer; white-space: normal; }
+.aw-button { display: inline-flex; align-items: center; justify-content: center; gap: 7px; min-height: 37px; padding: 7px 12px; color: var(--aw-ink); border: 1px solid var(--aw-line); border-radius: 10px; background: #fff; font-weight: 630; cursor: pointer; white-space: normal; }
 .aw-button:hover { background: #f0f6f2; }
 .aw-button:disabled { opacity: .55; cursor: not-allowed; }
 .aw-primary { color: white; background: var(--aw-green); border-color: var(--aw-green); }
@@ -142,11 +142,22 @@ a.aw-attention:hover .aw-attention-view { text-decoration: underline; }
 .aw-notice { display: flex; gap: 9px; align-items: flex-start; padding: 12px; border-radius: 8px; }
 .aw-notice svg { flex: none; }
 .aw-visit-note { white-space: pre-wrap; overflow-wrap: anywhere; }
-.aw-modal { box-sizing: border-box; width: min(440px, calc(100% - 32px)); max-height: calc(100dvh - 36px); margin: auto; padding: 18px; border: 1px solid var(--aw-line); border-radius: 13px; background: white; color: var(--aw-ink); box-shadow: 0 20px 65px #112d2350; }
+/* modal colours also needed when the page is not inside .aw */
+.aw-modal { --aw-ink: #1b2b22; --aw-muted: #637169; --aw-line: #dde5de; --aw-green: #1e6b45; }
+.aw-modal { box-sizing: border-box; width: min(560px, calc(100% - 32px)); max-height: calc(100dvh - 36px); margin: auto; padding: 24px 28px; border: 1px solid var(--aw-line); border-radius: 16px; background: white; color: var(--aw-ink); box-shadow: 0 20px 65px #112d2350; }
 .aw-modal::backdrop { background: #15291db0; }
-.aw-modal header { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
+.aw-modal header { display: flex; align-items: flex-start; gap: 14px; margin-bottom: 18px; }
+.aw-modal-icon { display: grid; flex: none; place-items: center; width: 44px; height: 44px; border-radius: 999px; }
+.aw-modal-title { flex: 1; min-width: 0; }
+.aw-modal-title h2 { margin: 0; font-size: 1.25rem; font-weight: 700; letter-spacing: -.01em; }
+.aw-modal-title p { margin-top: 4px; font-size: .9rem; line-height: 1.45; }
+.aw-modal .aw-icon-button { flex: none; padding: 4px; border-radius: 8px; color: var(--aw-muted); cursor: pointer; }
+.aw-modal .aw-icon-button:hover { background: #f0f6f2; }
+.aw-modal label { font-size: .82rem; font-weight: 650; }
+.aw-modal .aw-required { color: #b3392f; margin-left: 2px; }
 .aw-modal > .aw-muted { margin-bottom: 12px; }
-.aw-modal footer { justify-content: flex-end; }
+.aw-modal footer { justify-content: flex-end; margin-top: 22px; }
+.aw-modal footer .aw-button { min-height: 42px; padding: 8px 16px; }
 .aw-picker { display: grid; gap: 7px; margin-top: 10px; max-height: 40dvh; overflow-y: auto; }
 .aw-pick { display: flex; align-items: center; gap: 8px; padding: 7px 9px; border: 1px solid var(--aw-line); border-radius: 7px; cursor: pointer; }
 .aw-pick:has(input:checked) { background: #e2f0e7; border-color: #67a784; }

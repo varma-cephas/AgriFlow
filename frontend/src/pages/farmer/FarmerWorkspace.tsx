@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import { House, LogOut, Menu, Package, Sprout, Store, Tag, Truck, X } from 'lucide-react';
+import { Bell, House, LogOut, Menu, Package, Search, Sprout, Store, Tag, Truck, X } from 'lucide-react';
 import { NavLink, Outlet, useLocation, useNavigate } from 'react-router-dom';
 import { useAuth } from '../../context/AuthContext';
 
@@ -17,12 +17,13 @@ export function FarmerWorkspace() {
   const { pathname } = useLocation();
   const navigate = useNavigate();
   const [menuOpen, setMenuOpen] = useState(false);
+  const [today] = useState(() => new Date().toLocaleDateString('en-GB', { weekday: 'short', day: 'numeric', month: 'short', year: 'numeric' }).replace(',', ''));
   const section = sections.find(item => item.path === pathname)?.label ?? 'Overview';
   const name = user?.fullName ?? 'Farmer';
   const initials = name.trim().split(/\s+/).slice(0, 2).map(part => part[0]).join('').toUpperCase();
   const navItem = 'flex items-center gap-3 rounded-lg px-3 py-2.5 text-sm font-medium';
 
-  return <div className="min-h-screen bg-[#f3f6f3] text-[#20342a] lg:grid lg:grid-cols-[14rem_minmax(0,1fr)]">
+  return <div className="min-h-screen bg-[#f5f8f5] text-[#1b2b22] lg:grid lg:grid-cols-[14rem_minmax(0,1fr)]">
     <aside className="flex flex-col bg-[#123827] text-white lg:sticky lg:top-0 lg:h-dvh">
       <div className="flex items-center justify-between px-5 py-4 lg:pt-6">
         <NavLink to="/farmer/dashboard" onClick={() => setMenuOpen(false)} className="inline-flex items-center gap-2.5 text-xl font-bold">
@@ -61,14 +62,25 @@ export function FarmerWorkspace() {
       </div>
     </aside>
     <div className="min-w-0">
-      <header className="border-b border-[#e1e8e2] bg-white px-4 py-4 sm:px-7">
-        <nav aria-label="Breadcrumb" className="flex flex-wrap items-center gap-2 text-sm text-slate-600">
-          <NavLink to="/farmer/dashboard" className="hover:text-agri-800 hover:underline">Farmer workspace</NavLink>
+      <header className="flex flex-wrap items-center justify-between gap-3 border-b border-[#dde5de] bg-white px-4 py-3 sm:px-8">
+        <nav aria-label="Breadcrumb" className="flex flex-wrap items-center gap-2 text-sm text-[#637169]">
+          <NavLink to="/farmer/dashboard" className="hover:text-[#1e6b45] hover:underline">Farmer workspace</NavLink>
           <span aria-hidden="true">/</span>
-          <span aria-current="page" className="font-medium text-[#20342a]">{section}</span>
+          <span aria-current="page">{section}</span>
         </nav>
+        <div className="flex items-center gap-3">
+          <label className="hidden w-64 items-center gap-2 rounded-[10px] border border-[#dde5de] px-3 py-2 text-sm text-[#637169] md:flex">
+            <Search size={16} aria-hidden="true" />
+            <input type="search" aria-label="Search" placeholder="Search..." className="min-w-0 flex-1 bg-transparent text-[#1b2b22] outline-none" />
+          </label>
+          <button type="button" aria-label="Notifications" className="relative grid size-10 place-items-center rounded-[10px] border border-[#dde5de] text-[#1b2b22] hover:bg-[#f5f8f5]">
+            <Bell size={18} />
+            <span aria-hidden="true" className="absolute right-2 top-2 size-2 rounded-full bg-[#b3392f]" />
+          </button>
+          <span className="hidden text-sm text-[#637169] sm:inline">{today}</span>
+        </div>
       </header>
-      <main className="mx-auto w-full max-w-[90rem] px-4 py-6 sm:px-7"><Outlet /></main>
+      <main className="mx-auto w-full max-w-[90rem] px-4 py-8 sm:px-8"><Outlet /></main>
     </div>
   </div>;
 }

@@ -7,7 +7,7 @@ export type ListingFilter = ListingStatus | 'All';
 export interface FarmListing {
   id: number;
   listingCode: string;
-  batch: { id: number; code: string };
+  batch: { id: number; code: string; predictedHarvestDate: string };
   crop: { id: number; name: string };
   grade: string;
   status: ListingStatus;
@@ -15,6 +15,7 @@ export interface FarmListing {
   pricePerUnit: number;
   minimumOrder: number;
   unit: string;
+  unitSizeKg: number | null;
   estimatedQuantity: number | null;
   availableQuantity: number;
   reservedQuantity: number;

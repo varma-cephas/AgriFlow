@@ -3,45 +3,56 @@ import client from './axiosClient';
 import type { VerificationStatus } from '../types/auth';
 
 export interface FarmDashboardData {
-  farmer: { id: number; name: string; farm: string; district: string; verificationStatus: VerificationStatus };
+  farmer: {
+    id: number;
+    name: string;
+    farm: string;
+    district: string;
+    province: string;
+    fieldCount: number;
+    verificationStatus: VerificationStatus;
+  };
   kpis: {
     activeBatches: number;
     batchesReadyWithin14Days: number;
-    quantityReservedByBuyers: number;
+    newBatchesThisMonth: number;
+    reservedTonnes: number;
+    reservedListings: number;
     salesThisMonthRwf: number;
+    salesChangePercent: number | null;
+    deliveredOrdersThisMonth: number;
     lowSeedCount: number;
+    lowSeedCrops: string[];
   };
   supplyPipeline: {
     weekStart: string;
     weekEnd: string;
-    expectedHarvest: number;
-    expectedHarvestQuantity: number;
-    quantityReserved: number;
+    expectedTonnes: number;
+    reservedTonnes: number;
   }[];
   needsAttention: {
-    ordersToConfirm: { count: number; totalValueRwf: number };
-    batchesReadyToHarvest: number;
-    lowSeedStocks: number;
-    deliveriesAwaitingBuyerCheck: number;
+    ordersToConfirm: { count: number; totalValueRwf: number; buyers: string[] };
+    batchesReadyToHarvest: { count: number; crops: string[] };
+    lowSeedStocks: { count: number; items: string[] };
+    deliveriesAwaitingBuyerCheck: {
+      count: number;
+      first: { orderNumber: string; crop: string; quantity: number; unit: string } | null;
+    };
   };
   upcomingHarvests: {
     batchId: number;
     batchCode: string;
     crop: string | null;
+    grade: string | null;
+    fieldName: string | null;
     expectedHarvestDate: string;
-    quantityPlanted: number;
-    status: string;
-  }[];
-  ordersToConfirm: {
-    orderId: number;
-    orderNumber: string;
-    listingId: number;
-    listingCode: string;
-    quantity: number;
-    valueRwf: number;
-    deliveryDate: string | null;
-    createdAt: string;
-    status: string;
+    estimatedQty: number | null;
+    estimatedTonnes: number | null;
+    reservedQty: number;
+    reservedTonnes: number | null;
+    unit: string | null;
+    unitSizeKg: number | null;
+    status: 'Ready' | 'Growing';
   }[];
 }
 
