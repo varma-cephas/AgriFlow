@@ -2,12 +2,12 @@
 import { CalendarDays, CircleAlert, Home, LockKeyhole, LogOut, Package, Sprout, Store, Truck, UserPlus, Users } from 'lucide-react';
 import { Link, Navigate, NavLink, Outlet, Route, Routes, useLocation, useNavigate, useParams, useSearchParams } from 'react-router-dom';
 import { agentApi } from '../../api/agentApi';
-import type { FarmerSummary } from '../../api/agentApi';
 import { useAuth } from '../../context/AuthContext';
 import { Avatar, Badge, dateLabel, FarmerPicker, farmerPath, FarmerTable, matchesFarmer, Modal, NeedBadge, needs, QueryMessage, SearchField, useAgentQuery } from './agentUi';
 import { AgentVisits } from './AgentVisits';
 import { AgentRegistration } from './AgentRegistration';
 import { FarmerListings } from '../farmer/FarmerListings';
+import { FarmerDashboard } from '../farmer/FarmerDashboard';
 import './agent.css';
 
 const navigation = [
@@ -173,10 +173,10 @@ function FarmerWorkspace() {
     <main className="aw-content">
       <nav className="aw-tabs" aria-label="Farmer workspace">{tabs.map(item =>
         <NavLink key={item.title} to={farmerPath(data.farmerId, item.path)} end>{item.title}</NavLink>)}</nav>
-      <header className="aw-page-heading aw-person"><span className="aw-symbol aw-green"><active.icon size={23} /></span>
+      {tab !== '' && <header className="aw-page-heading aw-person"><span className="aw-symbol aw-green"><active.icon size={23} /></span>
         <div><h1>{data.name}’s {active.title.toLowerCase()}</h1><p className="aw-muted">{data.farm} · {data.district}</p></div>
-      </header>
-      {tab === '' ? <FarmerOverview farmer={data} /> : tab === 'listings'
+      </header>}
+      {tab === '' ? <FarmerDashboard farmerId={data.farmerId} /> : tab === 'listings'
         ? <FarmerListings farmerId={data.farmerId} />
         : <section className="aw-card">
         <h2>{active.title} summary</h2>
@@ -191,20 +191,6 @@ function FarmerWorkspace() {
       navigate(farmerPath(id, tab));
     }} />}
   </>;
-}
-
-function FarmerOverview({ farmer }: { farmer: FarmerSummary }) {
-  return <section className="aw-card">
-    <h2>Farm summary</h2>
-    <dl className="aw-details">
-      <div><dt>Phone</dt><dd>{farmer.phone || 'No phone'}</dd></div>
-      <div><dt>Active batches</dt><dd>{farmer.activeBatches}</dd></div>
-      <div><dt>Low stock items</dt><dd>{farmer.lowStockCount}</dd></div>
-      <div><dt>Orders to confirm</dt><dd>{farmer.ordersToConfirm}</dd></div>
-      <div><dt>Season progress</dt><dd>{farmer.seasonProgress}%</dd></div>
-    </dl>
-    <div className="aw-actions">{farmer.needs.map(need => <Link key={need.type} to={farmerPath(farmer.farmerId, needs[need.type]?.tab)}><NeedBadge need={need} /></Link>)}</div>
-  </section>;
 }
 
 export function AgentWorkspace() {
