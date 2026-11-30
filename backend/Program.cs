@@ -29,6 +29,7 @@ builder.Services.AddScoped<IAgentService, AgentService>();
 builder.Services.AddScoped<IAdminVerificationService, AdminVerificationService>();
 builder.Services.AddScoped<IAdminUsersService, AdminUsersService>();
 builder.Services.AddScoped<IAdminAssignmentsService, AdminAssignmentsService>();
+builder.Services.AddScoped<IBuyerOrdersService, BuyerOrdersService>();
 
 
 // 3. Controllers & OpenAPI/Swagger
