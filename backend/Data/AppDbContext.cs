@@ -18,8 +18,13 @@ namespace backend.Data
         public DbSet<Listing> Listings => Set<Listing>();
         public DbSet<Order> Orders => Set<Order>();
         public DbSet<OrderItem> OrderItems => Set<OrderItem>();
+        public DbSet<ListingReport> ListingReports => Set<ListingReport>();
+        public DbSet<Invoice> Invoices => Set<Invoice>();
 
-       
+
+
+
+
 
         protected override void OnModelCreating(ModelBuilder modelBuilder)
         {
@@ -65,6 +70,12 @@ namespace backend.Data
                 entity.HasOne(l => l.Batch).WithMany().HasForeignKey(l => l.BatchId).OnDelete(DeleteBehavior.Restrict);
             });
 
+            modelBuilder.Entity<OrderItem>(entity =>
+            {
+                entity.HasOne(i => i.Listing).WithMany().HasForeignKey(i => i.ListingId).OnDelete(DeleteBehavior.Restrict);
+            });
+
+
 
             modelBuilder.Entity<AgentFarmerAssignment>()
     .HasIndex(a => a.FarmerId)
@@ -90,6 +101,7 @@ namespace backend.Data
             modelBuilder.Entity<Order>()
                 .HasIndex(o => o.OrderNumber)
                 .IsUnique();
+
         }
     }
 }
