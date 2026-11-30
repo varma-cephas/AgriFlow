@@ -51,6 +51,11 @@ namespace backend.Controllers
             int id, [FromBody] RejectVerificationRequest req, CancellationToken ct) =>
             ToActionResult(await verificationService.RejectFarmAsync(GetCurrentUserId(), id, req.Reason, ct));
 
+        // Active agents for the "Ask agent to visit" dropdown
+        [HttpGet("agents")]
+        public async Task<IActionResult> GetAgents(CancellationToken ct) =>
+            Ok(await verificationService.GetActiveAgentsAsync(ct));
+
         [HttpPost("farms/{id:int}/visit-request")]
         public async Task<IActionResult> CreateVisitRequest(
             int id, [FromBody] CreateFarmVisitRequest req, CancellationToken ct)

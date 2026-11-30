@@ -278,6 +278,14 @@ namespace backend.Services
                     farm.VerifiedAt, farm.RejectionReason, "Farm rejected."));
         }
 
+        public Task<List<AgentOptionDto>> GetActiveAgentsAsync(CancellationToken ct = default) =>
+            db.Users
+                .AsNoTracking()
+                .Where(u => u.Role == "Agent" && u.IsActive)
+                .OrderBy(u => u.FullName)
+                .Select(u => new AgentOptionDto(u.Id, u.FullName, u.JobTitle))
+                .ToListAsync(ct);
+
         public async Task<VerificationResult<FarmVisitRequestResponse>> CreateFarmVisitRequestAsync(
             int adminUserId, int farmerId, CreateFarmVisitRequest req, CancellationToken ct = default)
         {

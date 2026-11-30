@@ -31,6 +31,8 @@ namespace backend.Services.Interfaces
         Task<VerificationResult<VerificationDecisionResponse>> RejectFarmAsync(
             int adminUserId, int farmerId, string? reason, CancellationToken ct = default);
 
+        Task<List<AgentOptionDto>> GetActiveAgentsAsync(CancellationToken ct = default);
+
         Task<VerificationResult<FarmVisitRequestResponse>> CreateFarmVisitRequestAsync(
             int adminUserId, int farmerId, CreateFarmVisitRequest req, CancellationToken ct = default);
     }

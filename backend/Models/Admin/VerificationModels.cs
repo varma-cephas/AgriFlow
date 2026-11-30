@@ -93,6 +93,8 @@ namespace backend.Models.Admin
         string Message
     );
 
+    public record AgentOptionDto(int Id, string FullName, string? JobTitle);
+
     public record FarmVisitRequestResponse(
         int Id,
         int FarmerId,
