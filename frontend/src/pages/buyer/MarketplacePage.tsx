@@ -1,4 +1,5 @@
 import { useEffect, useState } from 'react';
+import { Link, useNavigate } from 'react-router-dom';
 import { Info, MapPin, Search, Store } from 'lucide-react';
 import { BuyerLayout } from '../../components/buyer/BuyerLayout';
 import ReserveModal from '../../components/buyer/ReserveModal';
@@ -14,6 +15,7 @@ const selectCls = 'rounded-lg border border-gray-200 bg-white px-3 py-2 text-xs 
 
 export default function MarketplacePage() {
   const { profile } = useAuth();
+  const navigate = useNavigate();
   const [data, setData] = useState<MarketplaceResponse | null>(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState('');
@@ -146,7 +148,12 @@ export default function MarketplacePage() {
                     {l.crop[0]}
                   </div>
                   <div>
-                    <p className="text-sm font-semibold text-gray-900">{l.crop}</p>
+                    <Link
+                      to={`/buyer/marketplace/${l.id}`}
+                      className="text-sm font-semibold text-gray-900 hover:text-agri-700 hover:underline"
+                    >
+                      {l.crop}
+                    </Link>
                     <p className="flex items-center gap-1 text-[11px] text-gray-500">
                       <MapPin size={10} /> {l.farmName} · {l.province}
                     </p>
@@ -181,12 +188,18 @@ export default function MarketplacePage() {
                 </dl>
 
                 <button
-                  onClick={() => (upcoming ? setReserving(l) : showNotice('Ordering comes next (AGRI-24).'))}
+                  onClick={() => (upcoming ? setReserving(l) : navigate(`/buyer/marketplace/${l.id}`))}
                   className={`mt-4 rounded-lg px-3 py-2 text-xs font-semibold ${
                     upcoming ? 'border border-gray-200 bg-white text-gray-900' : 'bg-agri-700 text-white'}`}
                 >
                   {upcoming ? 'Reserve supply' : 'Order now'}
                 </button>
+                <Link
+                  to={`/buyer/marketplace/${l.id}`}
+                  className="mt-2 text-center text-[11px] font-semibold text-agri-700 hover:underline"
+                >
+                  View details
+                </Link>
               </div>
             );
           })}

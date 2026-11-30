@@ -33,6 +33,8 @@ public class ListingDetailService(AppDbContext db) : IListingDetailService
                 l.CreatedAt,
                 l.FarmerId,
                 l.Batch.SeedStockId,
+                l.Batch.BatchCode,
+                l.Batch.FieldName,
                 l.Batch.PlantingDate,
                 l.Batch.PredictedHarvestDate,
                 l.Batch.HarvestDate,
@@ -80,7 +82,8 @@ public class ListingDetailService(AppDbContext db) : IListingDetailService
             row.PricePerUnit, row.Unit, row.UnitSizeKg, row.MinOrderQty, qty, row.OpenForReservation,
             new ListingTraceabilityDto(
                 seed?.Variety, seed?.Supplier, row.PlantingDate, row.PredictedHarvestDate,
-                row.HarvestDate, row.ActualYield, row.YieldUnit, row.CreatedAt),
+                row.HarvestDate, row.ActualYield, row.YieldUnit, row.CreatedAt,
+                row.BatchCode, row.FieldName),
             new ListingFarmDto(
                 row.FarmName, row.FarmerName, row.District, row.Province,
                 new FarmTrackRecordDto(delivered.Count, onTime, rejectedPct)));

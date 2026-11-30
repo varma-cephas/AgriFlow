@@ -18,6 +18,7 @@ import { AdminVerificationPage } from './pages/admin/AdminVerificationPage';
 import { AdminUsersPage } from './pages/admin/AdminUsersPage';
 import { AdminAssignmentsPage } from './pages/admin/AdminAssignmentsPage';
 import MarketplacePage from './pages/buyer/MarketplacePage';
+import { ListingDetailsPage } from './pages/buyer/ListingDetailsPage';
 
 export function App() {
   return (
@@ -60,6 +61,14 @@ export function App() {
             element={
               <ProtectedRoute allowedRoles={['Buyer']}>
                 <MarketplacePage />
+              </ProtectedRoute>
+            }
+          />
+          <Route
+            path="/buyer/marketplace/:listingId"
+            element={
+              <ProtectedRoute allowedRoles={['Buyer']}>
+                <ListingDetailsPage />
               </ProtectedRoute>
             }
           />
