@@ -95,8 +95,21 @@ namespace backend.Services
                 countsByStatus.GetValueOrDefault("Verified"),
                 countsByStatus.GetValueOrDefault("Rejected"));
 
+            var (monthStart, ninetyDaysAgo, _) = StatWindows();
+
+            var verifiedThisMonth = await db.BuyerBusinesses
+                .AsNoTracking()
+                .CountAsync(b => b.VerificationStatus == "Verified" && b.VerifiedAt >= monthStart, ct);
+
+            // Rejections set VerifiedAt (decision time); fall back to CreatedAt for older rows.
+            var rejectedLast90Days = await db.BuyerBusinesses
+                .AsNoTracking()
+                .CountAsync(b => b.VerificationStatus == "Rejected"
+                    && (b.VerifiedAt ?? b.CreatedAt) >= ninetyDaysAgo, ct);
+
             return new(VerificationOutcome.Success, "OK",
-                new BusinessVerificationListResponse(normalized, counts, items));
+                new BusinessVerificationListResponse(
+                    normalized, counts, new BusinessStatsDto(verifiedThisMonth, rejectedLast90Days), items));
         }
 
         public async Task<VerificationResult<VerificationDecisionResponse>> ApproveBusinessAsync(
@@ -217,8 +230,32 @@ namespace backend.Services
                 countsByStatus.GetValueOrDefault("Verified"),
                 countsByStatus.GetValueOrDefault("Rejected"));
 
+            var (_, ninetyDaysAgo, endOfWeek) = StatWindows();
+
+            // All verified farms, including agent-registered (auto-verified) ones
+            var verifiedTotal = await db.FarmerProfiles
+                .AsNoTracking()
+                .CountAsync(f => f.VerificationStatus == "Verified", ct);
+
+            var verifiedByAgents = await db.FarmerProfiles
+                .AsNoTracking()
+                .CountAsync(f => f.VerificationStatus == "Verified" && f.RegisteredByAgentId != null, ct);
+
+            var rejectedLast90Days = await selfRegistered
+                .CountAsync(f => f.VerificationStatus == "Rejected"
+                    && (f.VerifiedAt ?? f.CreatedAt) >= ninetyDaysAgo, ct);
+
+            // Open requests due by the end of this week (Sunday), overdue ones included
+            var visitsDueThisWeek = await db.FarmVisitRequests
+                .AsNoTracking()
+                .CountAsync(v => v.Status == "Requested"
+                    && v.Farmer.RegisteredByAgentId == null
+                    && v.VisitBy <= endOfWeek, ct);
+
+            var stats = new FarmStatsDto(verifiedTotal, verifiedByAgents, rejectedLast90Days, visitsDueThisWeek);
+
             return new(VerificationOutcome.Success, "OK",
-                new FarmVerificationListResponse(normalized, counts, openVisitRequestsTotal, items));
+                new FarmVerificationListResponse(normalized, counts, openVisitRequestsTotal, stats, items));
         }
 
         public async Task<VerificationResult<VerificationDecisionResponse>> ApproveFarmAsync(
@@ -356,6 +393,16 @@ namespace backend.Services
             db.FarmerProfiles
                 .Include(f => f.User)
                 .FirstOrDefaultAsync(f => f.UserId == farmerId && f.RegisteredByAgentId == null, ct);
+
+        // Time windows for KPI stats (UTC): start of this month, 90 days ago, end of this week (Sunday).
+        private static (DateTime MonthStart, DateTime NinetyDaysAgo, DateOnly EndOfWeek) StatWindows()
+        {
+            var now = DateTime.UtcNow;
+            var monthStart = new DateTime(now.Year, now.Month, 1, 0, 0, 0, DateTimeKind.Utc);
+            var today = DateOnly.FromDateTime(now);
+            var daysUntilSunday = ((int)DayOfWeek.Sunday - (int)today.DayOfWeek + 7) % 7;
+            return (monthStart, now.AddDays(-90), today.AddDays(daysUntilSunday));
+        }
 
         private static string? NormalizeStatus(string? status, string defaultStatus, string[] allowed)
         {

@@ -732,14 +732,14 @@ export const AdminVerificationPage: React.FC = () => {
             tone="bg-[#E3F1E7] text-[#1E6B45]"
             label="Verified buyers"
             value={businessCounts.verified}
-            subtitle="Can reserve and order"
+            subtitle={`+${businessData?.stats.verifiedThisMonth ?? 0} this month`}
           />
           <KpiCard
             icon={CircleX}
             tone="bg-[#FBE6E3] text-[#B3392F]"
             label="Rejected"
             value={businessCounts.rejected}
-            subtitle="Can correct and resubmit"
+            subtitle={`${businessData?.stats.rejectedLast90Days ?? 0} in the last 90 days`}
           />
         </div>
       ) : (
@@ -755,22 +755,22 @@ export const AdminVerificationPage: React.FC = () => {
             icon={ShieldCheck}
             tone="bg-[#E3F1E7] text-[#1E6B45]"
             label="Verified farms"
-            value={farmCounts.verified}
-            subtitle="Self-registered"
+            value={farmData?.stats.verifiedTotal ?? 0}
+            subtitle={`${farmData?.stats.verifiedByAgents ?? 0} registered by agents`}
           />
           <KpiCard
             icon={Users}
             tone="bg-[#E4EDFB] text-[#2558A8]"
             label="Agent visits requested"
             value={farmData?.openVisitRequests ?? 0}
-            subtitle="Waiting for an agent"
+            subtitle={`${farmData?.stats.visitsDueThisWeek ?? 0} due this week`}
           />
           <KpiCard
             icon={CircleX}
             tone="bg-[#FBE6E3] text-[#B3392F]"
             label="Rejected"
             value={farmCounts.rejected}
-            subtitle="Can correct and resubmit"
+            subtitle={`${farmData?.stats.rejectedLast90Days ?? 0} in the last 90 days`}
           />
         </div>
       )}

@@ -38,9 +38,13 @@ namespace backend.Models.Admin
         BusinessChecksDto Checks
     );
 
+    // Extra numbers for the KPI card subtitles (D2)
+    public record BusinessStatsDto(int VerifiedThisMonth, int RejectedLast90Days);
+
     public record BusinessVerificationListResponse(
         string Status,
         BusinessStatusCountsDto Counts,
+        BusinessStatsDto Stats,
         List<BusinessVerificationItemDto> Items
     );
 
@@ -75,10 +79,21 @@ namespace backend.Models.Admin
         FarmChecksDto Checks
     );
 
+    // Extra numbers for the KPI card subtitles (D2b).
+    // VerifiedTotal / VerifiedByAgents include agent-registered farms (auto-verified);
+    // Counts only cover the self-registered queue.
+    public record FarmStatsDto(
+        int VerifiedTotal,
+        int VerifiedByAgents,
+        int RejectedLast90Days,
+        int VisitsDueThisWeek
+    );
+
     public record FarmVerificationListResponse(
         string Status,
         FarmStatusCountsDto Counts,
         int OpenVisitRequests,
+        FarmStatsDto Stats,
         List<FarmVerificationItemDto> Items
     );
 

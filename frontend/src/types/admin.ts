@@ -34,9 +34,15 @@ export interface BusinessVerificationItem {
   checks: BusinessChecks;
 }
 
+export interface BusinessStats {
+  verifiedThisMonth: number;
+  rejectedLast90Days: number;
+}
+
 export interface BusinessVerificationListResponse {
   status: BusinessVerificationStatus;
   counts: BusinessStatusCounts;
+  stats: BusinessStats;
   items: BusinessVerificationItem[];
 }
 
@@ -78,10 +84,19 @@ export interface FarmVerificationItem {
   checks: FarmChecks;
 }
 
+/** verifiedTotal / verifiedByAgents include agent-registered farms; counts only cover the self-registered queue. */
+export interface FarmStats {
+  verifiedTotal: number;
+  verifiedByAgents: number;
+  rejectedLast90Days: number;
+  visitsDueThisWeek: number;
+}
+
 export interface FarmVerificationListResponse {
   status: FarmVerificationStatus;
   counts: FarmStatusCounts;
   openVisitRequests: number;
+  stats: FarmStats;
   items: FarmVerificationItem[];
 }
 
