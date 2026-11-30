@@ -379,7 +379,7 @@ export const BuyerOrdersPage: React.FC = () => {
   };
 
   return (
-    <BuyerLayout breadcrumb={['My orders']} onComingSoon={comingSoon}>
+    <BuyerLayout breadcrumb="My orders" onComingSoon={comingSoon}>
       {/* Header */}
       <div className="flex flex-wrap items-start justify-between gap-4">
         <div className="flex items-start gap-4">

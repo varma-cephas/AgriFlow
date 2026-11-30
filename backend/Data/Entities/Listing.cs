@@ -44,6 +44,9 @@ namespace backend.Data.Entities
         public string Status { get; set; } = "Upcoming";
 
         public bool OpenForReservation { get; set; } = true;
+
+        [MaxLength(1000)]
+        public string? Description { get; set; }
         public DateTime CreatedAt { get; set; } = DateTime.UtcNow;
         public DateTime UpdatedAt { get; set; } = DateTime.UtcNow;
 

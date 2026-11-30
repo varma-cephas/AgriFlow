@@ -17,6 +17,7 @@ import { AgentAuditLogPage } from './pages/agent/AgentAuditLogPage';
 import { AdminVerificationPage } from './pages/admin/AdminVerificationPage';
 import { AdminUsersPage } from './pages/admin/AdminUsersPage';
 import { AdminAssignmentsPage } from './pages/admin/AdminAssignmentsPage';
+import MarketplacePage from './pages/buyer/MarketplacePage';
 
 export function App() {
   return (
@@ -54,7 +55,14 @@ export function App() {
               </ProtectedRoute>
             }
           />
-
+                   <Route
+            path="/buyer/marketplace"
+            element={
+              <ProtectedRoute allowedRoles={['Buyer']}>
+                <MarketplacePage />
+              </ProtectedRoute>
+            }
+          />
           <Route
             path="/buyer/orders"
             element={

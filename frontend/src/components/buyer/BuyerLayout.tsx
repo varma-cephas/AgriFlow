@@ -1,129 +1,138 @@
-import React, { useState } from 'react';
-import { NavLink, useNavigate } from 'react-router-dom';
-import { Bell, FileText, House, LogOut, Search, Sprout, Store, Truck } from 'lucide-react';
-import type { LucideIcon } from 'lucide-react';
+import React from 'react';
+import { NavLink, useLocation, useNavigate } from 'react-router-dom';
+import { Sprout, Home, Store, Truck, FileText, Search, Bell, LogOut } from 'lucide-react';
 import { useAuth } from '../../context/AuthContext';
 
-/*
- * Buyer workspace shell – matches B4 · My orders.png (Buyer workspace sidebar)
- * and Foundations.png colour tokens (same as AdminLayout):
- *   Sidebar #123B28 · Lime accent #9BE2AE · Background #F5F8F5 · Border #DDE5DE
- *   Ink #1B2B22 · Muted #637169 · Primary 600 #1E6B45
- */
-
 interface BuyerLayoutProps {
-  breadcrumb: string[];
+  breadcrumb?: string;
+  businessName?: string;
+  hasNotifications?: boolean;
+  searchQuery?: string;
+  onSearchChange?: (value: string) => void;
   onComingSoon?: (featureLabel: string) => void;
   children: React.ReactNode;
 }
 
-interface NavItem {
-  label: string;
-  icon: LucideIcon;
-  to?: string;
-}
-
-const NAV_ITEMS: NavItem[] = [
-  { label: 'Overview', icon: House, to: '/buyer/dashboard' },
-  { label: 'Marketplace', icon: Store },
-  { label: 'My orders', icon: Truck, to: '/buyer/orders' },
-  { label: 'Invoices', icon: FileText },
-];
-
 function getInitials(name: string): string {
-  const parts = name.trim().split(/\s+/).filter(Boolean);
-  if (parts.length === 0) return 'BU';
+  const parts = name.trim().split(/\s+/);
+  if (parts.length === 0 || !parts[0]) return 'BU';
   if (parts.length === 1) return parts[0].slice(0, 2).toUpperCase();
   return `${parts[0][0]}${parts[parts.length - 1][0]}`.toUpperCase();
 }
 
-const navItemBase =
-  'w-full flex items-center gap-3 px-3 py-2.5 rounded-[10px] text-sm font-medium transition cursor-pointer';
-const navItemIdle = 'text-white/80 hover:bg-white/5 hover:text-white';
-const navItemActive = 'bg-white/10 text-white font-semibold';
+const navClass = (active: boolean) =>
+  `flex items-center gap-3 px-3 py-2.5 rounded-lg text-xs font-medium transition ${
+    active
+      ? 'bg-white/12 text-white font-semibold'
+      : 'text-emerald-100/75 hover:bg-white/6 hover:text-white'
+  }`;
 
-export const BuyerLayout: React.FC<BuyerLayoutProps> = ({ breadcrumb, onComingSoon, children }) => {
+export const BuyerLayout: React.FC<BuyerLayoutProps> = ({
+  breadcrumb = 'Overview',
+  businessName,
+  hasNotifications = false,
+  searchQuery = '',
+  onSearchChange,
+  onComingSoon,
+  children,
+}) => {
   const navigate = useNavigate();
+  const location = useLocation();
   const { user, profile, logout } = useAuth();
 
   const displayName = user?.fullName ?? 'Buyer';
-  const businessName = profile?.buyerBusiness?.name ?? 'Business account';
+  const displaySubtitle = businessName ?? profile?.buyerBusiness?.name ?? 'Buyer account';
   const initials = getInitials(displayName);
 
-  const [formattedDate] = useState(() =>
-    new Date().toLocaleDateString('en-GB', {
-      weekday: 'short',
-      day: 'numeric',
-      month: 'short',
-      year: 'numeric',
-    })
-  );
+  const isOnDashboard = location.pathname === '/buyer/dashboard';
+
+  const formattedDate = new Date().toLocaleDateString('en-GB', {
+    weekday: 'short',
+    day: '2-digit',
+    month: 'short',
+    year: 'numeric',
+  });
 
   const handleLogout = () => {
     logout();
     navigate('/login');
   };
 
+  const handleBellClick = () => {
+    if (isOnDashboard) {
+      document.getElementById('attention-section')?.scrollIntoView({ behavior: 'smooth' });
+    } else {
+      navigate('/buyer/dashboard#attention-section');
+    }
+  };
+
   return (
-    <div className="min-h-screen flex bg-[#F5F8F5] text-[#1B2B22]">
-      {/* Sidebar */}
-      <aside className="w-62 bg-[#123B28] text-white flex flex-col justify-between shrink-0 sticky top-0 h-screen">
+    <div className="min-h-screen flex bg-[#f6f8f6] text-slate-900">
+      {/* Left forest-green sidebar */}
+      <aside className="w-60 bg-[#0d3520] text-white flex flex-col justify-between shrink-0 sticky top-0 h-screen">
         <div>
-          <div className="px-6 pt-6 pb-6 flex items-center gap-2.5">
-            <Sprout className="w-6 h-6 text-[#9BE2AE]" />
-            <span className="text-xl font-bold tracking-tight">AgriFlow</span>
+          <div className="px-5 pt-6 pb-5 flex items-center gap-2.5">
+            <Sprout className="w-6 h-6 text-emerald-300" />
+            <span className="text-lg font-bold tracking-tight">AgriFlow</span>
           </div>
 
-          <div className="px-4">
-            <p className="px-3 mb-2 text-[11px] font-semibold uppercase tracking-wider text-white/55">
+          <div className="px-3 mt-2">
+            <p className="px-3 text-[10px] font-semibold uppercase tracking-widest text-emerald-200/50 mb-2">
               Buyer workspace
             </p>
 
             <nav className="space-y-1">
-              {NAV_ITEMS.map(({ label, icon: Icon, to }) =>
-                to ? (
-                  <NavLink
-                    key={label}
-                    to={to}
-                    className={({ isActive }) => `${navItemBase} ${isActive ? navItemActive : navItemIdle}`}
-                  >
-                    <Icon className="w-[18px] h-[18px] shrink-0" />
-                    <span>{label}</span>
-                  </NavLink>
-                ) : (
-                  <button
-                    key={label}
-                    type="button"
-                    onClick={() => onComingSoon?.(label)}
-                    className={`${navItemBase} ${navItemIdle}`}
-                  >
-                    <Icon className="w-[18px] h-[18px] shrink-0" />
-                    <span>{label}</span>
-                  </button>
-                )
-              )}
+              <NavLink to="/buyer/dashboard" end className={({ isActive }) => navClass(isActive)}>
+                <Home className="w-4 h-4 shrink-0" />
+                <span>Overview</span>
+              </NavLink>
+
+              <NavLink to="/buyer/marketplace" className={({ isActive }) => navClass(isActive)}>
+                <Store className="w-4 h-4 shrink-0" />
+                <span>Marketplace</span>
+              </NavLink>
+
+              <button
+                type="button"
+                onClick={() => onComingSoon?.('My orders')}
+                className={`w-full cursor-pointer ${navClass(false)}`}
+              >
+                <Truck className="w-4 h-4 shrink-0" />
+                <span>My orders</span>
+              </button>
+
+              <button
+                type="button"
+                onClick={() => onComingSoon?.('Invoices')}
+                className={`w-full cursor-pointer ${navClass(false)}`}
+              >
+                <FileText className="w-4 h-4 shrink-0" />
+                <span>Invoices</span>
+              </button>
             </nav>
           </div>
         </div>
 
-        {/* Profile card */}
-        <div className="p-4">
-          <div className="rounded-xl bg-white/[0.07] p-3 flex items-center justify-between gap-2">
+        {/* Bottom profile card */}
+        <div className="p-3">
+          <div className="rounded-xl bg-white/8 border border-white/10 p-3 flex items-center justify-between gap-2">
             <div className="flex items-center gap-2.5 min-w-0">
-              <div className="w-9 h-9 rounded-full bg-[#9BE2AE] text-[#123B28] flex items-center justify-center text-xs font-bold shrink-0">
+              <div className="w-8 h-8 rounded-full bg-emerald-300/20 border border-emerald-300/30 text-emerald-200 flex items-center justify-center text-xs font-bold shrink-0">
                 {initials}
               </div>
               <div className="min-w-0">
-                <p className="text-sm font-semibold text-white truncate">{displayName}</p>
-                <p className="text-xs text-white/60 truncate">{businessName}</p>
+                <p className="text-xs font-semibold text-white truncate">{displayName}</p>
+                <p className="text-[11px] leading-snug text-emerald-200/65 line-clamp-2">
+                  {displaySubtitle}
+                </p>
               </div>
             </div>
+
             <button
               type="button"
               onClick={handleLogout}
               title="Sign out"
-              aria-label="Sign out"
-              className="p-1.5 rounded-lg text-white/70 hover:text-white hover:bg-white/10 transition cursor-pointer shrink-0"
+              className="p-1.5 rounded-lg text-emerald-200/70 hover:text-white hover:bg-white/10 transition cursor-pointer shrink-0"
             >
               <LogOut className="w-4 h-4" />
             </button>
@@ -131,40 +140,44 @@ export const BuyerLayout: React.FC<BuyerLayoutProps> = ({ breadcrumb, onComingSo
         </div>
       </aside>
 
-      {/* Main column */}
+      {/* Right main area */}
       <div className="flex-1 flex flex-col min-w-0">
-        <header className="h-16 bg-white border-b border-[#DDE5DE] px-8 flex items-center justify-between gap-4 sticky top-0 z-20">
-          <nav aria-label="Breadcrumb" className="text-sm text-[#637169] flex items-center gap-1.5 truncate">
-            {['Buyer workspace', ...breadcrumb].map((crumb, i, all) => (
-              <React.Fragment key={`${crumb}-${i}`}>
-                {i > 0 && <span>/</span>}
-                <span className={i === all.length - 1 ? 'text-[#1B2B22]' : undefined}>{crumb}</span>
-              </React.Fragment>
-            ))}
-          </nav>
+        <header className="h-14 bg-[#f6f8f6] border-b border-slate-200/80 px-6 lg:px-8 flex items-center justify-between gap-4 sticky top-0 z-20">
+          <div className="text-xs text-slate-500 flex items-center gap-1.5 truncate">
+            <span>Buyer workspace</span>
+            <span>/</span>
+            <span className="font-semibold text-slate-800 truncate">{breadcrumb}</span>
+          </div>
 
-          <div className="flex items-center gap-4 shrink-0">
-            <div className="relative hidden md:block w-64">
-              <Search className="w-4 h-4 text-[#637169] absolute left-3 top-1/2 -translate-y-1/2" />
+          <div className="flex items-center gap-3 shrink-0">
+            <div className="relative hidden sm:block w-56 lg:w-64">
+              <Search className="w-3.5 h-3.5 text-slate-400 absolute left-3 top-2.5" />
               <input
                 type="text"
                 placeholder="Search..."
-                className="w-full rounded-[10px] border border-[#DDE5DE] bg-[#F5F8F5] pl-9 pr-3 py-2 text-sm placeholder:text-[#637169] focus:border-[#1E6B45] focus:outline-none focus:ring-1 focus:ring-[#1E6B45]"
+                value={searchQuery}
+                onChange={(e) => onSearchChange?.(e.target.value)}
+                className="w-full rounded-lg border border-slate-200 bg-white pl-8 pr-3 py-1.5 text-xs text-slate-800 placeholder:text-slate-400 focus:border-agri-700 focus:outline-none focus:ring-1 focus:ring-agri-700"
               />
             </div>
+
             <button
               type="button"
-              aria-label="Notifications"
-              onClick={() => onComingSoon?.('Notifications')}
-              className="relative w-9 h-9 rounded-[10px] border border-[#DDE5DE] bg-white flex items-center justify-center text-[#1B2B22] hover:bg-[#F5F8F5] transition cursor-pointer"
+              onClick={handleBellClick}
+              aria-label="Needs your attention"
+              className="relative w-8 h-8 rounded-lg border border-slate-200 bg-white flex items-center justify-center text-slate-600 hover:bg-slate-50 transition cursor-pointer"
             >
               <Bell className="w-4 h-4" />
+              {hasNotifications && (
+                <span className="absolute top-1.5 right-1.5 w-1.5 h-1.5 rounded-full bg-red-500" />
+              )}
             </button>
-            <span className="text-xs text-[#637169] hidden lg:inline">{formattedDate}</span>
+
+            <span className="text-xs text-slate-500 hidden md:inline">{formattedDate}</span>
           </div>
         </header>
 
-        <main className="flex-1 px-8 py-8 max-w-[1240px] w-full mx-auto">{children}</main>
+        <main className="flex-1 px-6 lg:px-8 py-6 max-w-[1280px] w-full mx-auto">{children}</main>
       </div>
     </div>
   );

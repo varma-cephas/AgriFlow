@@ -28,6 +28,13 @@ namespace backend.Data.Entities
         public string? CancelType { get; set; }
 
         public DateTime? ReservedAt { get; set; }
+        [Column(TypeName = "decimal(12,2)")]
+        public decimal? QtyAccepted { get; set; }
+
+        [Column(TypeName = "decimal(12,2)")]
+        public decimal? QtyRejected { get; set; }
+
+        public DateTime? DeliveredAt { get; set; }
 
         [ForeignKey(nameof(OrderId))]
         public Order Order { get; set; } = null!;

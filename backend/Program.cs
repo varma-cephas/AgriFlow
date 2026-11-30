@@ -25,11 +25,20 @@ builder.Services.AddScoped<IOtpService, OtpService>();
 builder.Services.AddScoped<IAuthService, AuthService>();
 
 builder.Services.AddScoped<IMarketplaceService, MarketplaceService>();
+
+builder.Services.AddScoped<IListingDetailService, ListingDetailService>();
+builder.Services.AddScoped<IOrderService, OrderService>();
+builder.Services.AddScoped<IReservationService, ReservationService>();
+
 builder.Services.AddScoped<IAgentService, AgentService>();
+builder.Services.AddScoped<IListingReportService, ListingReportService>();
+builder.Services.AddScoped<IBuyerDashboardService, BuyerDashboardService>();
+
 builder.Services.AddScoped<IAdminVerificationService, AdminVerificationService>();
 builder.Services.AddScoped<IAdminUsersService, AdminUsersService>();
 builder.Services.AddScoped<IAdminAssignmentsService, AdminAssignmentsService>();
 builder.Services.AddScoped<IBuyerOrdersService, BuyerOrdersService>();
+
 
 
 // 3. Controllers & OpenAPI/Swagger
