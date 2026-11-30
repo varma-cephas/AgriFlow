@@ -21,6 +21,8 @@ namespace backend.Data
 
        
 
+        
+
         protected override void OnModelCreating(ModelBuilder modelBuilder)
         {
             base.OnModelCreating(modelBuilder);
@@ -65,6 +67,12 @@ namespace backend.Data
                 entity.HasOne(l => l.Batch).WithMany().HasForeignKey(l => l.BatchId).OnDelete(DeleteBehavior.Restrict);
             });
 
+            modelBuilder.Entity<OrderItem>(entity =>
+            {
+                entity.HasOne(i => i.Listing).WithMany().HasForeignKey(i => i.ListingId).OnDelete(DeleteBehavior.Restrict);
+            });
+
+
 
             modelBuilder.Entity<AgentFarmerAssignment>()
     .HasIndex(a => a.FarmerId)
@@ -90,6 +98,7 @@ namespace backend.Data
             modelBuilder.Entity<Order>()
                 .HasIndex(o => o.OrderNumber)
                 .IsUnique();
+
         }
     }
 }
