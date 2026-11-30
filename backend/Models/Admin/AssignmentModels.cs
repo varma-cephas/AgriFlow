@@ -34,6 +34,7 @@ namespace backend.Models.Admin
         string? Phone,
         string? District,
         bool IsActive,
+        DateTime? LastLoginAt,
         int FarmerCount,
         List<AssignedFarmerDto> Farmers
     );

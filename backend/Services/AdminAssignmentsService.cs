@@ -22,7 +22,7 @@ namespace backend.Services
                 .AsNoTracking()
                 .Where(u => u.Role == "Agent")
                 .OrderBy(u => u.FullName)
-                .Select(u => new { u.Id, u.FullName, u.Email, u.Phone, u.JobTitle, u.IsActive })
+                .Select(u => new { u.Id, u.FullName, u.Email, u.Phone, u.JobTitle, u.IsActive, u.LastLoginAt })
                 .ToListAsync(ct);
 
             var assigned = await db.AgentFarmerAssignments
@@ -60,7 +60,7 @@ namespace backend.Services
                     var farmers = farmersByAgent.GetValueOrDefault(a.Id) ?? [];
                     return new AgentAssignmentsDto(
                         a.Id, a.FullName, a.Email, a.Phone, ExtractDistrict(a.JobTitle),
-                        a.IsActive, farmers.Count, farmers);
+                        a.IsActive, a.LastLoginAt, farmers.Count, farmers);
                 })
                 .ToList();
 
