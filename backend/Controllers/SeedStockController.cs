@@ -154,5 +154,48 @@ namespace backend.Controllers
 
             return Ok(updatedItem);
         }
+
+        [HttpDelete("{id:int}")]
+        public async Task<IActionResult> DeleteSeedStock(
+            int id,
+            [FromQuery] int? userId,
+            [FromQuery] int? farmerId,
+            CancellationToken ct)
+        {
+            var (success, message, resolvedFarmerId, context) = 
+                await seedStockService.ResolveActorAsync(userId, farmerId, ct);
+
+            if (!success)
+            {
+                if (message.Contains("not found") || message.Contains("not active"))
+                    return NotFound(new { message });
+
+                if (message.Contains("Not authorized"))
+                    return StatusCode(StatusCodes.Status403Forbidden, new { message });
+
+                return BadRequest(new { message });
+            }
+
+            var (deleteSuccess, deleteMessage, batchesCount) = 
+                await seedStockService.DeleteSeedStockAsync(
+                    id,
+                    resolvedFarmerId!.Value,
+                    context!.UserId,
+                    context.Role,
+                    ct);
+
+            if (!deleteSuccess)
+            {
+                if (deleteMessage.Contains("not found"))
+                    return NotFound(new { message = deleteMessage });
+
+                if (deleteMessage.Contains("used by"))
+                    return StatusCode(StatusCodes.Status409Conflict, new { message = deleteMessage, batchesCount });
+
+                return BadRequest(new { message = deleteMessage });
+            }
+
+            return Ok(new { message = deleteMessage });
+        }
     }
 }

@@ -128,3 +128,33 @@ Content-Type: application/json
 }
 
 ###
+
+### Test: Delete Seed Stock (Farmer) - Success
+DELETE {{backend_host}}/api/seed-stock/1?userId=1
+Accept: application/json
+
+###
+
+### Test: Delete Seed Stock (Farmer) - Not Found
+DELETE {{backend_host}}/api/seed-stock/99999?userId=1
+Accept: application/json
+
+###
+
+### Test: Delete Seed Stock (Farmer) - Used by Batches (409 Conflict)
+DELETE {{backend_host}}/api/seed-stock/2?userId=1
+Accept: application/json
+
+###
+
+### Test: Delete Seed Stock (Agent on behalf of Farmer)
+DELETE {{backend_host}}/api/seed-stock/3?userId=2&farmerId=1
+Accept: application/json
+
+###
+
+### Test: Delete Error - Agent Not Assigned to Farmer
+DELETE {{backend_host}}/api/seed-stock/1?userId=2&farmerId=99999
+Accept: application/json
+
+###

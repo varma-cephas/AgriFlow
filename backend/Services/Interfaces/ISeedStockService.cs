@@ -18,6 +18,9 @@ namespace backend.Services.Interfaces
 
         Task<(bool success, string message, SeedStockItemDto? item)> 
             UpdateSeedStockAsync(int id, int farmerId, int userId, string userRole, UpdateSeedStockRequest req, CancellationToken ct);
+
+        Task<(bool success, string message, int? batchesCount)> 
+            DeleteSeedStockAsync(int id, int farmerId, int userId, string userRole, CancellationToken ct);
     }
 
     public record AppActorContext(
