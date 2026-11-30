@@ -13,6 +13,8 @@ import { AgentFarmerSeedStockPage } from './pages/agent/AgentFarmerSeedStockPage
 import { AgentFarmVisitsPage } from './pages/agent/AgentVisitsFarmPage';
 import { AgentRegisterFarmerPage } from './pages/agent/AgentRegisterFarmerPage';
 import { AgentAuditLogPage } from './pages/agent/AgentAuditLogPage';
+import { AdminVerificationPage } from './pages/admin/AdminVerificationPage';
+import { AdminUsersPage } from './pages/admin/AdminUsersPage';
 
 export function App() {
   return (
@@ -92,6 +94,27 @@ export function App() {
             element={
               <ProtectedRoute allowedRoles={['Agent']}>
                 <AgentAuditLogPage />
+              </ProtectedRoute>
+            }
+          />
+
+          {/* Admin – no Overview page yet, so the admin landing route opens Verification */}
+          <Route path="/admin/dashboard" element={<Navigate to="/admin/verification/businesses" replace />} />
+          <Route path="/admin/verification" element={<Navigate to="/admin/verification/businesses" replace />} />
+          <Route
+            path="/admin/verification/:tab"
+            element={
+              <ProtectedRoute allowedRoles={['Admin']}>
+                <AdminVerificationPage />
+              </ProtectedRoute>
+            }
+          />
+
+          <Route
+            path="/admin/users"
+            element={
+              <ProtectedRoute allowedRoles={['Admin']}>
+                <AdminUsersPage />
               </ProtectedRoute>
             }
           />
