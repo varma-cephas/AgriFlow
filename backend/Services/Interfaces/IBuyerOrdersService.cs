@@ -7,6 +7,9 @@ namespace backend.Services.Interfaces
         Task<BuyerOrdersResult<BuyerOrdersResponse>> GetOrdersAsync(
             int buyerUserId, BuyerOrdersQuery query, CancellationToken ct = default);
 
+        Task<BuyerOrdersResult<string>> ExportOrdersCsvAsync(
+            int buyerUserId, BuyerOrdersQuery query, CancellationToken ct = default);
+
         Task<BuyerOrdersResult<BuyerOrderDto>> CancelOrderAsync(
             int buyerUserId, int orderId, string? reason, CancellationToken ct = default);
     }

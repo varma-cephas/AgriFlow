@@ -28,6 +28,21 @@ namespace backend.Controllers
         public async Task<IActionResult> GetOrders([FromQuery] BuyerOrdersQuery query, CancellationToken ct) =>
             ToActionResult(await ordersService.GetOrdersAsync(GetCurrentUserId(), query, ct));
 
+        // GET /api/buyer/orders/export?status=&search=&farm=&from=&to=  – CSV of every matching order
+        [HttpGet("export")]
+        public async Task<IActionResult> ExportOrders([FromQuery] BuyerOrdersQuery query, CancellationToken ct)
+        {
+            var result = await ordersService.ExportOrdersCsvAsync(GetCurrentUserId(), query, ct);
+            if (result.Outcome != BuyerOrdersOutcome.Success)
+                return ToActionResult(result);
+
+            // UTF-8 BOM so Excel opens accented farm names correctly
+            var bytes = System.Text.Encoding.UTF8.GetPreamble()
+                .Concat(System.Text.Encoding.UTF8.GetBytes(result.Data!))
+                .ToArray();
+            return File(bytes, "text/csv", $"agriflow-orders-{DateTime.UtcNow:yyyyMMdd}.csv");
+        }
+
         // POST /api/buyer/orders/{orderId}/cancel  – { reason }; only while the item is Placed
         [HttpPost("{orderId:int}/cancel")]
         public async Task<IActionResult> CancelOrder(int orderId, [FromBody] CancelOrderRequest req, CancellationToken ct) =>

@@ -10,7 +10,7 @@ namespace backend.Models.Buyer
         /// <summary>Matches order number, crop name, listing code or farm name.</summary>
         public string? Search { get; set; }
 
-        /// <summary>Farm name (contains).</summary>
+        /// <summary>Exact farm name, as returned in BuyerOrdersResponse.Farms.</summary>
         public string? Farm { get; set; }
 
         public DateOnly? From { get; set; }
@@ -58,7 +58,8 @@ namespace backend.Models.Buyer
         int Page,
         int PageSize,
         int TotalCount,
-        BuyerOrderStatusCounts Counts);
+        BuyerOrderStatusCounts Counts,
+        IReadOnlyList<string> Farms);
 
     // ---------- Service result ----------
 

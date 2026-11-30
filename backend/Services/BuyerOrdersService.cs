@@ -3,6 +3,8 @@ using backend.Data.Entities;
 using backend.Models.Buyer;
 using backend.Services.Interfaces;
 using Microsoft.EntityFrameworkCore;
+using System.Globalization;
+using System.Text;
 
 namespace backend.Services
 {
@@ -44,51 +46,11 @@ namespace backend.Services
             if (businessId is null)
                 return new(BuyerOrdersOutcome.Forbidden, "Your account is not linked to a business.");
 
-            // ---- validate input ----
-            string? status = null;
-            if (!string.IsNullOrWhiteSpace(query.Status) &&
-                !query.Status.Trim().Equals("All", StringComparison.OrdinalIgnoreCase))
-            {
-                status = Statuses.FirstOrDefault(s => s.Equals(query.Status.Trim(), StringComparison.OrdinalIgnoreCase));
-                if (status is null)
-                    return new(BuyerOrdersOutcome.BadRequest,
-                        $"Unknown status '{query.Status}'. Use All, {string.Join(", ", Statuses)}.");
-            }
-
-            if (query.From is not null && query.To is not null && query.From > query.To)
-                return new(BuyerOrdersOutcome.BadRequest, "'from' must be on or before 'to'.");
+            var (rows, status, error) = BuildFiltered(businessId.Value, query);
+            if (rows is null)
+                return new(BuyerOrdersOutcome.BadRequest, error!);
 
             var page = query.Page < 1 ? 1 : query.Page;
-
-            // ---- filters shared by the list and the per-status counts ----
-            var rows = BaseRows(businessId.Value);
-
-            if (!string.IsNullOrWhiteSpace(query.Search))
-            {
-                var term = query.Search.Trim();
-                rows = rows.Where(r => r.OrderNumber.Contains(term)
-                                    || r.CropName.Contains(term)
-                                    || r.ListingCode.Contains(term)
-                                    || r.FarmName.Contains(term));
-            }
-
-            if (!string.IsNullOrWhiteSpace(query.Farm))
-            {
-                var farm = query.Farm.Trim();
-                rows = rows.Where(r => r.FarmName.Contains(farm));
-            }
-
-            if (query.From is not null)
-            {
-                var fromUtc = query.From.Value.ToDateTime(TimeOnly.MinValue);
-                rows = rows.Where(r => r.CreatedAt >= fromUtc);
-            }
-
-            if (query.To is not null)
-            {
-                var toExclusive = query.To.Value.AddDays(1).ToDateTime(TimeOnly.MinValue);
-                rows = rows.Where(r => r.CreatedAt < toExclusive);
-            }
 
             // ---- counts per status (ignore the status filter so tabs stay stable) ----
             var grouped = await rows
@@ -107,18 +69,118 @@ namespace backend.Services
 
             var totalCount = status is null ? counts.All : C(status);
 
-            var pageRows = await rows
-                .OrderByDescending(r => r.CreatedAt)
-                .ThenByDescending(r => r.OrderId)
+            var pageRows = await Sorted(rows)
                 .Skip((page - 1) * PageSize)
                 .Take(PageSize)
                 .ToListAsync(ct);
 
-            var items = pageRows.Select(ToDto).ToList();
+            // ---- every farm this business has ordered from (Farm dropdown; not filtered) ----
+            var farms = await BaseRows(businessId.Value)
+                .Select(r => r.FarmName)
+                .Distinct()
+                .OrderBy(n => n)
+                .ToListAsync(ct);
 
             return new(BuyerOrdersOutcome.Success, "OK",
-                new BuyerOrdersResponse(items, page, PageSize, totalCount, counts));
+                new BuyerOrdersResponse(pageRows.Select(ToDto).ToList(), page, PageSize, totalCount, counts, farms));
         }
+
+        // =================================================================
+        // GET /api/buyer/orders/export  – same filters as the list, every matching order
+        // =================================================================
+        public async Task<BuyerOrdersResult<string>> ExportOrdersCsvAsync(
+            int buyerUserId, BuyerOrdersQuery query, CancellationToken ct = default)
+        {
+            var businessId = await GetBusinessIdAsync(buyerUserId, ct);
+            if (businessId is null)
+                return new(BuyerOrdersOutcome.Forbidden, "Your account is not linked to a business.");
+
+            var (rows, status, error) = BuildFiltered(businessId.Value, query);
+            if (rows is null)
+                return new(BuyerOrdersOutcome.BadRequest, error!);
+
+            if (status is not null)
+                rows = rows.Where(r => r.Status == status);
+
+            var list = await Sorted(rows).ToListAsync(ct);
+
+            var sb = new StringBuilder();
+            sb.AppendLine("Order number,Created at (UTC),Crop,Grade,Listing code,Farm,Qty requested,Qty confirmed,Unit,Total (RWF),Status,Status note,Invoice");
+
+            foreach (var item in list.Select(ToDto))
+            {
+                sb.AppendJoin(',',
+                    Csv(item.OrderNumber),
+                    item.CreatedAt.ToString("yyyy-MM-dd HH:mm", CultureInfo.InvariantCulture),
+                    Csv(item.CropName),
+                    Csv(item.Grade),
+                    Csv(item.ListingCode),
+                    Csv(item.FarmName),
+                    item.QtyRequested.ToString("0.##", CultureInfo.InvariantCulture),
+                    item.QtyConfirmed?.ToString("0.##", CultureInfo.InvariantCulture) ?? "",
+                    Csv(item.Unit),
+                    item.Total.ToString("0.##", CultureInfo.InvariantCulture),
+                    Csv(item.Status),
+                    Csv(item.StatusNote),
+                    item.CanViewInvoice ? "Yes" : "No");
+                sb.AppendLine();
+            }
+
+            return new(BuyerOrdersOutcome.Success, "OK", sb.ToString());
+        }
+
+        // Returns (rows, status, null) or (null, null, error). The status filter is NOT applied
+        // here, so the list can count every tab first.
+        private (IQueryable<OrderRow>? Rows, string? Status, string? Error) BuildFiltered(
+            int businessId, BuyerOrdersQuery query)
+        {
+            string? status = null;
+            if (!string.IsNullOrWhiteSpace(query.Status) &&
+                !query.Status.Trim().Equals("All", StringComparison.OrdinalIgnoreCase))
+            {
+                status = Statuses.FirstOrDefault(s => s.Equals(query.Status.Trim(), StringComparison.OrdinalIgnoreCase));
+                if (status is null)
+                    return (null, null, $"Unknown status '{query.Status}'. Use All, {string.Join(", ", Statuses)}.");
+            }
+
+            if (query.From is not null && query.To is not null && query.From > query.To)
+                return (null, null, "'from' must be on or before 'to'.");
+
+            var rows = BaseRows(businessId);
+
+            if (!string.IsNullOrWhiteSpace(query.Search))
+            {
+                var term = query.Search.Trim();
+                rows = rows.Where(r => r.OrderNumber.Contains(term)
+                                    || r.CropName.Contains(term)
+                                    || r.ListingCode.Contains(term)
+                                    || r.FarmName.Contains(term));
+            }
+
+            // Exact farm name – the value comes from the Farm dropdown (response.farms).
+            if (!string.IsNullOrWhiteSpace(query.Farm))
+            {
+                var farm = query.Farm.Trim();
+                rows = rows.Where(r => r.FarmName == farm);
+            }
+
+            if (query.From is not null)
+            {
+                var fromUtc = query.From.Value.ToDateTime(TimeOnly.MinValue);
+                rows = rows.Where(r => r.CreatedAt >= fromUtc);
+            }
+
+            if (query.To is not null)
+            {
+                var toExclusive = query.To.Value.AddDays(1).ToDateTime(TimeOnly.MinValue);
+                rows = rows.Where(r => r.CreatedAt < toExclusive);
+            }
+
+            return (rows, status, null);
+        }
+
+        private static IQueryable<OrderRow> Sorted(IQueryable<OrderRow> rows) =>
+            rows.OrderByDescending(r => r.CreatedAt).ThenByDescending(r => r.OrderId);
 
         // =================================================================
         // POST /api/buyer/orders/{orderId}/cancel
@@ -284,6 +346,22 @@ namespace backend.Services
             if (string.IsNullOrWhiteSpace(r.CancelReason)) return by;
             var reason = r.CancelReason.Length > 80 ? r.CancelReason[..80] + "…" : r.CancelReason;
             return $"{by}: {reason}";
+        }
+
+        // RFC 4180 quoting + neutralise spreadsheet formulas (=, +, -, @ at the start of a cell).
+        // Same rules as the Users & roles export.
+        private static string Csv(string? value)
+        {
+            if (string.IsNullOrEmpty(value))
+                return "";
+
+            var v = value;
+            if (v[0] is '=' or '+' or '-' or '@' or '\t' or '\r')
+                v = "'" + v;
+
+            return v.IndexOfAny([',', '"', '\n', '\r']) >= 0
+                ? $"\"{v.Replace("\"", "\"\"")}\""
+                : v;
         }
     }
 }
