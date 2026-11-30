@@ -8,6 +8,7 @@ import { PendingVerificationPage } from './pages/auth/PendingVerificationPage';
 import { FarmerDashboard } from './pages/farmer/FarmerDashboard';
 import { BuyerDashboard } from './pages/buyer/BuyerDashboard';
 import { BuyerOrdersPage } from './pages/buyer/BuyerOrdersPage';
+import { BuyerOrderDetailsPage } from './pages/buyer/BuyerOrderDetailsPage';
 import { AgentDashboard } from './pages/agent/AgentDashboard';
 import { NotFoundPage } from './pages/NotFoundPage';
 import { AgentFarmerSeedStockPage } from './pages/agent/AgentFarmerSeedStockPage';
@@ -77,6 +78,14 @@ export function App() {
             element={
               <ProtectedRoute allowedRoles={['Buyer']}>
                 <BuyerOrdersPage />
+              </ProtectedRoute>
+            }
+          />
+          <Route
+            path="/buyer/orders/:orderId"
+            element={
+              <ProtectedRoute allowedRoles={['Buyer']}>
+                <BuyerOrderDetailsPage />
               </ProtectedRoute>
             }
           />

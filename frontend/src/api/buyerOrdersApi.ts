@@ -1,5 +1,12 @@
 import axiosClient from './axiosClient';
-import type { BuyerOrder, BuyerOrderFilters, BuyerOrdersResponse } from '../types/buyer';
+import type {
+  BuyerOrder,
+  BuyerOrderDetails,
+  BuyerOrderFilters,
+  BuyerOrdersResponse,
+  DeliveryCheckLine,
+  DeliveryCheckResult,
+} from '../types/buyer';
 
 const BASE = '/buyer/orders';
 
@@ -35,6 +42,18 @@ export const buyerOrdersApi = {
   // Only while the order is Placed; the quantity goes back to the listing
   cancelOrder: async (orderId: number, reason: string) => {
     const { data } = await axiosClient.post<BuyerOrder>(`${BASE}/${orderId}/cancel`, { reason });
+    return data;
+  },
+
+  // Items, farm, timeline and invoice of one order of the buyer's business
+  getOrderDetails: async (orderId: number, signal?: AbortSignal) => {
+    const { data } = await axiosClient.get<BuyerOrderDetails>(`${BASE}/${orderId}`, { signal });
+    return data;
+  },
+
+  // Accept/reject every dispatched item; creates the invoice (billed on accepted qty only)
+  submitDeliveryCheck: async (orderId: number, items: DeliveryCheckLine[]) => {
+    const { data } = await axiosClient.post<DeliveryCheckResult>(`${BASE}/${orderId}/delivery-check`, { items });
     return data;
   },
 };

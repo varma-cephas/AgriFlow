@@ -297,7 +297,7 @@ namespace backend.Services
                         i.Id, c.Name, l.Grade, l.Unit, i.UnitPrice,
                         i.QtyRequested, i.QtyConfirmed, i.QtyDispatched,
                         i.QtyAccepted, i.QtyRejected, i.RejectReason, i.VehicleInfo, i.Status),
-                    Farm = new OrderFarmDto(f.FarmName, u.FullName, f.District),
+                    Farm = new OrderFarmDto(f.FarmName, u.FullName, f.District, u.Phone),
                     i.ConfirmedAt,
                     i.DispatchedAt,
                     i.DeliveredAt

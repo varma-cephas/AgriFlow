@@ -40,7 +40,7 @@ namespace backend.Models.Buyer
 
     // ---------- Responses ----------
 
-    public record OrderFarmDto(string Name, string Farmer, string District);
+    public record OrderFarmDto(string Name, string Farmer, string District, string? Phone);
 
     public record OrderItemDetailDto(
         int OrderItemId,
