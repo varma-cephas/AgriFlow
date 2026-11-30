@@ -492,5 +492,40 @@ namespace backend.Services
                 connection.Close();
             }
         }
+
+        public async Task<LowStockSummaryDto> GetLowStockSummaryAsync(int farmerId, CancellationToken ct)
+        {
+            var items = await db.SeedStocks
+                .AsNoTracking()
+                .Where(s => s.FarmerId == farmerId && s.Quantity <= LowStockThreshold)
+                .Include(s => s.Crop)
+                .Join(
+                    db.FarmerProfiles.AsNoTracking(),
+                    s => s.FarmerId,
+                    f => f.UserId,
+                    (s, f) => new { SeedStock = s, Farmer = f }
+                )
+                .Join(
+                    db.Users.AsNoTracking(),
+                    sf => sf.Farmer.UserId,
+                    u => u.Id,
+                    (sf, u) => new { sf.SeedStock, sf.Farmer, User = u }
+                )
+                .Select(x => new LowStockItemDto(
+                    SeedStockId: x.SeedStock.Id,
+                    FarmerId: x.SeedStock.FarmerId,
+                    FarmerName: x.User.FullName,
+                    CropName: x.SeedStock.Crop.Name,
+                    Variety: x.SeedStock.Variety,
+                    Quantity: x.SeedStock.Quantity,
+                    Unit: x.SeedStock.Unit
+                ))
+                .ToListAsync(ct);
+
+            return new LowStockSummaryDto(
+                LowStockCount: items.Count,
+                Items: items
+            );
+        }
     }
 }

@@ -158,3 +158,28 @@ DELETE {{backend_host}}/api/seed-stock/1?userId=2&farmerId=99999
 Accept: application/json
 
 ###
+
+### Test: Get Low Stock Summary (Farmer)
+GET {{backend_host}}/api/seed-stock/low-stock-summary?userId=1
+Accept: application/json
+
+###
+
+### Test: Get Low Stock Summary (Agent for Farmer)
+GET {{backend_host}}/api/seed-stock/low-stock-summary?userId=2&farmerId=1
+Accept: application/json
+
+###
+
+### Test: Create Low Stock Item (Quantity <= 10)
+POST {{backend_host}}/api/seed-stock?userId=1
+Content-Type: application/json
+
+{
+  "cropId": 1,
+  "variety": "Critical Stock",
+  "quantity": 8.50,
+  "unit": "kg"
+}
+
+###
