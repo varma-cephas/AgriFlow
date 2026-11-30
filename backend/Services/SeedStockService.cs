@@ -413,5 +413,84 @@ namespace backend.Services
                 connection.Close();
             }
         }
+
+        public async Task<(bool success, string message, int? batchesCount)> 
+            DeleteSeedStockAsync(int id, int farmerId, int userId, string userRole, CancellationToken ct)
+        {
+            var existingItem = await db.SeedStocks
+                .AsNoTracking()
+                .FirstOrDefaultAsync(s => s.Id == id && s.FarmerId == farmerId, ct);
+
+            if (existingItem is null)
+                return (false, "Seed stock not found.", null);
+
+            var batchCount = await db.PlantingBatches
+                .AsNoTracking()
+                .CountAsync(b => b.SeedStockId == id, ct);
+
+            if (batchCount > 0)
+            {
+                return (false, $"This seed stock is used by {batchCount} planting batch(es) and can't be deleted.", batchCount);
+            }
+
+            var connString = config.GetConnectionString("DefaultConnection");
+            using var connection = new SqlConnection(connString);
+            await connection.OpenAsync(ct);
+
+            using var transaction = connection.BeginTransaction();
+            try
+            {
+                var now = DateTime.UtcNow;
+
+                var deleteSeedStockCmd = connection.CreateCommand();
+                deleteSeedStockCmd.Transaction = transaction;
+                deleteSeedStockCmd.CommandText = "DELETE FROM seed_stock WHERE Id = @Id;";
+                deleteSeedStockCmd.Parameters.AddWithValue("@Id", id);
+
+                await deleteSeedStockCmd.ExecuteNonQueryAsync(ct);
+
+                var summary = $"Deleted seed stock: Crop={existingItem.CropId}, Variety={existingItem.Variety}, Quantity={existingItem.Quantity} {existingItem.Unit}";
+                var onBehalfOfFarmerId = userRole == "Agent" ? (int?)farmerId : null;
+
+                var insertAuditCmd = connection.CreateCommand();
+                insertAuditCmd.Transaction = transaction;
+                insertAuditCmd.CommandText = @"
+                    INSERT INTO audit_log (At, ActorUserId, OnBehalfOfFarmerId, Entity, EntityId, Action, Summary, Result)
+                    VALUES (@At, @ActorUserId, @OnBehalfOfFarmerId, @Entity, @EntityId, @Action, @Summary, @Result);";
+
+                insertAuditCmd.Parameters.AddWithValue("@At", now);
+                insertAuditCmd.Parameters.AddWithValue("@ActorUserId", userId);
+                insertAuditCmd.Parameters.AddWithValue("@OnBehalfOfFarmerId", (object?)onBehalfOfFarmerId ?? DBNull.Value);
+                insertAuditCmd.Parameters.AddWithValue("@Entity", "SeedStock");
+                insertAuditCmd.Parameters.AddWithValue("@EntityId", id.ToString());
+                insertAuditCmd.Parameters.AddWithValue("@Action", "Deleted seed stock");
+                insertAuditCmd.Parameters.AddWithValue("@Summary", summary);
+                insertAuditCmd.Parameters.AddWithValue("@Result", "Success");
+
+                await insertAuditCmd.ExecuteNonQueryAsync(ct);
+
+                transaction.Commit();
+
+                return (true, "Seed stock deleted successfully.", null);
+            }
+            catch (SqlException sqlEx)
+            {
+                transaction.Rollback();
+                if (sqlEx.Number == 547)
+                {
+                    return (false, $"This seed stock is used by {batchCount} planting batch(es) and can't be deleted.", batchCount);
+                }
+                return (false, "Error deleting seed stock.", null);
+            }
+            catch (Exception ex)
+            {
+                transaction.Rollback();
+                return (false, "Error deleting seed stock.", null);
+            }
+            finally
+            {
+                connection.Close();
+            }
+        }
     }
 }
