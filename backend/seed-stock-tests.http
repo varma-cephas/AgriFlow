@@ -1,0 +1,130 @@
+@backend_host = http://localhost:5158
+
+### Test: Get Seed Stock List (Farmer)
+GET {{backend_host}}/api/seed-stock?userId=1
+Accept: application/json
+
+###
+
+### Test: Get Seed Stock by ID (Farmer)
+GET {{backend_host}}/api/seed-stock/1?userId=1
+Accept: application/json
+
+###
+
+### Test: Create Seed Stock (Farmer) - By Crop ID
+POST {{backend_host}}/api/seed-stock?userId=1
+Content-Type: application/json
+
+{
+  "cropId": 1,
+  "variety": "Basmati Gold",
+  "quantity": 50.00,
+  "unit": "kg",
+  "supplier": "Local Seed Store"
+}
+
+###
+
+### Test: Create Seed Stock (Farmer) - By Crop Name
+POST {{backend_host}}/api/seed-stock?userId=1
+Content-Type: application/json
+
+{
+  "cropName": "Rice",
+  "variety": "Jasmine",
+  "quantity": 25.50,
+  "unit": "kg",
+  "supplier": "Regional Supplier"
+}
+
+###
+
+### Test: Update Seed Stock
+PUT {{backend_host}}/api/seed-stock/1?userId=1
+Content-Type: application/json
+
+{
+  "cropId": 1,
+  "variety": "Basmati Gold",
+  "quantity": 75.00,
+  "unit": "kg",
+  "supplier": "Updated Supplier"
+}
+
+###
+
+### Test: Get Seed Stock List (Agent)
+GET {{backend_host}}/api/seed-stock?userId=2&farmerId=1
+Accept: application/json
+
+###
+
+### Test: Create Seed Stock (Agent on behalf of Farmer)
+POST {{backend_host}}/api/seed-stock?userId=2&farmerId=1
+Content-Type: application/json
+
+{
+  "cropId": 2,
+  "variety": "Maize Hybrid",
+  "quantity": 100.00,
+  "unit": "kg",
+  "supplier": "Agro Supplies"
+}
+
+###
+
+### Test: Error - Missing User ID
+GET {{backend_host}}/api/seed-stock
+Accept: application/json
+
+###
+
+### Test: Error - User Not Found
+GET {{backend_host}}/api/seed-stock?userId=99999
+Accept: application/json
+
+###
+
+### Test: Error - Agent Not Assigned to Farmer
+GET {{backend_host}}/api/seed-stock?userId=2&farmerId=99999
+Accept: application/json
+
+###
+
+### Test: Error - Invalid Quantity (Negative)
+POST {{backend_host}}/api/seed-stock?userId=1
+Content-Type: application/json
+
+{
+  "cropId": 1,
+  "variety": "Invalid Test",
+  "quantity": -10.00,
+  "unit": "kg"
+}
+
+###
+
+### Test: Error - Crop Not Found
+POST {{backend_host}}/api/seed-stock?userId=1
+Content-Type: application/json
+
+{
+  "cropId": 99999,
+  "variety": "Test Variety",
+  "quantity": 10.00
+}
+
+###
+
+### Test: Error - Duplicate Seed Stock
+POST {{backend_host}}/api/seed-stock?userId=1
+Content-Type: application/json
+
+{
+  "cropId": 1,
+  "variety": "Basmati Gold",
+  "quantity": 50.00
+}
+
+###
