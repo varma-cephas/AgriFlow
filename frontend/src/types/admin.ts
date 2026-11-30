@@ -134,3 +134,84 @@ export interface FarmVisitRequestResponse {
   status: string;
   createdAt: string;
 }
+
+// ---------- Users & roles (D3) ----------
+
+export type UserRoleFilter = 'All' | 'Farmer' | 'Buyer' | 'Agent' | 'Admin';
+export type UserStatus = 'Active' | 'Pending' | 'Rejected' | 'Suspended';
+export type UserStatusFilter = 'All' | UserStatus;
+export type StaffRole = 'Agent' | 'Admin';
+
+export interface AdminUserItem {
+  id: number;
+  fullName: string;
+  email: string | null;
+  phone: string | null;
+  role: 'Farmer' | 'Buyer' | 'Agent' | 'Admin';
+  organisation: string | null;
+  district: string | null;
+  assignedFarmers: number | null;
+  status: UserStatus;
+  createdAt: string;
+  lastLoginAt: string | null;
+}
+
+export interface UserRoleCounts {
+  all: number;
+  farmer: number;
+  buyer: number;
+  agent: number;
+  admin: number;
+}
+
+export interface UserKpis {
+  totalAccounts: number;
+  agents: number;
+  newThisMonth: number;
+  admins: number;
+  agentDistricts: number;
+  newFarmersThisMonth: number;
+  newBuyersThisMonth: number;
+}
+
+export interface AdminUserListResponse {
+  page: number;
+  pageSize: number;
+  totalItems: number;
+  totalPages: number;
+  counts: UserRoleCounts;
+  kpis: UserKpis;
+  items: AdminUserItem[];
+}
+
+export interface AdminUserFilters {
+  role: UserRoleFilter;
+  search: string;
+  district: string;
+  status: UserStatusFilter;
+}
+
+export interface CreateAdminUserPayload {
+  fullName: string;
+  role: StaffRole;
+  email: string;
+  phone?: string | null;
+  district?: string | null;
+}
+
+export interface CreatedAdminUserResponse {
+  user: AdminUserItem;
+  temporaryPassword: string;
+  message: string;
+}
+
+export interface ChangeUserRolePayload {
+  role: StaffRole;
+  district?: string | null;
+}
+
+export interface ChangeUserRoleResponse {
+  user: AdminUserItem;
+  previousRole: string;
+  message: string;
+}
