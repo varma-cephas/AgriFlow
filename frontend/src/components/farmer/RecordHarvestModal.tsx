@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useState } from 'react';
-import { AlertTriangle, ChevronDown, Sprout, X } from 'lucide-react';
+import { AlertTriangle, ChevronDown, Sprout } from 'lucide-react';
 import { isAxiosError } from 'axios';
 import {
   getHarvestPreview,
@@ -7,6 +7,7 @@ import {
   type HarvestPreview,
   type HarvestReservationPreview,
 } from '../../api/harvestApi';
+import { Modal } from '../../pages/farmer/farmerUi';
 
 interface RecordHarvestModalProps {
   batch: {
@@ -40,7 +41,7 @@ function shortDate(value: string | null | undefined) {
 
 function ResultPill({ reservation }: { reservation: HarvestReservationPreview }) {
   if (reservation.outcome === 'Filled') {
-    return <span className="inline-flex rounded-full bg-[#e3f1e7] px-2.5 py-1 text-xs font-semibold text-[#1e6b45]">
+  return <span className="inline-flex rounded-full bg-[#e3f1e7] px-2.5 py-1 text-xs font-semibold text-[#174b31]">
       • Filled · {formatNumber(reservation.allocated)}
     </span>;
   }
@@ -74,7 +75,7 @@ export function RecordHarvestModal({ batch, userId, farmerId, onClose, onSuccess
     const controller = new AbortController();
     setLoadingPreview(true);
     getHarvestPreview(batch.batchId, value, userId, farmerId, yieldUnit)
-      .then(setPreview)
+      .then(result => { if (!controller.signal.aborted) setPreview(result); })
       .catch((err: unknown) => {
         if (!controller.signal.aborted) {
           setPreview(null);
@@ -112,54 +113,44 @@ export function RecordHarvestModal({ batch, userId, farmerId, onClose, onSuccess
   const titleVariety = batch.variety ? ` ${batch.variety}` : '';
   const subtitle = `${batch.fieldName ?? 'Field'} · planted ${batch.plantingDate ? shortDate(batch.plantingDate) : '—'} · listing ${batch.listingCode ?? '—'}`;
 
-  return <div className="fixed inset-0 z-50 flex items-center justify-center bg-[#0f3323]/50 p-4">
-    <div role="dialog" aria-modal="true" aria-labelledby="record-harvest-title"
-      className="relative max-h-[92vh] w-full max-w-[820px] overflow-y-auto rounded-2xl bg-white shadow-xl">
-      <header className="flex items-start justify-between border-b border-[#dde5de] px-7 py-6">
-        <div className="flex items-start gap-4 pr-8">
-          <span className="grid size-12 shrink-0 place-items-center rounded-full bg-[#e3f1e7] text-[#1e6b45]"><Sprout size={23} /></span>
-          <div>
-            <h2 id="record-harvest-title" className="text-xl font-bold">Record harvest · {batch.batchCode} {titleCrop}{titleVariety}</h2>
-            <p className="mt-1 text-sm text-[#637169]">{subtitle}</p>
-          </div>
-        </div>
-        <button type="button" aria-label="Close" disabled={submitting} onClick={onClose}
-          className="rounded-md p-1 text-[#637169] hover:bg-[#f5f8f5] disabled:opacity-50"><X size={20} /></button>
-      </header>
-
-      <div className="px-7 py-6">
+  return <Modal title={`Record harvest · ${batch.batchCode} ${titleCrop}${titleVariety}`} subtitle={subtitle}
+    icon={<Sprout size={23} />} wide className="rh-modal" onClose={() => { if (!submitting) onClose(); }}>
+      <div className="px-1 py-2">
         <div className="grid gap-5 sm:grid-cols-2">
-          <label className="text-sm font-semibold">
+          <label htmlFor="harvest-actual-yield" className="text-sm font-semibold">
             Actual yield *
-            <input type="number" min="0" step="0.01" value={actualYield} onChange={event => setActualYield(event.target.value)}
-              className="mt-2 w-full rounded-[10px] border-2 border-[#1e6b45] px-3 py-3 outline-none" placeholder="e.g. 104" />
-            <span className="mt-1.5 block text-xs font-normal text-[#637169]">
-              = {formatNumber(validYield ? numericYield : 0)} {yieldUnit.toLowerCase()} · must be greater than 0
+            <input id="harvest-actual-yield" type="number" min="0" step="0.01" value={actualYield} required aria-required="true"
+              aria-invalid={Boolean(actualYield) && !validYield} aria-describedby="harvest-yield-help" onChange={event => setActualYield(event.target.value)}
+              className="mt-2 w-full rounded-[10px] border-2 border-[#1b5e3a] px-3 py-3 outline-none" placeholder="e.g. 104" />
+            <span id="harvest-yield-help" className="mt-1.5 block text-xs font-normal text-[#637169]">
+              = {formatNumber(validYield ? numericYield : 0)} {yieldUnit === 'Crate (25 kg)' ? 'crates of 25 kg' : yieldUnit === 'Bag (50 kg)' ? 'bags of 50 kg' : yieldUnit.toLowerCase()} · must be greater than 0
             </span>
           </label>
 
-          <label className="text-sm font-semibold">
+          <label htmlFor="harvest-date" className="text-sm font-semibold">
             Harvest date *
-            <input type="date" value={harvestDate} onChange={event => setHarvestDate(event.target.value)}
-              className="mt-2 w-full rounded-[10px] border border-[#dde5de] px-3 py-3 outline-none focus:border-[#1e6b45]" />
+            <input id="harvest-date" type="date" value={harvestDate} required aria-required="true" aria-describedby="harvest-date-help"
+              onChange={event => setHarvestDate(event.target.value)}
+              className="mt-2 w-full rounded-[10px] border border-[#e2e8f0] px-3 py-3 outline-none focus:border-[#1b5e3a]" />
+            <span id="harvest-date-help" className="sr-only">Required. Defaults to today.</span>
           </label>
 
-          <label className="text-sm font-semibold">
+          <label htmlFor="harvest-unit" className="text-sm font-semibold">
             Selling unit
             <span className="relative mt-2 block">
-              <select value={yieldUnit} onChange={event => setYieldUnit(event.target.value)}
-                className="w-full appearance-none rounded-[10px] border border-[#dde5de] bg-white px-3 py-3 pr-10 outline-none focus:border-[#1e6b45]">
+              <select id="harvest-unit" value={yieldUnit} onChange={event => setYieldUnit(event.target.value)}
+                className="w-full appearance-none rounded-[10px] border border-[#e2e8f0] bg-white px-3 py-3 pr-10 outline-none focus:border-[#1b5e3a]">
                 {sellingUnits.map(unit => <option key={unit}>{unit}</option>)}
               </select>
               <ChevronDown size={16} className="pointer-events-none absolute right-3 top-1/2 -translate-y-1/2 text-[#637169]" />
             </span>
           </label>
 
-          <label className="text-sm font-semibold">
+          <label htmlFor="harvest-grade" className="text-sm font-semibold">
             Grade
             <span className="relative mt-2 block">
-              <select value={grade} onChange={event => setGrade(event.target.value)}
-                className="w-full appearance-none rounded-[10px] border border-[#dde5de] bg-white px-3 py-3 pr-10 outline-none focus:border-[#1e6b45]">
+              <select id="harvest-grade" value={grade} onChange={event => setGrade(event.target.value)}
+                className="w-full appearance-none rounded-[10px] border border-[#e2e8f0] bg-white px-3 py-3 pr-10 outline-none focus:border-[#1b5e3a]">
                 {grades.map(value => <option key={value}>{value}</option>)}
               </select>
               <ChevronDown size={16} className="pointer-events-none absolute right-3 top-1/2 -translate-y-1/2 text-[#637169]" />
@@ -170,11 +161,11 @@ export function RecordHarvestModal({ batch, userId, farmerId, onClose, onSuccess
         <section className="mt-6">
           <h3 className="text-xs font-bold uppercase tracking-wider text-[#637169]">Reservations on this harvest</h3>
           {loadingPreview ? <p className="mt-3 text-sm text-[#637169]">Loading live preview…</p> : preview?.reservations.length === 0
-            ? <p className="mt-3 rounded-[10px] border border-[#dde5de] p-4 text-sm text-[#637169]">No reserved orders for this harvest.</p>
+            ? <p className="mt-3 rounded-[10px] border border-[#e2e8f0] p-4 text-sm text-[#637169]">No reserved orders for this harvest.</p>
             : <div className="mt-3 overflow-x-auto">
               <table className="w-full min-w-[620px] text-left text-sm">
                 <thead><tr className="text-[11px] uppercase text-[#637169]">
-                  <th className="pb-2">Buyer</th><th className="pb-2">Reserved on</th><th className="pb-2">Reserved</th><th className="pb-2">Result</th>
+                  <th scope="col" className="pb-2">Buyer</th><th scope="col" className="pb-2">Reserved on</th><th scope="col" className="pb-2">Reserved</th><th scope="col" className="pb-2">Result</th>
                 </tr></thead>
                 <tbody>{preview?.reservations.map(reservation => <tr key={reservation.orderItemId} className="border-t border-[#e6ece7]">
                   <td className="py-3"><div className="flex items-center gap-2">
@@ -191,7 +182,7 @@ export function RecordHarvestModal({ batch, userId, farmerId, onClose, onSuccess
             </div>}
         </section>
 
-        {preview && validYield && <div className={`mt-5 flex gap-3 rounded-xl border px-4 py-4 ${preview.totalShortfall > 0 ? 'border-[#edcf93] bg-[#fef6e7] text-[#7a5a16]' : 'border-[#b9d4c2] bg-[#eef8f1] text-[#1e6b45]'}`}>
+        {preview && validYield && <div aria-live="polite" className={`mt-5 flex gap-3 rounded-xl border px-4 py-4 ${preview.totalShortfall > 0 ? 'border-[#edcf93] bg-[#fef6e7] text-[#624a14]' : 'border-[#b9d4c2] bg-[#eef8f1] text-[#174b31]'}`}>
           {preview.totalShortfall > 0 && <AlertTriangle size={20} className="shrink-0" />}
           <div>
             <p className="font-semibold">{formatNumber(numericYield)} harvested against {formatNumber(preview.totalReserved)} reserved</p>
@@ -202,14 +193,13 @@ export function RecordHarvestModal({ batch, userId, farmerId, onClose, onSuccess
         {error && <p role="alert" className="mt-4 rounded-[10px] bg-[#fbe6e3] px-4 py-3 text-sm text-[#b3392f]">{error}</p>}
       </div>
 
-      <footer className="flex justify-end gap-2.5 border-t border-[#dde5de] px-7 py-5">
+      <footer className="flex justify-end gap-2.5 border-t border-[#e2e8f0] px-1 pt-5">
         <button type="button" onClick={onClose} disabled={submitting}
-          className="rounded-[10px] border border-[#dde5de] px-4 py-2.5 text-sm font-semibold disabled:opacity-50">Cancel</button>
+          className="rounded-[10px] border border-[#e2e8f0] px-4 py-2.5 text-sm font-semibold disabled:opacity-50">Cancel</button>
         <button type="button" onClick={handleSubmit} disabled={!validYield || submitting}
           className="rounded-[10px] bg-[#1b5e3a] px-5 py-2.5 text-sm font-semibold text-white disabled:cursor-not-allowed disabled:opacity-50">
           {submitting ? 'Recording…' : 'Confirm harvest'}
         </button>
       </footer>
-    </div>
-  </div>;
+  </Modal>;
 }

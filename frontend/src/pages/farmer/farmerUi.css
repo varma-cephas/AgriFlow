@@ -1,12 +1,12 @@
 .aw {
   --aw-ink: #172b22;
-  --aw-muted: #5c7065;
-  --aw-line: #dce7df;
-  --aw-green: #1b6948;
+  --aw-muted: #526458;
+  --aw-line: #e2e8f0;
+  --aw-green: #1b5e3a;
   display: grid;
   grid-template-columns: 210px minmax(0, 1fr);
   min-height: 100dvh;
-  background: #f3f7f4;
+  background: #f5f8f5;
   color: var(--aw-ink);
   font-size: .875rem;
 }
@@ -23,7 +23,7 @@
   flex-direction: column;
   gap: 10px;
   padding: 22px 13px 16px;
-  background: #123a29;
+  background: #163a28;
   color: #e6f2ea;
 }
 .aw-brand { display: inline-flex; gap: 10px; align-items: center; padding-inline: 9px; font-size: 1.25rem; font-weight: 750; color: white; }
@@ -31,7 +31,7 @@
 .aw-sidebar-label { padding-inline: 10px; margin-top: 12px; font-size: .69rem; letter-spacing: .1em; text-transform: uppercase; color: #b0cbbd; }
 .aw-sidebar nav { display: grid; gap: 4px; }
 .aw-sidebar nav a { display: flex; align-items: center; gap: 10px; padding: 9px 10px; border-radius: 7px; color: #dcece2; }
-.aw-sidebar nav a:hover, .aw-sidebar nav a.active { background: #2d5544; color: white; }
+.aw-sidebar nav a:hover, .aw-sidebar nav a.active { background: #1b5e3a; color: white; }
 .aw-sidebar nav a.active { font-weight: 650; }
 .aw-profile { display: flex; align-items: center; gap: 8px; margin-top: auto; padding: 10px; border-radius: 9px; background: #214735; color: white; }
 .aw-profile small { color: #cae0d4; }
@@ -41,7 +41,7 @@
 .aw-topbar { display: flex; flex-wrap: wrap; gap: 10px; align-items: center; padding: 11px clamp(16px, 2.4vw, 34px); min-height: 59px; border-bottom: 1px solid var(--aw-line); background: white; color: var(--aw-muted); font-size: .8rem; }
 .aw-breadcrumb { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin-right: auto; }
 .aw-header-search { width: min(230px, 100%); }
-.aw-header-search .aw-search { background: #f3f7f4; }
+.aw-header-search .aw-search { background: #f5f8f5; }
 .aw-breadcrumb a:hover, .aw-text-link:hover { text-decoration: underline; }
 .aw-icon-button { display: inline-grid; flex: none; place-items: center; width: 33px; height: 33px; border-radius: 7px; cursor: pointer; }
 .aw-topbar .aw-icon-button { border: 1px solid var(--aw-line); }
@@ -143,8 +143,10 @@ a.aw-attention:hover .aw-attention-view { text-decoration: underline; }
 .aw-notice svg { flex: none; }
 .aw-visit-note { white-space: pre-wrap; overflow-wrap: anywhere; }
 /* modal colours also needed when the page is not inside .aw */
-.aw-modal { --aw-ink: #1b2b22; --aw-muted: #637169; --aw-line: #dde5de; --aw-green: #1e6b45; }
-.aw-modal { box-sizing: border-box; width: min(560px, calc(100% - 32px)); max-height: calc(100dvh - 36px); margin: auto; padding: 24px 28px; border: 1px solid var(--aw-line); border-radius: 16px; background: white; color: var(--aw-ink); box-shadow: 0 20px 65px #112d2350; }
+.aw-modal { --aw-ink: #1b2b22; --aw-muted: #526458; --aw-line: #e2e8f0; --aw-green: #1b5e3a; }
+.aw-modal { box-sizing: border-box; width: min(560px, calc(100% - 32px)); max-height: calc(100dvh - 36px); overflow-y: auto; margin: auto; padding: 24px 28px; border: 1px solid var(--aw-line); border-radius: 16px; background: white; color: var(--aw-ink); box-shadow: 0 20px 65px #112d2350; }
+.aw-modal-wide { width: min(900px, calc(100% - 32px)); }
+.aw-modal :where(button, a, input, select, textarea):focus-visible { outline: 2px solid #1b5e3a; outline-offset: 2px; }
 .aw-modal::backdrop { background: #15291db0; }
 .aw-modal header { display: flex; align-items: flex-start; gap: 14px; margin-bottom: 18px; }
 .aw-modal-icon { display: grid; flex: none; place-items: center; width: 44px; height: 44px; border-radius: 999px; }
