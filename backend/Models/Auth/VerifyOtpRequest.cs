@@ -11,6 +11,6 @@ namespace backend.Models.Auth
         public string Code { get; set; } = string.Empty;
 
         [RegularExpression("^(Verification|Login)$")]
-        public string Purpose { get; set; } = "Verification";
+        public string Purpose { get; set; } = "Login";
     }
 }
