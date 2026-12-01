@@ -43,6 +43,9 @@ export interface FarmDashboardData {
     batchId: number;
     batchCode: string;
     crop: string | null;
+    variety: string | null;
+    listingCode: string | null;
+    plantingDate: string;
     grade: string | null;
     fieldName: string | null;
     expectedHarvestDate: string;

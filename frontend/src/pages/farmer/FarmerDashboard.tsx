@@ -5,6 +5,9 @@ import type { LucideIcon } from 'lucide-react';
 import { Link } from 'react-router-dom';
 import { dashboardError, getFarmerDashboard } from '../../api/farmerDashboardApi';
 import type { FarmDashboardData } from '../../api/farmerDashboardApi';
+import { useAuth } from '../../context/AuthContext';
+import { RecordHarvestModal } from '../../components/farmer/RecordHarvestModal';
+import { ToastContainer, type ToastType } from '../../components/Toast';
 
 const numbers = new Intl.NumberFormat('en-RW', { maximumFractionDigits: 2 });
 const fmt = (value: number) => numbers.format(value);
@@ -30,8 +33,11 @@ type DashboardResponse =
   | { farmerId?: number; attempt: number; error: string };
 
 export function FarmerDashboard({ farmerId }: { farmerId?: number }) {
+  const { user } = useAuth();
   const [attempt, setAttempt] = useState(0);
   const [response, setResponse] = useState<DashboardResponse>();
+  const [selectedBatch, setSelectedBatch] = useState<DashboardResponse extends never ? never : FarmDashboardData['upcomingHarvests'][number] | null>(null);
+  const [toasts, setToasts] = useState<Array<{ id: string; message: string; type: ToastType }>>([]);
   const [now] = useState(() => new Date());
   useEffect(() => {
     const controller = new AbortController();
@@ -57,7 +63,12 @@ export function FarmerDashboard({ farmerId }: { farmerId?: number }) {
   if (farmer.fieldCount > 0) location.push(farmer.fieldCount + (farmer.fieldCount === 1 ? ' field' : ' fields'));
   const waiting = needsAttention.ordersToConfirm;
 
-  return <section className="grid gap-6 text-[#1b2b22]" aria-label="Farm overview">
+  const addToast = (message: string, type: ToastType = 'success') => {
+    setToasts(items => [...items, { id: crypto.randomUUID(), message, type }]);
+  };
+
+  return <>
+  <section className="grid gap-6 text-[#1b2b22]" aria-label="Farm overview">
     {/* ---- Hero ---- */}
     <header className="relative overflow-hidden rounded-2xl bg-linear-to-br from-[#1e6b45] to-[#0f3323] p-6 text-white sm:p-8">
       <span aria-hidden="true" className="pointer-events-none absolute -right-16 -top-24 size-80 rounded-full bg-white/5" />
@@ -165,16 +176,34 @@ export function FarmerDashboard({ farmerId }: { farmerId?: number }) {
                     </> : <p className="text-xs text-[#637169]">{batch.estimatedQty === null ? '—' : 'Open for pre-order'}</p>}
                   </td>
                   <td><Pill tone={batch.status === 'Ready' ? 'green' : 'blue'}>{batch.status}</Pill></td>
-                  <td><span title={comingSoon} className="inline-flex items-center gap-1 text-sm font-semibold text-[#1e6b45]/60">
-                    {batch.status === 'Ready' ? 'Record harvest' : 'View batch'} <ArrowRight size={14} />
-                  </span></td>
+                  <td>{batch.status === 'Ready'
+                    ? <button type="button" onClick={() => setSelectedBatch(batch)} className="inline-flex items-center gap-1 text-sm font-semibold text-[#1e6b45] hover:underline">
+                        Record harvest <ArrowRight size={14} />
+                      </button>
+                    : <span className="inline-flex items-center gap-1 text-sm font-semibold text-[#637169]">View batch <ArrowRight size={14} /></span>}</td>
                 </tr>;
               })}
             </tbody>
           </table>
         </div>}
     </section>
-  </section>;
+  </section>
+  {selectedBatch && user?.userId && <RecordHarvestModal
+    batch={{
+      ...selectedBatch,
+      plantingDate: selectedBatch.plantingDate || undefined,
+      listingCode: selectedBatch.listingCode || undefined,
+    }}
+    userId={user.userId}
+    farmerId={farmerId}
+    onClose={() => setSelectedBatch(null)}
+    onSuccess={message => {
+      addToast(message, 'success');
+      setAttempt(value => value + 1);
+    }}
+  />}
+  <ToastContainer toasts={toasts} onRemove={id => setToasts(items => items.filter(item => item.id !== id))} />
+  </>;
 }
 
 function Pill({ tone, children }: { tone: Tone; children: ReactNode }) {
