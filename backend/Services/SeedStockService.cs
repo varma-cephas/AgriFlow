@@ -14,8 +14,8 @@ namespace backend.Services
         public async Task<(bool success, string message, int? resolvedFarmerId, AppActorContext? context)> 
             ResolveActorAsync(int? userId, int? farmerId, CancellationToken ct)
         {
-            if (userId is null)
-                return (false, "User ID is required.", null, null);
+            if (userId is null or <= 0)
+                return (false, "A valid user ID is required.", null, null);
 
             var user = await db.Users
                 .AsNoTracking()
@@ -36,8 +36,8 @@ namespace backend.Services
 
             if (user.Role == "Agent")
             {
-                if (farmerId is null)
-                    return (false, "Farmer ID is required for agent access.", null, null);
+                if (farmerId is null or <= 0)
+                    return (false, "A valid farmer ID is required for agent access.", null, null);
 
                 var farmerProfile = await db.FarmerProfiles
                     .AsNoTracking()
@@ -57,7 +57,7 @@ namespace backend.Services
                 return (true, string.Empty, farmerId, context);
             }
 
-            return (false, "User role not supported.", null, null);
+            return (false, "Not authorized: user role not supported.", null, null);
         }
 
         public async Task<(bool success, List<SeedStockItemDto> items)> 
@@ -444,12 +444,24 @@ namespace backend.Services
 
                 var deleteSeedStockCmd = connection.CreateCommand();
                 deleteSeedStockCmd.Transaction = transaction;
-                deleteSeedStockCmd.CommandText = "DELETE FROM seed_stock WHERE Id = @Id;";
+                deleteSeedStockCmd.CommandText = "DELETE FROM seed_stock WHERE Id = @Id AND FarmerId = @FarmerId;";
                 deleteSeedStockCmd.Parameters.AddWithValue("@Id", id);
+                deleteSeedStockCmd.Parameters.AddWithValue("@FarmerId", farmerId);
 
-                await deleteSeedStockCmd.ExecuteNonQueryAsync(ct);
+                var affectedRows = await deleteSeedStockCmd.ExecuteNonQueryAsync(ct);
+                if (affectedRows != 1)
+                {
+                    transaction.Rollback();
+                    return (false, "Seed stock not found.", null);
+                }
 
-                var summary = $"Deleted seed stock: Crop={existingItem.CropId}, Variety={existingItem.Variety}, Quantity={existingItem.Quantity} {existingItem.Unit}";
+                var cropName = await db.Crops
+                    .AsNoTracking()
+                    .Where(c => c.Id == existingItem.CropId)
+                    .Select(c => c.Name)
+                    .FirstOrDefaultAsync(ct) ?? existingItem.CropId.ToString();
+
+                var summary = $"Deleted seed stock: Crop={cropName}, Variety={existingItem.Variety}, Quantity={existingItem.Quantity} {existingItem.Unit}";
                 var onBehalfOfFarmerId = userRole == "Agent" ? (int?)farmerId : null;
 
                 var insertAuditCmd = connection.CreateCommand();
@@ -478,7 +490,16 @@ namespace backend.Services
                 transaction.Rollback();
                 if (sqlEx.Number == 547)
                 {
-                    return (false, $"This seed stock is used by {batchCount} planting batch(es) and can't be deleted.", batchCount);
+                    var actualBatchCount = await db.PlantingBatches
+                        .AsNoTracking()
+                        .CountAsync(b => b.SeedStockId == id, ct);
+
+                    if (actualBatchCount > 0)
+                    {
+                        return (false, $"This seed stock is used by {actualBatchCount} planting batch(es) and can't be deleted.", actualBatchCount);
+                    }
+
+                    return (false, "This seed stock can't be deleted.", 0);
                 }
                 return (false, "Error deleting seed stock.", null);
             }
