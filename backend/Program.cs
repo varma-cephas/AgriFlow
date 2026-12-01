@@ -30,6 +30,9 @@ builder.Services.AddScoped<IListingDetailService, ListingDetailService>();
 builder.Services.AddScoped<IOrderService, OrderService>();
 builder.Services.AddScoped<IReservationService, ReservationService>();
 
+builder.Services.AddScoped<ISeedStockService, SeedStockService>();
+builder.Services.AddScoped<IHarvestService, HarvestService>();
+
 builder.Services.AddScoped<IAgentService, AgentService>();
 builder.Services.AddScoped<IListingReportService, ListingReportService>();
 builder.Services.AddScoped<IBuyerDashboardService, BuyerDashboardService>();
