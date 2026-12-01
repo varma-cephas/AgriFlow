@@ -71,7 +71,10 @@ export function FarmerOrders({ farmerId }: { farmerId?: number }) {
           <p className="aw-muted text-sm">Confirm what you can supply, then mark orders dispatched. Buyers check quantities on delivery.</p>
         </div>
       </div>
-      <button type="button" className="aw-button" disabled={!rows?.length} onClick={() => rows && exportOrders(rows)}><Download size={16} /> Export CSV</button>
+      <div className="flex flex-wrap gap-2">
+        {farmerId === undefined && <Link className="aw-button" to="/farmer/invoices"><Wallet size={16} /> Invoices &amp; payments</Link>}
+        <button type="button" className="aw-button" disabled={!rows?.length} onClick={() => rows && exportOrders(rows)}><Download size={16} /> Export CSV</button>
+      </div>
     </div>
 
     <div className="aw-metrics">
