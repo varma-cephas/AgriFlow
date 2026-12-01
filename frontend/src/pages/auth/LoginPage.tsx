@@ -15,34 +15,43 @@ export const LoginPage: React.FC = () => {
   const [submitting, setSubmitting] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [forgotOpen, setForgotOpen] = useState(false);
+  const [resetSuccessBanner, setResetSuccessBanner] = useState<string | null>(null);
 
   const handleSubmit = async (e: React.FormEvent) => {
-  e.preventDefault();
-  setError(null);
-  setSubmitting(true);
+    e.preventDefault();
+    setError(null);
+    setResetSuccessBanner(null);
+    setSubmitting(true);
 
-  try {
-    const challenge = await authApi.login({ email, password });
+    try {
+      const challenge = await authApi.login({ email, password });
 
-    navigate('/verify-otp', {
-      state: {
-        email: challenge.email,
-        role: challenge.role,
-        purpose: 'Login',
-        keepSignedIn,
-      },
-    });
-  } catch (err: any) {
-    setError(err.response?.data?.message || 'Invalid email or password.');
-  } finally {
-    setSubmitting(false);
-  }
-};
+      navigate('/verify-otp', {
+        state: {
+          email: challenge.email,
+          role: challenge.role,
+          purpose: 'Login',
+          keepSignedIn,
+        },
+      });
+    } catch (err: any) {
+      setError(err.response?.data?.message || 'Invalid email or password.');
+    } finally {
+      setSubmitting(false);
+    }
+  };
+
   return (
     <AuthSplitLayout headline="Farm-to-business supply, traced from seed to sale.">
       <div className="max-w-[440px] mx-auto">
         <h2 className="text-2xl font-bold text-slate-900 tracking-tight">Welcome back</h2>
         <p className="text-sm text-slate-500 mt-1">Sign in to your AgriFlow workspace.</p>
+
+        {resetSuccessBanner && (
+          <div className="mt-5 p-3 rounded-lg bg-agri-50 border border-emerald-200 text-xs text-agri-800">
+            {resetSuccessBanner}
+          </div>
+        )}
 
         {error && (
           <div className="mt-5 p-3 rounded-lg bg-red-50 border border-red-200 text-xs text-red-700">
@@ -105,7 +114,10 @@ export const LoginPage: React.FC = () => {
 
             <button
               type="button"
-              onClick={() => setForgotOpen(true)}
+              onClick={() => {
+                setResetSuccessBanner(null);
+                setForgotOpen(true);
+              }}
               className="text-xs font-semibold text-agri-700 hover:underline cursor-pointer"
             >
               Forgot password?
@@ -144,6 +156,12 @@ export const LoginPage: React.FC = () => {
         isOpen={forgotOpen}
         initialEmail={email}
         onClose={() => setForgotOpen(false)}
+        onSuccess={(updatedEmail) => {
+          setEmail(updatedEmail);
+          setPassword('');
+          setError(null);
+          setResetSuccessBanner('Password reset successfully. Sign in with your new password.');
+        }}
       />
     </AuthSplitLayout>
   );
