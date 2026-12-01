@@ -46,14 +46,14 @@ builder.Services.AddControllers();
 builder.Services.AddEndpointsApiExplorer();
 builder.Services.AddSwaggerGen(options =>
 {
-    // "Authorize" button: paste the JWT from POST /api/auth/login (without the "Bearer " prefix)
+    // "Authorize" button: paste the JWT from POST /api/auth/verify-otp (without the "Bearer " prefix)
     options.AddSecurityDefinition("Bearer", new Microsoft.OpenApi.OpenApiSecurityScheme
     {
         Type = Microsoft.OpenApi.SecuritySchemeType.Http,
         Scheme = "bearer",
         BearerFormat = "JWT",
         In = Microsoft.OpenApi.ParameterLocation.Header,
-        Description = "JWT from POST /api/auth/login"
+        Description = "Paste the JWT returned from POST /api/auth/verify-otp (without the 'Bearer ' prefix)."
     });
     options.AddSecurityRequirement(document => new Microsoft.OpenApi.OpenApiSecurityRequirement
     {
@@ -107,7 +107,28 @@ var app = builder.Build();
 if (app.Environment.IsDevelopment() || app.Environment.IsStaging())
 {
     app.UseSwagger();
-    app.UseSwaggerUI();
+    app.UseSwaggerUI(options =>
+    {
+        // Keep the JWT saved in localStorage across browser reloads
+        options.EnablePersistAuthorization();
+        options.DisplayRequestDuration();
+
+        // Automatically capture and save the JWT when POST /api/auth/verify-otp succeeds
+        options.UseResponseInterceptor("""
+            (res) => {
+                try {
+                    if (res && res.status === 200 && res.url && res.url.toLowerCase().includes('/api/auth/verify-otp') && res.text) {
+                        const body = JSON.parse(res.text);
+                        const token = body.token || (body.data && body.data.token);
+                        if (token && window.ui && typeof window.ui.preauthorizeApiKey === 'function') {
+                            window.ui.preauthorizeApiKey('Bearer', token);
+                        }
+                    }
+                } catch (e) {}
+                return res;
+            }
+            """);
+    });
 }
 
 app.UseHttpsRedirection();
