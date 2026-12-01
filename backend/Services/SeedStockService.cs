@@ -73,6 +73,7 @@ namespace backend.Services
                     s.FarmerId,
                     s.CropId,
                     s.Crop.Name,
+                    s.Crop.MaturityDays,
                     s.Variety,
                     s.Supplier,
                     s.Quantity,
@@ -103,7 +104,8 @@ namespace backend.Services
                     Unit: s.Unit,
                     LastUpdated: s.UpdatedAt.ToString("yyyy-MM-dd HH:mm:ss"),
                     BatchesCount: batchCount,
-                    LowStock: s.Quantity <= LowStockThreshold
+                    LowStock: s.Quantity <= LowStockThreshold,
+                    MaturityDays: s.MaturityDays
                 );
             }).ToList();
 
@@ -137,7 +139,8 @@ namespace backend.Services
                 Unit: item.Unit,
                 LastUpdated: item.UpdatedAt.ToString("yyyy-MM-dd HH:mm:ss"),
                 BatchesCount: batchCount,
-                LowStock: item.Quantity <= LowStockThreshold
+                    LowStock: item.Quantity <= LowStockThreshold,
+                    MaturityDays: item.Crop.MaturityDays
             );
 
             return (true, dto);
@@ -239,24 +242,25 @@ namespace backend.Services
 
                 transaction.Commit();
 
-                var cropName = await db.Crops
+                var crop = await db.Crops
                     .AsNoTracking()
                     .Where(c => c.Id == cropId)
-                    .Select(c => c.Name)
-                    .FirstOrDefaultAsync(ct) ?? string.Empty;
+                    .Select(c => new { c.Name, c.MaturityDays })
+                    .FirstOrDefaultAsync(ct);
 
                 var dto = new SeedStockItemDto(
                     Id: newId,
                     FarmerId: farmerId,
                     CropId: cropId,
-                    CropName: cropName,
+                    CropName: crop?.Name ?? string.Empty,
                     Variety: variety,
                     Supplier: supplier,
                     Quantity: req.Quantity,
                     Unit: unit,
                     LastUpdated: now.ToString("yyyy-MM-dd HH:mm:ss"),
                     BatchesCount: 0,
-                    LowStock: req.Quantity <= LowStockThreshold
+                    LowStock: req.Quantity <= LowStockThreshold,
+                    MaturityDays: crop?.MaturityDays ?? 0
                 );
 
                 return (true, string.Empty, dto);
@@ -377,11 +381,11 @@ namespace backend.Services
 
                 transaction.Commit();
 
-                var cropName = await db.Crops
+                var crop = await db.Crops
                     .AsNoTracking()
                     .Where(c => c.Id == cropId)
-                    .Select(c => c.Name)
-                    .FirstOrDefaultAsync(ct) ?? string.Empty;
+                    .Select(c => new { c.Name, c.MaturityDays })
+                    .FirstOrDefaultAsync(ct);
 
                 var batchCount = await db.PlantingBatches
                     .AsNoTracking()
@@ -391,14 +395,15 @@ namespace backend.Services
                     Id: id,
                     FarmerId: farmerId,
                     CropId: cropId,
-                    CropName: cropName,
+                    CropName: crop?.Name ?? string.Empty,
                     Variety: variety,
                     Supplier: supplier,
                     Quantity: req.Quantity,
                     Unit: unit,
                     LastUpdated: now.ToString("yyyy-MM-dd HH:mm:ss"),
                     BatchesCount: batchCount,
-                    LowStock: req.Quantity <= LowStockThreshold
+                    LowStock: req.Quantity <= LowStockThreshold,
+                    MaturityDays: crop?.MaturityDays ?? 0
                 );
 
                 return (true, string.Empty, dto);

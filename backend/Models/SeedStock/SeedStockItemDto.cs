@@ -11,6 +11,7 @@ namespace backend.Models.SeedStock
         string Unit,
         string LastUpdated,
         int BatchesCount,
-        bool LowStock
+        bool LowStock,
+        int MaturityDays
     );
 }
