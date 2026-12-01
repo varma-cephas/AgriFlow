@@ -162,6 +162,9 @@ namespace backend.Controllers
             [FromQuery] int? farmerId,
             CancellationToken ct)
         {
+            if (id <= 0)
+                return BadRequest(new { message = "A valid seed stock ID is required." });
+
             var (success, message, resolvedFarmerId, context) = 
                 await seedStockService.ResolveActorAsync(userId, farmerId, ct);
 

@@ -31,6 +31,7 @@ builder.Services.AddScoped<IOrderService, OrderService>();
 builder.Services.AddScoped<IReservationService, ReservationService>();
 
 builder.Services.AddScoped<IAgentService, AgentService>();
+builder.Services.AddScoped<ISeedStockService, SeedStockService>();
 builder.Services.AddScoped<IListingReportService, ListingReportService>();
 builder.Services.AddScoped<IBuyerDashboardService, BuyerDashboardService>();
 
@@ -38,6 +39,7 @@ builder.Services.AddScoped<IAdminVerificationService, AdminVerificationService>(
 builder.Services.AddScoped<IAdminUsersService, AdminUsersService>();
 builder.Services.AddScoped<IAdminAssignmentsService, AdminAssignmentsService>();
 builder.Services.AddScoped<IBuyerOrdersService, BuyerOrdersService>();
+
 
 
 
