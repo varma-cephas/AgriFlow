@@ -1,6 +1,5 @@
 import React, { useCallback, useEffect, useMemo, useState } from 'react';
 import {
-  Map,
   Clock,
   CheckCircle2,
   AlertTriangle,

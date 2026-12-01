@@ -200,5 +200,29 @@ namespace backend.Controllers
 
             return Ok(new { message = deleteMessage });
         }
+
+        [HttpGet("low-stock-summary")]
+        public async Task<IActionResult> GetLowStockSummary(
+            [FromQuery] int? userId,
+            [FromQuery] int? farmerId,
+            CancellationToken ct)
+        {
+            var (success, message, resolvedFarmerId, context) = 
+                await seedStockService.ResolveActorAsync(userId, farmerId, ct);
+
+            if (!success)
+            {
+                if (message.Contains("not found") || message.Contains("not active"))
+                    return NotFound(new { message });
+
+                if (message.Contains("Not authorized"))
+                    return StatusCode(StatusCodes.Status403Forbidden, new { message });
+
+                return BadRequest(new { message });
+            }
+
+            var summary = await seedStockService.GetLowStockSummaryAsync(resolvedFarmerId!.Value, ct);
+            return Ok(summary);
+        }
     }
 }

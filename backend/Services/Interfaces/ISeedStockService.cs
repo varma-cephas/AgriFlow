@@ -21,6 +21,8 @@ namespace backend.Services.Interfaces
 
         Task<(bool success, string message, int? batchesCount)> 
             DeleteSeedStockAsync(int id, int farmerId, int userId, string userRole, CancellationToken ct);
+
+        Task<LowStockSummaryDto> GetLowStockSummaryAsync(int farmerId, CancellationToken ct);
     }
 
     public record AppActorContext(

@@ -6,13 +6,23 @@ import { RegisterPage } from './pages/auth/RegisterPage';
 import { VerifyOtpPage } from './pages/auth/VerifyOtpPage';
 import { PendingVerificationPage } from './pages/auth/PendingVerificationPage';
 import { FarmerDashboard } from './pages/farmer/FarmerDashboard';
+import { FarmerListingsPage } from './pages/farmer/FarmerListings';
+import { FarmerOrdersPage } from './pages/farmer/FarmerOrders';
+import { FarmerWorkspace } from './pages/farmer/FarmerWorkspace';
 import { BuyerDashboard } from './pages/buyer/BuyerDashboard';
+import { BuyerOrdersPage } from './pages/buyer/BuyerOrdersPage';
+import { BuyerOrderDetailsPage } from './pages/buyer/BuyerOrderDetailsPage';
 import { AgentDashboard } from './pages/agent/AgentDashboard';
 import { NotFoundPage } from './pages/NotFoundPage';
 import { AgentFarmerSeedStockPage } from './pages/agent/AgentFarmerSeedStockPage';
 import { AgentFarmVisitsPage } from './pages/agent/AgentVisitsFarmPage';
 import { AgentRegisterFarmerPage } from './pages/agent/AgentRegisterFarmerPage';
 import { AgentAuditLogPage } from './pages/agent/AgentAuditLogPage';
+import { AdminVerificationPage } from './pages/admin/AdminVerificationPage';
+import { AdminUsersPage } from './pages/admin/AdminUsersPage';
+import { AdminAssignmentsPage } from './pages/admin/AdminAssignmentsPage';
+import MarketplacePage from './pages/buyer/MarketplacePage';
+import { ListingDetailsPage } from './pages/buyer/ListingDetailsPage';
 
 export function App() {
   return (
@@ -34,19 +44,56 @@ export function App() {
           />
 
           <Route
-            path="/farmer/dashboard"
+            path="/farmer"
             element={
               <ProtectedRoute allowedRoles={['Farmer']}>
-                <FarmerDashboard />
+                <FarmerWorkspace />
               </ProtectedRoute>
             }
-          />
+          >
+            <Route index element={<Navigate to="dashboard" replace />} />
+            <Route path="dashboard" element={<FarmerDashboard />} />
+            <Route path="listings" element={<FarmerListingsPage />} />
+            <Route path="orders" element={<FarmerOrdersPage />} />
+          </Route>
 
           <Route
             path="/buyer/dashboard"
             element={
               <ProtectedRoute allowedRoles={['Buyer']}>
                 <BuyerDashboard />
+              </ProtectedRoute>
+            }
+          />
+                   <Route
+            path="/buyer/marketplace"
+            element={
+              <ProtectedRoute allowedRoles={['Buyer']}>
+                <MarketplacePage />
+              </ProtectedRoute>
+            }
+          />
+          <Route
+            path="/buyer/marketplace/:listingId"
+            element={
+              <ProtectedRoute allowedRoles={['Buyer']}>
+                <ListingDetailsPage />
+              </ProtectedRoute>
+            }
+          />
+          <Route
+            path="/buyer/orders"
+            element={
+              <ProtectedRoute allowedRoles={['Buyer']}>
+                <BuyerOrdersPage />
+              </ProtectedRoute>
+            }
+          />
+          <Route
+            path="/buyer/orders/:orderId"
+            element={
+              <ProtectedRoute allowedRoles={['Buyer']}>
+                <BuyerOrderDetailsPage />
               </ProtectedRoute>
             }
           />
@@ -92,6 +139,36 @@ export function App() {
             element={
               <ProtectedRoute allowedRoles={['Agent']}>
                 <AgentAuditLogPage />
+              </ProtectedRoute>
+            }
+          />
+
+          {/* Admin – no Overview page yet, so the admin landing route opens Verification */}
+          <Route path="/admin/dashboard" element={<Navigate to="/admin/verification/businesses" replace />} />
+          <Route path="/admin/verification" element={<Navigate to="/admin/verification/businesses" replace />} />
+          <Route
+            path="/admin/verification/:tab"
+            element={
+              <ProtectedRoute allowedRoles={['Admin']}>
+                <AdminVerificationPage />
+              </ProtectedRoute>
+            }
+          />
+
+          <Route
+            path="/admin/users"
+            element={
+              <ProtectedRoute allowedRoles={['Admin']}>
+                <AdminUsersPage />
+              </ProtectedRoute>
+            }
+          />
+
+          <Route
+            path="/admin/assignments"
+            element={
+              <ProtectedRoute allowedRoles={['Admin']}>
+                <AdminAssignmentsPage />
               </ProtectedRoute>
             }
           />

@@ -26,10 +26,17 @@ namespace backend.Data.Entities
         [Column(TypeName = "decimal(14,2)")]
         public decimal TotalAmount { get; set; }
 
+        public int? CancelledByUserId { get; set; }
+
+        [MaxLength(500)]
+        public string? CancelReason { get; set; }
+
         public DateTime CreatedAt { get; set; } = DateTime.UtcNow;
         public DateTime UpdatedAt { get; set; } = DateTime.UtcNow;
 
         [ForeignKey(nameof(BuyerBusinessId))]
         public BuyerBusiness BuyerBusiness { get; set; } = null!;
+
+        public List<OrderItem> Items { get; set; } = [];
     }
 }

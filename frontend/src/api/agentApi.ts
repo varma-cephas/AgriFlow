@@ -58,6 +58,22 @@ export const agentApi = {
     return data;
   },
 
+  getLowStockSummary: async (farmerId: number) => {
+    const { data } = await axiosClient.get<{
+      lowStockCount: number;
+      items: Array<{
+        seedStockId: number;
+        farmerId: number;
+        farmerName: string;
+        cropName: string;
+        variety: string;
+        quantity: number;
+        unit: string;
+      }>;
+    }>(`/agents/farmers/${farmerId}/seed-stock/low-stock-summary`);
+    return data;
+  },
+
   requestFarmerAssignment: async (farmerId: number) => {
     const { data } = await axiosClient.post<{ message: string }>(
       `/agents/farmers/${farmerId}/request-assignment`
