@@ -270,5 +270,60 @@ namespace backend.Services
 
         private static bool IsUniqueConstraintViolation(DbUpdateException ex) =>
             ex.InnerException is SqlException { Number: 2601 or 2627 };
+
+        public async Task<(bool Success, string Message)> SendPasswordResetOtpAsync(
+    string email, CancellationToken ct = default)
+        {
+            var normalizedEmail = email.Trim().ToLowerInvariant();
+            const string genericResponse = "If an active account exists for that email, a 6-digit reset code has been sent.";
+
+            // Non-digital farmer accounts use .local placeholder emails and cannot reset passwords
+            if (normalizedEmail.EndsWith(".local"))
+                return (true, genericResponse);
+
+            var user = await db.Users
+                .AsNoTracking()
+                .FirstOrDefaultAsync(u => u.Email == normalizedEmail && u.IsActive, ct);
+
+            if (user is null)
+                return (true, genericResponse);
+
+            await otpService.GenerateAndSendAsync(normalizedEmail, "PasswordReset", ct);
+            return (true, genericResponse);
+        }
+
+        public async Task<(bool Success, string Message)> ResetPasswordAsync(
+            ResetPasswordRequest req, CancellationToken ct = default)
+        {
+            var normalizedEmail = req.Email.Trim().ToLowerInvariant();
+
+            if (normalizedEmail.EndsWith(".local"))
+                return (false, "Invalid or expired reset code.");
+
+            var isValid = await otpService.VerifyAsync(normalizedEmail, req.Otp, "PasswordReset", ct);
+            if (!isValid)
+                return (false, "Invalid, expired, or locked reset code. Please check the code or request a new one.");
+
+            var user = await db.Users
+                .FirstOrDefaultAsync(u => u.Email == normalizedEmail && u.IsActive, ct);
+
+            if (user is null)
+                return (false, "User account not found or inactive.");
+
+            user.PasswordHash = BCrypt.Net.BCrypt.HashPassword(req.NewPassword);
+
+            db.AuditLogs.Add(new AuditLog
+            {
+                ActorUserId = user.Id,
+                Entity = "AppUser",
+                EntityId = user.Id.ToString(),
+                Action = "ResetPassword",
+                Summary = $"{user.FullName} reset their password via email OTP.",
+                Result = "Success"
+            });
+
+            await db.SaveChangesAsync(ct);
+            return (true, "Your password has been reset. You can now sign in.");
+        }
     }
 }

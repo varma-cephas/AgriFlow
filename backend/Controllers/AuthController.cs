@@ -60,5 +60,20 @@ namespace backend.Controllers
             var profile = await authService.GetCurrentUserProfileAsync(userId, ct);
             return profile is null ? NotFound() : Ok(profile);
         }
+        [HttpPost("forgot-password")]
+        [AllowAnonymous]
+        public async Task<IActionResult> ForgotPassword([FromBody] ForgotPasswordRequest req, CancellationToken ct)
+        {
+            var (_, message) = await authService.SendPasswordResetOtpAsync(req.Email, ct);
+            return Ok(new { message });
+        }
+
+        [HttpPost("reset-password")]
+        [AllowAnonymous]
+        public async Task<IActionResult> ResetPassword([FromBody] ResetPasswordRequest req, CancellationToken ct)
+        {
+            var (success, message) = await authService.ResetPasswordAsync(req, ct);
+            return success ? Ok(new { message }) : BadRequest(new { message });
+        }
     }
 }

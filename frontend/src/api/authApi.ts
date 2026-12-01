@@ -46,4 +46,16 @@ export const authApi = {
     const { data } = await axiosClient.get<UserProfileResponse>('/auth/me');
     return data;
   },
+  
+  forgotPassword: async (email: string) => {
+    const { data } = await axiosClient.post<{ message: string }>('/auth/forgot-password', {
+      email,
+    });
+    return data;
+  },
+
+  resetPassword: async (payload: { email: string; otp: string; newPassword: string }) => {
+    const { data } = await axiosClient.post<{ message: string }>('/auth/reset-password', payload);
+    return data;
+  },
 };
