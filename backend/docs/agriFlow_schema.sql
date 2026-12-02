@@ -12,23 +12,26 @@
    1. USERS
    One row per person who can sign in (or, for non-digital farmers,
    who is managed by an agent and may have no password).
+   MFA: RFC 6238 Authenticator TOTP (secret encrypted via Data Protection).
    --------------------------------------------------------------------- */
 CREATE TABLE app_user (
-    Id              INT IDENTITY(1,1) PRIMARY KEY,
-    FullName        NVARCHAR(150)  NOT NULL,
-    Email           NVARCHAR(256)  NULL,
-    Phone           NVARCHAR(20)   NULL,              -- e.g. 078 555 0198
-    PasswordHash    NVARCHAR(500)  NULL,              -- NULL for agent-managed farmers with no login
-    Role            NVARCHAR(10)   NOT NULL
-                    CONSTRAINT CK_user_role CHECK (Role IN ('Farmer','Buyer','Agent','Admin')),
-    IsActive        BIT            NOT NULL CONSTRAINT DF_user_active DEFAULT 1,   -- D3.2 suspend
-    SuspendedReason NVARCHAR(300)  NULL,
-    BuyerBusinessId INT            NULL,              -- set for Buyer users (FK added below)
-    JobTitle        NVARCHAR(100)  NULL,              -- e.g. Procurement officer
-    CreatedAt       DATETIME2      NOT NULL CONSTRAINT DF_user_created DEFAULT SYSUTCDATETIME(),
-    LastLoginAt     DATETIME2      NULL
+    Id                   INT IDENTITY(1,1) PRIMARY KEY,
+    FullName             NVARCHAR(150)  NOT NULL,
+    Email                NVARCHAR(256)  NULL,
+    Phone                NVARCHAR(20)   NULL,
+    PasswordHash         NVARCHAR(500)  NULL, -- NULL for agent-managed farmers with no login
+    Role                 NVARCHAR(10)   NOT NULL
+                         CONSTRAINT CK_user_role CHECK (Role IN ('Farmer','Buyer','Agent','Admin')),
+    IsActive             BIT            NOT NULL CONSTRAINT DF_user_active DEFAULT 1,
+    SuspendedReason      NVARCHAR(300)  NULL,
+    BuyerBusinessId      INT            NULL,
+    JobTitle             NVARCHAR(100)  NULL,
+    IsMfaEnabled         BIT            NOT NULL CONSTRAINT DF_user_mfa_enabled DEFAULT 0,
+    TotpSecretEncrypted  NVARCHAR(500)  NULL,
+    MfaRecoveryCodesHash NVARCHAR(1500) NULL,
+    CreatedAt            DATETIME2      NOT NULL CONSTRAINT DF_user_created DEFAULT SYSUTCDATETIME(),
+    LastLoginAt          DATETIME2      NULL
 );
--- Email must be unique when present
 CREATE UNIQUE INDEX UX_user_email ON app_user(Email) WHERE Email IS NOT NULL;
 
 
@@ -331,20 +334,6 @@ CREATE TABLE audit_log (
 );
 CREATE INDEX IX_a_at ON audit_log(At DESC);
 CREATE INDEX IX_a_actor ON audit_log(ActorUserId, At DESC);
-
-
-/* OTP Code*/
-CREATE TABLE otp_code (
-    Id           INT IDENTITY(1,1) PRIMARY KEY,
-    Email        NVARCHAR(256) NOT NULL,
-    CodeHash     VARBINARY(32) NOT NULL,
-    Purpose      NVARCHAR(20)  NOT NULL CONSTRAINT DF_otp_purpose DEFAULT 'Verification', -- 'Verification' | 'Login'
-    ExpiresAtUtc DATETIME2     NOT NULL,
-    IsUsed       BIT           NOT NULL CONSTRAINT DF_otp_used DEFAULT 0,
-    Attempts     INT           NOT NULL CONSTRAINT DF_otp_attempts DEFAULT 0,
-    CreatedAtUtc DATETIME2     NOT NULL CONSTRAINT DF_otp_created DEFAULT SYSUTCDATETIME()
-);
-CREATE INDEX IX_otp_email_active ON otp_code(Email, IsUsed, ExpiresAtUtc);
 
 
 /* ---------------------------------------------------------------------

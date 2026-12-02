@@ -3,7 +3,7 @@ import { AuthProvider } from './context/AuthContext';
 import { ProtectedRoute } from './components/ProtectedRoute';
 import { LoginPage } from './pages/auth/LoginPage';
 import { RegisterPage } from './pages/auth/RegisterPage';
-import { VerifyOtpPage } from './pages/auth/VerifyOtpPage';
+import { MfaVerifyPage } from './pages/auth/MfaVerifyPage';
 import { PendingVerificationPage } from './pages/auth/PendingVerificationPage';
 import { FarmerDashboard } from './pages/farmer/FarmerDashboard';
 import { FarmerListingsPage } from './pages/farmer/FarmerListings';
@@ -41,7 +41,7 @@ export function App() {
           <Route path="/" element={<Navigate to="/login" replace />} />
           <Route path="/login" element={<LoginPage />} />
           <Route path="/register" element={<RegisterPage />} />
-          <Route path="/verify-otp" element={<VerifyOtpPage />} />
+          <Route path="/mfa" element={<MfaVerifyPage />} />
 
           <Route
             path="/pending"
@@ -86,7 +86,7 @@ export function App() {
               </ProtectedRoute>
             }
           />
-                   <Route
+          <Route
             path="/buyer/marketplace"
             element={
               <ProtectedRoute allowedRoles={['Buyer']}>

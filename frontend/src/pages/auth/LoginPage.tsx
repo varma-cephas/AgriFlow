@@ -26,12 +26,11 @@ export const LoginPage: React.FC = () => {
     try {
       const challenge = await authApi.login({ email, password });
 
-      navigate('/verify-otp', {
+      navigate('/mfa', {
         state: {
-          email: challenge.email,
-          role: challenge.role,
-          purpose: 'Login',
+          challenge,
           keepSignedIn,
+          origin: 'Login',
         },
       });
     } catch (err: any) {

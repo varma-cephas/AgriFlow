@@ -1,4 +1,4 @@
-import React, { createContext, useContext, useEffect, useState } from 'react';
+import React, { createContext, useCallback, useContext, useEffect, useState } from 'react';
 import { TOKEN_STORAGE_KEY, USER_STORAGE_KEY, getStoredToken } from '../api/axiosClient';
 import { authApi } from '../api/authApi';
 import type { AuthResponse, UserProfileResponse } from '../types/auth';
@@ -31,7 +31,18 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
   const [profile, setProfile] = useState<UserProfileResponse | null>(null);
   const [isLoading, setIsLoading] = useState<boolean>(() => Boolean(getStoredToken()));
 
-  const setSession = (auth: AuthResponse, rememberMe = true) => {
+  const logout = useCallback(() => {
+    localStorage.removeItem(TOKEN_STORAGE_KEY);
+    localStorage.removeItem(USER_STORAGE_KEY);
+    sessionStorage.removeItem(TOKEN_STORAGE_KEY);
+    sessionStorage.removeItem(USER_STORAGE_KEY);
+    setToken(null);
+    setUser(null);
+    setProfile(null);
+    setIsLoading(false);
+  }, []);
+
+  const setSession = useCallback((auth: AuthResponse, rememberMe = true) => {
     localStorage.removeItem(TOKEN_STORAGE_KEY);
     localStorage.removeItem(USER_STORAGE_KEY);
     sessionStorage.removeItem(TOKEN_STORAGE_KEY);
@@ -41,25 +52,18 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
     storage.setItem(TOKEN_STORAGE_KEY, auth.token);
     storage.setItem(USER_STORAGE_KEY, JSON.stringify(auth));
 
-    setToken(auth.token);
+    setIsLoading(true);
     setUser(auth);
-  };
+    setToken(auth.token);
+  }, []);
 
-  const logout = () => {
-    localStorage.removeItem(TOKEN_STORAGE_KEY);
-    localStorage.removeItem(USER_STORAGE_KEY);
-    sessionStorage.removeItem(TOKEN_STORAGE_KEY);
-    sessionStorage.removeItem(USER_STORAGE_KEY);
-    setToken(null);
-    setUser(null);
-    setProfile(null);
-  };
-
-  const refreshProfile = async () => {
-    if (!getStoredToken()) {
+  const refreshProfile = useCallback(async () => {
+    const activeToken = getStoredToken();
+    if (!activeToken) {
       setIsLoading(false);
       return;
     }
+
     try {
       const me = await authApi.getMe();
       setProfile(me);
@@ -73,12 +77,14 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
             }
           : prev
       );
-    } catch {
-      logout();
+    } catch (err: any) {
+      if (err?.response?.status === 401) {
+        logout();
+      }
     } finally {
       setIsLoading(false);
     }
-  };
+  }, [logout]);
 
   useEffect(() => {
     if (token) {
@@ -86,7 +92,7 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
     } else {
       setIsLoading(false);
     }
-  }, [token]);
+  }, [token, refreshProfile]);
 
   return (
     <AuthContext.Provider
