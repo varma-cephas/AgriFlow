@@ -36,13 +36,13 @@ interface NavItem {
 }
 
 const NAV_ITEMS: NavItem[] = [
-  { label: 'Overview', icon: House },
+  { label: 'Overview', icon: House, to: '/admin/dashboard' },
   { label: 'Verification', icon: ShieldCheck, to: '/admin/verification' },
   { label: 'Users & roles', icon: Users, to: '/admin/users' },
   { label: 'Agent assignments', icon: LinkIcon, to: '/admin/assignments' },
-  { label: 'Moderation', icon: Flag },
-  { label: 'Orders & disputes', icon: TriangleAlert },
-  { label: 'Audit log', icon: FileText },
+  { label: 'Moderation', icon: Flag, to: '/admin/moderation' },
+  { label: 'Orders & disputes', icon: TriangleAlert, to: '/admin/orders' },
+  { label: 'Audit log', icon: FileText, to: '/admin/audit-logs' },
 ];
 
 function getInitials(name: string): string {

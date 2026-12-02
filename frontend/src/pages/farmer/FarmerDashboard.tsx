@@ -5,6 +5,9 @@ import type { LucideIcon } from 'lucide-react';
 import { Link } from 'react-router-dom';
 import { dashboardError, getFarmerDashboard } from '../../api/farmerDashboardApi';
 import type { FarmDashboardData } from '../../api/farmerDashboardApi';
+import { useAuth } from '../../context/AuthContext';
+import { RecordHarvestModal } from '../../components/farmer/RecordHarvestModal';
+import { ToastContainer, type ToastType } from '../../components/Toast';
 
 const numbers = new Intl.NumberFormat('en-RW', { maximumFractionDigits: 2 });
 const fmt = (value: number) => numbers.format(value);
@@ -13,9 +16,9 @@ const tonnes = (value: number) => value.toFixed(1) + ' t';
 const plural = (unit: string, value: number) => value === 1 || /s$|^(kg|t)$/i.test(unit) ? unit : unit + 's';
 const shortDate = (value: string) => new Date(value.slice(0, 10) + 'T12:00:00').toLocaleDateString('en-GB', { day: 'numeric', month: 'short' });
 const longDate = (value: string) => new Date(value.slice(0, 10) + 'T12:00:00').toLocaleDateString('en-GB', { day: 'numeric', month: 'short', year: 'numeric' });
-const card = 'min-w-0 rounded-2xl border border-[#dde5de] bg-white shadow-[0_2px_8px_rgba(15,51,31,0.06)]';
+const card = 'min-w-0 rounded-2xl border border-[#e2e8f0] bg-white shadow-[0_2px_8px_rgba(15,51,31,0.06)]';
 const tones = {
-  green: 'bg-[#e3f1e7] text-[#1e6b45]',
+  green: 'bg-[#e3f1e7] text-[#174b31]',
   blue: 'bg-[#e4edfb] text-[#2558a8]',
   amber: 'bg-[#fff3d6] text-[#9a6b12]',
   purple: 'bg-[#efe9fb] text-[#6b46c1]',
@@ -23,16 +26,19 @@ const tones = {
 };
 type Tone = keyof typeof tones;
 const avatarTones: Tone[] = ['red', 'green', 'amber'];
-const comingSoon = 'Coming soon';
 
 type DashboardResponse =
   | { farmerId?: number; attempt: number; data: FarmDashboardData }
   | { farmerId?: number; attempt: number; error: string };
 
 export function FarmerDashboard({ farmerId }: { farmerId?: number }) {
+  const { user } = useAuth();
   const [attempt, setAttempt] = useState(0);
   const [response, setResponse] = useState<DashboardResponse>();
+  const [selectedBatch, setSelectedBatch] = useState<DashboardResponse extends never ? never : FarmDashboardData['upcomingHarvests'][number] | null>(null);
+  const [toasts, setToasts] = useState<Array<{ id: string; message: string; type: ToastType }>>([]);
   const [now] = useState(() => new Date());
+  const today = now.toLocaleDateString('sv-SE', { timeZone: 'Africa/Kigali' });
   useEffect(() => {
     const controller = new AbortController();
     getFarmerDashboard(farmerId, controller.signal).then(
@@ -46,7 +52,7 @@ export function FarmerDashboard({ farmerId }: { farmerId?: number }) {
   if (!current) return <p className={card + ' p-5 text-sm text-[#637169]'} role="status">Loading farm dashboard…</p>;
   if ('error' in current) return <div className={card + ' p-5'}>
     <p role="alert" className="text-sm text-[#b3392f]">{current.error}</p>
-    <button className="mt-3 rounded-[10px] border border-[#dde5de] px-3 py-2 text-sm font-semibold" onClick={() => setAttempt(value => value + 1)}>Retry</button>
+    <button type="button" className="mt-3 rounded-[10px] border border-[#e2e8f0] px-3 py-2 text-sm font-semibold" onClick={() => setAttempt(value => value + 1)}>Retry</button>
   </div>;
 
   const { farmer, kpis, needsAttention, supplyPipeline, upcomingHarvests } = current.data;
@@ -57,9 +63,14 @@ export function FarmerDashboard({ farmerId }: { farmerId?: number }) {
   if (farmer.fieldCount > 0) location.push(farmer.fieldCount + (farmer.fieldCount === 1 ? ' field' : ' fields'));
   const waiting = needsAttention.ordersToConfirm;
 
-  return <section className="grid gap-6 text-[#1b2b22]" aria-label="Farm overview">
+  const addToast = (message: string, type: ToastType = 'success') => {
+    setToasts(items => [...items, { id: crypto.randomUUID(), message, type }]);
+  };
+
+  return <>
+  <section className="grid gap-6 text-[#1b2b22]" aria-label="Farm overview">
     {/* ---- Hero ---- */}
-    <header className="relative overflow-hidden rounded-2xl bg-linear-to-br from-[#1e6b45] to-[#0f3323] p-6 text-white sm:p-8">
+    <header className="relative overflow-hidden rounded-2xl bg-linear-to-br from-[#1b5e3a] to-[#163a28] p-6 text-white sm:p-8">
       <span aria-hidden="true" className="pointer-events-none absolute -right-16 -top-24 size-80 rounded-full bg-white/5" />
       <span aria-hidden="true" className="pointer-events-none absolute -bottom-32 right-24 size-72 rounded-full bg-white/5" />
       <div className="relative flex flex-wrap items-center justify-between gap-6">
@@ -70,12 +81,12 @@ export function FarmerDashboard({ farmerId }: { farmerId?: number }) {
           {farmer.verificationStatus !== 'Verified' && farmerId === undefined &&
             <Link to="/pending" className="mt-2 inline-block rounded-full bg-[#fff3d6] px-3 py-1 text-xs font-semibold text-[#9a6b12]">Farm verification · {farmer.verificationStatus}</Link>}
           <div className="mt-5 flex flex-wrap gap-3">
-            <button type="button" disabled title={comingSoon} className="inline-flex items-center gap-2 rounded-[10px] bg-white px-4 py-2.5 text-sm font-semibold text-[#1e6b45] disabled:cursor-not-allowed">
+            <Link to="/farmer/planting-batches/new" className="inline-flex items-center gap-2 rounded-[10px] bg-white px-4 py-2.5 text-sm font-semibold text-[#1b5e3a]">
               <Plus size={16} /> Record planting
-            </button>
-            <button type="button" disabled title={comingSoon} className="inline-flex items-center gap-2 rounded-[10px] border border-white/30 bg-white/10 px-4 py-2.5 text-sm font-semibold text-white disabled:cursor-not-allowed">
+            </Link>
+            <Link to="/farmer/seed-stock" className="inline-flex items-center gap-2 rounded-[10px] border border-white/30 bg-white/10 px-4 py-2.5 text-sm font-semibold text-white">
               <Package size={16} /> Add seed stock
-            </button>
+            </Link>
           </div>
         </div>
         <Link to="/farmer/orders" className="flex max-w-sm items-start gap-3 rounded-xl border border-white/20 bg-white/10 p-4 hover:bg-white/15">
@@ -122,7 +133,7 @@ export function FarmerDashboard({ farmerId }: { farmerId?: number }) {
           <h2 className="text-base font-semibold">Upcoming harvests</h2>
           <p className="text-xs text-[#637169]">Buyers can already reserve these. Reservations are filled oldest first when you record the harvest.</p>
         </div>
-        <span title={comingSoon} className="text-sm font-semibold text-[#1e6b45]/60">View all batches</span>
+        <Link to="/farmer/planting-batches" className="text-sm font-semibold text-[#1b5e3a] hover:underline">View all batches</Link>
       </header>
       {upcomingHarvests.length === 0
         ? <p className="mt-4 text-sm text-[#637169]">No active batches yet.</p>
@@ -164,17 +175,35 @@ export function FarmerDashboard({ farmerId }: { farmerId?: number }) {
                       {batch.reservedTonnes !== null && unit && !/^(kg|t|tonnes?)$/i.test(unit) && <p className="text-xs text-[#637169]">{fmt(batch.reservedQty)} {plural(unit, batch.reservedQty)}</p>}
                     </> : <p className="text-xs text-[#637169]">{batch.estimatedQty === null ? '—' : 'Open for pre-order'}</p>}
                   </td>
-                  <td><Pill tone={batch.status === 'Ready' ? 'green' : 'blue'}>{batch.status}</Pill></td>
-                  <td><span title={comingSoon} className="inline-flex items-center gap-1 text-sm font-semibold text-[#1e6b45]/60">
-                    {batch.status === 'Ready' ? 'Record harvest' : 'View batch'} <ArrowRight size={14} />
-                  </span></td>
+                  <td><Pill tone={batch.expectedHarvestDate.slice(0, 10) <= today ? 'green' : 'blue'}>{batch.expectedHarvestDate.slice(0, 10) <= today ? 'Ready' : 'Growing'}</Pill></td>
+                  <td>{batch.expectedHarvestDate.slice(0, 10) <= today
+                    ? <button type="button" onClick={() => setSelectedBatch(batch)} className="inline-flex items-center gap-1 text-sm font-semibold text-[#1b5e3a] hover:underline">
+                        Record harvest <ArrowRight size={14} />
+                      </button>
+                    : <span className="inline-flex items-center gap-1 text-sm font-semibold text-[#637169]">View batch <ArrowRight size={14} /></span>}</td>
                 </tr>;
               })}
             </tbody>
           </table>
         </div>}
     </section>
-  </section>;
+  </section>
+  {selectedBatch && user?.userId && <RecordHarvestModal
+    batch={{
+      ...selectedBatch,
+      plantingDate: selectedBatch.plantingDate || undefined,
+      listingCode: selectedBatch.listingCode || undefined,
+    }}
+    userId={user.userId}
+    farmerId={farmerId}
+    onClose={() => setSelectedBatch(null)}
+    onSuccess={message => {
+      addToast(message, 'success');
+      setAttempt(value => value + 1);
+    }}
+  />}
+  <ToastContainer toasts={toasts} onRemove={id => setToasts(items => items.filter(item => item.id !== id))} />
+  </>;
 }
 
 function Pill({ tone, children }: { tone: Tone; children: ReactNode }) {
@@ -207,7 +236,7 @@ function SupplyPipeline({ weeks }: { weeks: FarmDashboardData['supplyPipeline'] 
         <p className="text-xs text-[#637169]">Expected harvest and how much buyers have reserved (tonnes)</p>
       </div>
       <div className="flex items-center gap-4 text-xs text-[#637169]">
-        <span className="inline-flex items-center gap-1.5"><span className="size-2 rounded-full bg-[#1e6b45]" />Reserved</span>
+        <span className="inline-flex items-center gap-1.5"><span className="size-2 rounded-full bg-[#1b5e3a]" />Reserved</span>
         <span className="inline-flex items-center gap-1.5"><span className="size-2 rounded-full bg-[#b5e0c1]" />Still open</span>
       </div>
     </header>
@@ -215,7 +244,7 @@ function SupplyPipeline({ weeks }: { weeks: FarmDashboardData['supplyPipeline'] 
       ? <p className="mt-6 text-sm text-[#637169]">No harvests with listings are expected in the next 8 weeks.</p>
       : <>
         <div className="mt-6 overflow-x-auto" aria-hidden="true">
-          <div className="flex min-w-[28rem] items-end justify-between gap-3 border-b border-[#dde5de]" style={{ height: chartHeight + 24 }}>
+          <div className="flex min-w-[28rem] items-end justify-between gap-3 border-b border-[#e2e8f0]" style={{ height: chartHeight + 24 }}>
             {weeks.map(week => {
               const total = Math.max(week.expectedTonnes, week.reservedTonnes);
               const reserved = Math.min(week.reservedTonnes, total);
@@ -225,7 +254,7 @@ function SupplyPipeline({ weeks }: { weeks: FarmDashboardData['supplyPipeline'] 
                 {total > 0 && <span className="mb-1 text-xs font-semibold">{tonnes(total)}</span>}
                 <div className="flex w-full max-w-9 flex-col justify-end overflow-hidden rounded-t-[4px]" style={{ height: totalHeight }}>
                   <div className="bg-[#b5e0c1]" style={{ height: totalHeight - reservedHeight }} />
-                  <div className="bg-[#1e6b45]" style={{ height: reservedHeight }} />
+                  <div className="bg-[#1b5e3a]" style={{ height: reservedHeight }} />
                 </div>
               </div>;
             })}
@@ -245,7 +274,7 @@ function SupplyPipeline({ weeks }: { weeks: FarmDashboardData['supplyPipeline'] 
 
 function NeedsAttention({ data }: { data: FarmDashboardData['needsAttention'] }) {
   const awaiting = data.deliveriesAwaitingBuyerCheck;
-  const all: { key: string; count: number; icon: LucideIcon; tone: Tone; title: string; detail: string; action: string; to?: string }[] = [
+  const all: { key: string; count: number; icon: LucideIcon; tone: Tone; title: string; detail: string; action: string; to: string }[] = [
     {
       key: 'orders', count: data.ordersToConfirm.count, icon: Truck, tone: 'blue',
       title: `${data.ordersToConfirm.count} ${data.ordersToConfirm.count === 1 ? 'order' : 'orders'} to confirm`,
@@ -254,12 +283,12 @@ function NeedsAttention({ data }: { data: FarmDashboardData['needsAttention'] })
     {
       key: 'batches', count: data.batchesReadyToHarvest.count, icon: Sprout, tone: 'green',
       title: `${data.batchesReadyToHarvest.count} ${data.batchesReadyToHarvest.count === 1 ? 'batch' : 'batches'} ready to harvest`,
-      detail: data.batchesReadyToHarvest.crops.join(' and '), action: 'Record',
+      detail: data.batchesReadyToHarvest.crops.join(' and '), action: 'View', to: '/farmer/planting-batches',
     },
     {
       key: 'seed', count: data.lowSeedStocks.count, icon: Package, tone: 'amber',
       title: `${data.lowSeedStocks.count} seed ${data.lowSeedStocks.count === 1 ? 'stock' : 'stocks'} running low`,
-      detail: data.lowSeedStocks.items.join(' · '), action: 'Restock',
+      detail: data.lowSeedStocks.items.join(' · '), action: 'Restock', to: '/farmer/seed-stock',
     },
     {
       key: 'delivery', count: awaiting.count, icon: CircleCheck, tone: 'purple',
@@ -284,9 +313,7 @@ function NeedsAttention({ data }: { data: FarmDashboardData['needsAttention'] })
             <p className="text-sm font-semibold">{title}</p>
             {detail && <p className="text-xs text-[#637169]">{detail}</p>}
           </div>
-          {to
-            ? <Link to={to} className="inline-flex shrink-0 items-center gap-1 text-sm font-semibold text-[#1e6b45] hover:underline">{action} <ArrowRight size={14} /></Link>
-            : <span title={comingSoon} className="inline-flex shrink-0 items-center gap-1 text-sm font-semibold text-[#1e6b45]/60">{action} <ArrowRight size={14} /></span>}
+          <Link to={to} className="inline-flex shrink-0 items-center gap-1 text-sm font-semibold text-[#1b5e3a] hover:underline">{action} <ArrowRight size={14} /></Link>
         </li>)}
       </ul>}
   </>;

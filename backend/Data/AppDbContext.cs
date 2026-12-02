@@ -8,7 +8,6 @@ namespace backend.Data
         public DbSet<AppUser> Users => Set<AppUser>();
         public DbSet<BuyerBusiness> BuyerBusinesses => Set<BuyerBusiness>();
         public DbSet<FarmerProfile> FarmerProfiles => Set<FarmerProfile>();
-        public DbSet<OtpCode> OtpCodes => Set<OtpCode>();
         public DbSet<AuditLog> AuditLogs => Set<AuditLog>();
         public DbSet<AgentFarmerAssignment> AgentFarmerAssignments => Set<AgentFarmerAssignment>();
         public DbSet<FarmVisitRequest> FarmVisitRequests => Set<FarmVisitRequest>();
@@ -20,6 +19,7 @@ namespace backend.Data
         public DbSet<OrderItem> OrderItems => Set<OrderItem>();
         public DbSet<ListingReport> ListingReports => Set<ListingReport>();
         public DbSet<Invoice> Invoices => Set<Invoice>();
+        public DbSet<Dispute> Disputes => Set<Dispute>();
 
 
 
@@ -60,10 +60,6 @@ namespace backend.Data
                       .OnDelete(DeleteBehavior.Cascade);
             });
 
-            modelBuilder.Entity<OtpCode>(entity =>
-            {
-                entity.HasIndex(o => new { o.Email, o.IsUsed, o.ExpiresAtUtc });
-            });
 
             modelBuilder.Entity<Listing>(entity =>
             {

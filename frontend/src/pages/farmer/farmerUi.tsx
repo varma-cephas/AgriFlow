@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useId, useRef, useState } from 'react';
 import type { ReactNode } from 'react';
 import { isAxiosError } from 'axios';
 import { X } from 'lucide-react';
@@ -33,21 +33,41 @@ export function Badge({ children, tone = 'green' }: { children: ReactNode; tone?
   return <span className={'aw-badge aw-' + tone}>{children}</span>;
 }
 
-export function Modal({ title, subtitle, icon, tone = 'green', children, onClose }: {
-  title: string; subtitle?: ReactNode; icon?: ReactNode; tone?: string; children: ReactNode; onClose: () => void;
+export function Modal({ title, subtitle, icon, tone = 'green', children, onClose, wide = false, className = '' }: {
+  title: string; subtitle?: ReactNode; icon?: ReactNode; tone?: string; children: ReactNode; onClose: () => void; wide?: boolean; className?: string;
 }) {
   const ref = useRef<HTMLDialogElement>(null);
+  const titleId = useId();
+  const subtitleId = useId();
   useEffect(() => {
     const dialog = ref.current;
+    const previousFocus = document.activeElement instanceof HTMLElement ? document.activeElement : null;
     dialog?.showModal();
-    return () => dialog?.close();
+    const firstFocusable = dialog?.querySelector<HTMLElement>('input:not([disabled]), select:not([disabled]), textarea:not([disabled]), button:not([disabled]), a[href]');
+    const firstField = dialog?.querySelector<HTMLElement>('input:not([disabled]), select:not([disabled]), textarea:not([disabled])');
+    (firstField ?? firstFocusable ?? dialog)?.focus();
+    return () => {
+      dialog?.close();
+      if (previousFocus?.isConnected) previousFocus.focus();
+    };
   }, []);
-  return <dialog ref={ref} className="aw-modal" aria-label={title}
-    onCancel={event => { event.preventDefault(); onClose(); }}>
+  return <dialog ref={ref} role="dialog" tabIndex={-1} className={`aw-modal ${wide ? 'aw-modal-wide' : ''} ${className}`.trim()}
+    aria-labelledby={titleId} aria-describedby={subtitle ? subtitleId : undefined} aria-modal="true"
+    onCancel={event => { event.preventDefault(); onClose(); }}
+    onKeyDown={event => {
+      if (event.key !== 'Tab') return;
+      const dialog = ref.current;
+      const items = dialog?.querySelectorAll<HTMLElement>('input:not([disabled]), select:not([disabled]), textarea:not([disabled]), button:not([disabled]), a[href], [tabindex]:not([tabindex="-1"])');
+      if (!items?.length) { event.preventDefault(); dialog?.focus(); return; }
+      const first = items[0];
+      const last = items[items.length - 1];
+      if (event.shiftKey && document.activeElement === first) { event.preventDefault(); last.focus(); }
+      else if (!event.shiftKey && document.activeElement === last) { event.preventDefault(); first.focus(); }
+    }}>
     <header>
       {icon && <span aria-hidden="true" className={'aw-modal-icon aw-' + tone}>{icon}</span>}
-      <div className="aw-modal-title"><h2>{title}</h2>{subtitle && <p className="aw-muted">{subtitle}</p>}</div>
-      <button type="button" aria-label="Close dialog" className="aw-icon-button" onClick={onClose}><X size={18} /></button>
+      <div className="aw-modal-title"><h2 id={titleId}>{title}</h2>{subtitle && <p id={subtitleId} className="aw-muted">{subtitle}</p>}</div>
+      <button type="button" aria-label="Close modal" className="aw-icon-button" onClick={onClose}><X size={18} /></button>
     </header>
     {children}
   </dialog>;

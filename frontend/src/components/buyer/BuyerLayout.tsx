@@ -33,7 +33,6 @@ export const BuyerLayout: React.FC<BuyerLayoutProps> = ({
   hasNotifications = false,
   searchQuery = '',
   onSearchChange,
-  onComingSoon,
   children,
 }) => {
   const navigate = useNavigate();
@@ -97,14 +96,10 @@ export const BuyerLayout: React.FC<BuyerLayoutProps> = ({
                 <span>My orders</span>
               </NavLink>
 
-              <button
-                type="button"
-                onClick={() => onComingSoon?.('Invoices')}
-                className={`w-full cursor-pointer ${navClass(false)}`}
-              >
+              <NavLink to="/buyer/invoices" className={({ isActive }) => navClass(isActive)}>
                 <FileText className="w-4 h-4 shrink-0" />
                 <span>Invoices</span>
-              </button>
+              </NavLink>
             </nav>
           </div>
         </div>

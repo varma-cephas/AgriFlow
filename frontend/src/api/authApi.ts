@@ -3,16 +3,17 @@ import type {
   AuthResponse,
   LoginChallengeResponse,
   LoginRequest,
+  MfaConfirmSuccessResponse,
+  MfaSetupResponse,
   RegisterBuyerRequest,
   RegisterFarmerRequest,
-  RequestOtpRequest,
+  ResetPasswordWithMfaRequest,
   UserProfileResponse,
-  VerifyOtpRequest,
 } from '../types/auth';
 
 export const authApi = {
   registerFarmer: async (payload: RegisterFarmerRequest) => {
-    const { data } = await axiosClient.post<{ message: string; email: string }>(
+    const { data } = await axiosClient.post<LoginChallengeResponse>(
       '/auth/register/farmer',
       payload
     );
@@ -20,7 +21,7 @@ export const authApi = {
   },
 
   registerBuyer: async (payload: RegisterBuyerRequest) => {
-    const { data } = await axiosClient.post<{ message: string; email: string }>(
+    const { data } = await axiosClient.post<LoginChallengeResponse>(
       '/auth/register/buyer',
       payload
     );
@@ -32,30 +33,48 @@ export const authApi = {
     return data;
   },
 
-  requestOtp: async (payload: RequestOtpRequest) => {
-    const { data } = await axiosClient.post<{ message: string }>('/auth/request-otp', payload);
+  setupMfa: async (setupToken: string) => {
+    const { data } = await axiosClient.post<MfaSetupResponse>(
+      '/auth/mfa/setup',
+      {},
+      { headers: { Authorization: `Bearer ${setupToken}` } }
+    );
     return data;
   },
 
-  verifyOtp: async (payload: VerifyOtpRequest) => {
-    const { data } = await axiosClient.post<AuthResponse>('/auth/verify-otp', payload);
+  confirmMfa: async (setupToken: string, code: string) => {
+    const { data } = await axiosClient.post<MfaConfirmSuccessResponse>(
+      '/auth/mfa/confirm',
+      { code },
+      { headers: { Authorization: `Bearer ${setupToken}` } }
+    );
     return data;
   },
 
-  getMe: async () => {
-    const { data } = await axiosClient.get<UserProfileResponse>('/auth/me');
-    return data;
-  },
-  
-  forgotPassword: async (email: string) => {
-    const { data } = await axiosClient.post<{ message: string }>('/auth/forgot-password', {
-      email,
+  verifyMfa: async (mfaToken: string, code: string) => {
+    const { data } = await axiosClient.post<AuthResponse>('/auth/mfa/verify', {
+      mfaToken,
+      code,
     });
     return data;
   },
 
-  resetPassword: async (payload: { email: string; otp: string; newPassword: string }) => {
+  resetPasswordWithMfa: async (payload: ResetPasswordWithMfaRequest) => {
     const { data } = await axiosClient.post<{ message: string }>('/auth/reset-password', payload);
+    return data;
+  },
+
+  changeInitialPassword: async (setupToken: string, newPassword: string) => {
+  const { data } = await axiosClient.post<{ message: string }>(
+    '/auth/mfa/change-initial-password',
+    { newPassword },
+    { headers: { Authorization: `Bearer ${setupToken}` } }
+  );
+  return data;
+},
+
+  getMe: async () => {
+    const { data } = await axiosClient.get<UserProfileResponse>('/auth/me');
     return data;
   },
 };

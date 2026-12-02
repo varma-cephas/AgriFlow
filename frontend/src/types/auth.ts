@@ -50,15 +50,21 @@ export interface LoginRequest {
   password: string;
 }
 
-export interface RequestOtpRequest {
+export interface LoginChallengeResponse {
+  requiresMfa: boolean;
+  requiresMfaSetup: boolean;
+  requiresPasswordChange: boolean;
+  mfaToken: string;
   email: string;
-  purpose?: 'Verification' | 'Login' | 'PasswordReset';
+  role: UserRole;
+  message: string;
 }
 
-export interface VerifyOtpRequest {
-  email: string;
-  code: string;
-  purpose?: 'Verification' | 'Login';
+export interface MfaSetupResponse {
+  secret: string;
+  otpAuthUri: string;
+  issuer: string;
+  accountName: string;
 }
 
 export interface AuthResponse {
@@ -71,6 +77,17 @@ export interface AuthResponse {
   buyerBusinessId?: number | null;
 }
 
+export interface MfaConfirmSuccessResponse {
+  auth: AuthResponse;
+  recoveryCodes: string[];
+}
+
+export interface ResetPasswordWithMfaRequest {
+  email: string;
+  code: string;
+  newPassword: string;
+}
+
 export interface UserProfileResponse {
   id: number;
   fullName: string;
@@ -78,6 +95,7 @@ export interface UserProfileResponse {
   phone?: string | null;
   role: UserRole;
   isActive: boolean;
+  isMfaEnabled: boolean;
   jobTitle?: string | null;
   verificationStatus: VerificationStatus;
   farmerProfile?: {
@@ -103,11 +121,4 @@ export interface UserProfileResponse {
     verificationStatus: VerificationStatus;
     rejectionReason?: string | null;
   } | null;
-}
-
-export interface LoginChallengeResponse {
-  requiresOtp: boolean;
-  email: string;
-  role: UserRole;
-  message: string;
 }

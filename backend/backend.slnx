@@ -1,3 +1,4 @@
 <Solution>
+  <Project Path="../tests/tests.csproj" Id="0cb8de6b-6f17-4313-9608-035df45405d8" />
   <Project Path="backend.csproj" />
 </Solution>

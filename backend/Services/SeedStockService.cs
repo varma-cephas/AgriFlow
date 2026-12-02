@@ -14,8 +14,8 @@ namespace backend.Services
         public async Task<(bool success, string message, int? resolvedFarmerId, AppActorContext? context)> 
             ResolveActorAsync(int? userId, int? farmerId, CancellationToken ct)
         {
-            if (userId is null)
-                return (false, "User ID is required.", null, null);
+            if (userId is null or <= 0)
+                return (false, "A valid user ID is required.", null, null);
 
             var user = await db.Users
                 .AsNoTracking()
@@ -36,8 +36,8 @@ namespace backend.Services
 
             if (user.Role == "Agent")
             {
-                if (farmerId is null)
-                    return (false, "Farmer ID is required for agent access.", null, null);
+                if (farmerId is null or <= 0)
+                    return (false, "A valid farmer ID is required for agent access.", null, null);
 
                 var farmerProfile = await db.FarmerProfiles
                     .AsNoTracking()
@@ -57,7 +57,7 @@ namespace backend.Services
                 return (true, string.Empty, farmerId, context);
             }
 
-            return (false, "User role not supported.", null, null);
+            return (false, "Not authorized: user role not supported.", null, null);
         }
 
         public async Task<(bool success, List<SeedStockItemDto> items)> 
@@ -73,6 +73,7 @@ namespace backend.Services
                     s.FarmerId,
                     s.CropId,
                     s.Crop.Name,
+                    s.Crop.MaturityDays,
                     s.Variety,
                     s.Supplier,
                     s.Quantity,
@@ -103,7 +104,8 @@ namespace backend.Services
                     Unit: s.Unit,
                     LastUpdated: s.UpdatedAt.ToString("yyyy-MM-dd HH:mm:ss"),
                     BatchesCount: batchCount,
-                    LowStock: s.Quantity <= LowStockThreshold
+                    LowStock: s.Quantity <= LowStockThreshold,
+                    MaturityDays: s.MaturityDays
                 );
             }).ToList();
 
@@ -137,7 +139,8 @@ namespace backend.Services
                 Unit: item.Unit,
                 LastUpdated: item.UpdatedAt.ToString("yyyy-MM-dd HH:mm:ss"),
                 BatchesCount: batchCount,
-                LowStock: item.Quantity <= LowStockThreshold
+                    LowStock: item.Quantity <= LowStockThreshold,
+                    MaturityDays: item.Crop.MaturityDays
             );
 
             return (true, dto);
@@ -239,24 +242,25 @@ namespace backend.Services
 
                 transaction.Commit();
 
-                var cropName = await db.Crops
+                var crop = await db.Crops
                     .AsNoTracking()
                     .Where(c => c.Id == cropId)
-                    .Select(c => c.Name)
-                    .FirstOrDefaultAsync(ct) ?? string.Empty;
+                    .Select(c => new { c.Name, c.MaturityDays })
+                    .FirstOrDefaultAsync(ct);
 
                 var dto = new SeedStockItemDto(
                     Id: newId,
                     FarmerId: farmerId,
                     CropId: cropId,
-                    CropName: cropName,
+                    CropName: crop?.Name ?? string.Empty,
                     Variety: variety,
                     Supplier: supplier,
                     Quantity: req.Quantity,
                     Unit: unit,
                     LastUpdated: now.ToString("yyyy-MM-dd HH:mm:ss"),
                     BatchesCount: 0,
-                    LowStock: req.Quantity <= LowStockThreshold
+                    LowStock: req.Quantity <= LowStockThreshold,
+                    MaturityDays: crop?.MaturityDays ?? 0
                 );
 
                 return (true, string.Empty, dto);
@@ -377,11 +381,11 @@ namespace backend.Services
 
                 transaction.Commit();
 
-                var cropName = await db.Crops
+                var crop = await db.Crops
                     .AsNoTracking()
                     .Where(c => c.Id == cropId)
-                    .Select(c => c.Name)
-                    .FirstOrDefaultAsync(ct) ?? string.Empty;
+                    .Select(c => new { c.Name, c.MaturityDays })
+                    .FirstOrDefaultAsync(ct);
 
                 var batchCount = await db.PlantingBatches
                     .AsNoTracking()
@@ -391,14 +395,15 @@ namespace backend.Services
                     Id: id,
                     FarmerId: farmerId,
                     CropId: cropId,
-                    CropName: cropName,
+                    CropName: crop?.Name ?? string.Empty,
                     Variety: variety,
                     Supplier: supplier,
                     Quantity: req.Quantity,
                     Unit: unit,
                     LastUpdated: now.ToString("yyyy-MM-dd HH:mm:ss"),
                     BatchesCount: batchCount,
-                    LowStock: req.Quantity <= LowStockThreshold
+                    LowStock: req.Quantity <= LowStockThreshold,
+                    MaturityDays: crop?.MaturityDays ?? 0
                 );
 
                 return (true, string.Empty, dto);
@@ -444,12 +449,24 @@ namespace backend.Services
 
                 var deleteSeedStockCmd = connection.CreateCommand();
                 deleteSeedStockCmd.Transaction = transaction;
-                deleteSeedStockCmd.CommandText = "DELETE FROM seed_stock WHERE Id = @Id;";
+                deleteSeedStockCmd.CommandText = "DELETE FROM seed_stock WHERE Id = @Id AND FarmerId = @FarmerId;";
                 deleteSeedStockCmd.Parameters.AddWithValue("@Id", id);
+                deleteSeedStockCmd.Parameters.AddWithValue("@FarmerId", farmerId);
 
-                await deleteSeedStockCmd.ExecuteNonQueryAsync(ct);
+                var affectedRows = await deleteSeedStockCmd.ExecuteNonQueryAsync(ct);
+                if (affectedRows != 1)
+                {
+                    transaction.Rollback();
+                    return (false, "Seed stock not found.", null);
+                }
 
-                var summary = $"Deleted seed stock: Crop={existingItem.CropId}, Variety={existingItem.Variety}, Quantity={existingItem.Quantity} {existingItem.Unit}";
+                var cropName = await db.Crops
+                    .AsNoTracking()
+                    .Where(c => c.Id == existingItem.CropId)
+                    .Select(c => c.Name)
+                    .FirstOrDefaultAsync(ct) ?? existingItem.CropId.ToString();
+
+                var summary = $"Deleted seed stock: Crop={cropName}, Variety={existingItem.Variety}, Quantity={existingItem.Quantity} {existingItem.Unit}";
                 var onBehalfOfFarmerId = userRole == "Agent" ? (int?)farmerId : null;
 
                 var insertAuditCmd = connection.CreateCommand();
@@ -478,7 +495,16 @@ namespace backend.Services
                 transaction.Rollback();
                 if (sqlEx.Number == 547)
                 {
-                    return (false, $"This seed stock is used by {batchCount} planting batch(es) and can't be deleted.", batchCount);
+                    var actualBatchCount = await db.PlantingBatches
+                        .AsNoTracking()
+                        .CountAsync(b => b.SeedStockId == id, ct);
+
+                    if (actualBatchCount > 0)
+                    {
+                        return (false, $"This seed stock is used by {actualBatchCount} planting batch(es) and can't be deleted.", actualBatchCount);
+                    }
+
+                    return (false, "This seed stock can't be deleted.", 0);
                 }
                 return (false, "Error deleting seed stock.", null);
             }

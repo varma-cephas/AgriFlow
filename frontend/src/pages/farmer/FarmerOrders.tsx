@@ -4,6 +4,10 @@ import { Ban, CalendarDays, CircleCheck, Download, TriangleAlert, Truck, Wallet 
 import { Link, useSearchParams } from 'react-router-dom';
 import { farmerOrdersApi, farmerOrdersError } from '../../api/farmerOrdersApi';
 import type { FarmerOrder, OrderChange, OrderFilter } from '../../api/farmerOrdersApi';
+import { disputesApi } from '../../api/disputesApi';
+import type { FarmerDisputableItem } from '../../types/dispute';
+import { OUTCOME_LABELS } from '../../types/dispute';
+import { RaiseDisputeModal } from '../../components/farmer/RaiseDisputeModal';
 import { Avatar, Badge, Modal, useFarmerQuery } from './farmerUi';
 import './farmerUi.css';
 import './farmerOrders.css';
@@ -62,6 +66,13 @@ export function FarmerOrders({ farmerId }: { farmerId?: number }) {
   const rows = data?.orders;
   const invoices = data?.totals.paidInvoicesThisMonth ?? 0;
 
+  // Delivered items with a rejected quantity, keyed by order item id (only needed on the Delivered tab)
+  const [disputing, setDisputing] = useState<FarmerDisputableItem>();
+  const loadDisputes = useCallback((signal: AbortSignal) =>
+    filter === 'Delivered' ? disputesApi.getFarmerDisputes(farmerId, signal) : Promise.resolve([]), [filter, farmerId]);
+  const disputes = useFarmerQuery(loadDisputes);
+  const disputable = new Map((disputes.data ?? []).map(item => [item.orderItemId, item]));
+
   return <>
     <div className="aw-heading-row aw-page-heading">
       <div className="aw-person">
@@ -71,7 +82,10 @@ export function FarmerOrders({ farmerId }: { farmerId?: number }) {
           <p className="aw-muted text-sm">Confirm what you can supply, then mark orders dispatched. Buyers check quantities on delivery.</p>
         </div>
       </div>
-      <button type="button" className="aw-button" disabled={!rows?.length} onClick={() => rows && exportOrders(rows)}><Download size={16} /> Export CSV</button>
+      <div className="flex flex-wrap gap-2">
+        {farmerId === undefined && <Link className="aw-button" to="/farmer/invoices"><Wallet size={16} /> Invoices &amp; payments</Link>}
+        <button type="button" className="aw-button" disabled={!rows?.length} onClick={() => rows && exportOrders(rows)}><Download size={16} /> Export CSV</button>
+      </div>
     </div>
 
     <div className="aw-metrics">
@@ -109,6 +123,8 @@ export function FarmerOrders({ farmerId }: { farmerId?: number }) {
             const reserved = order.status === 'Reserved';
             const canConfirm = order.status === 'Placed';
             const canDispatch = order.status === 'Confirmed';
+            const rejected = order.status === 'Delivered' ? disputable.get(order.itemId) : undefined;
+            const dispute = rejected?.dispute;
             return <tr key={order.itemId}>
               <td><strong>{order.orderNumber}</strong>
                 <small>{reserved && order.reservedAt ? 'Reserved ' + shortDate(order.reservedAt) : 'Placed ' + shortDate(order.createdAt)}</small></td>
@@ -122,14 +138,21 @@ export function FarmerOrders({ farmerId }: { farmerId?: number }) {
               <td>{order.deliverBy ? shortDate(order.deliverBy) : '—'}</td>
               <td><Badge tone={statusTone[order.status]}>{statusLabel(order.status)}</Badge>
                 {reserved && <small className="mt-1">Confirms at harvest</small>}
-                {order.vehicleInfo && <small className="mt-1">{order.vehicleInfo}</small>}</td>
+                {order.vehicleInfo && <small className="mt-1">{order.vehicleInfo}</small>}
+                {rejected && <small className="mt-1 text-[#b3392f]">{quantity(rejected.qtyRejected ?? 0, order.item.unit)} rejected</small>}</td>
               <td><div className="grid justify-items-start gap-1">
                 {canConfirm && <button type="button" className="aw-text-link" onClick={() => setSelection({ action: 'confirm', order })}>Confirm</button>}
                 {canConfirm && order.requestedQty > 0.01 && <button type="button" className="aw-text-link" onClick={() => setSelection({ action: 'confirm', order, partial: true })}>Partly confirm</button>}
                 {canDispatch && <button type="button" className="aw-text-link" onClick={() => setSelection({ action: 'dispatch', order })}>Mark dispatched</button>}
                 {(canConfirm || canDispatch) && <button type="button" className="aw-text-link fw-cancel" onClick={() => setSelection({ action: 'cancel', order })}>Cancel</button>}
                 {reserved && <Link className="aw-text-link" to="/farmer/listings">View</Link>}
-                {!canConfirm && !canDispatch && !reserved && <span className="aw-muted">—</span>}
+                {rejected && dispute?.status === 'Open' && <Badge tone="amber">Dispute open</Badge>}
+                {rejected && dispute?.status === 'Resolved' && <>
+                  <Badge tone="green">Dispute resolved</Badge>
+                  {dispute.outcome && <small>{OUTCOME_LABELS[dispute.outcome]}{dispute.billedQty != null && ' · billed ' + quantity(dispute.billedQty, order.item.unit)}</small>}
+                </>}
+                {rejected && !dispute && <button type="button" className="aw-text-link" onClick={() => setDisputing(rejected)}>Dispute</button>}
+                {!canConfirm && !canDispatch && !reserved && !rejected && <span className="aw-muted">—</span>}
               </div></td>
             </tr>;
           })}</tbody>
@@ -141,6 +164,13 @@ export function FarmerOrders({ farmerId }: { farmerId?: number }) {
       <TriangleAlert size={18} /><div><strong>Can’t supply the full quantity?</strong>
         <p>Use Partly confirm. The buyer is told straight away and only pays for what you confirm. The rest goes back to your listing.</p></div>
     </aside>}
+
+    {disputing && <RaiseDisputeModal item={disputing} farmerId={farmerId} onClose={() => setDisputing(undefined)}
+      onSaved={() => {
+        setDisputing(undefined);
+        setNotice('Dispute on order ' + disputing.orderNumber + ' sent to the admin.');
+        disputes.retry();
+      }} />}
 
     {selection && <OrderDialog {...selection} farmerId={farmerId} onClose={() => setSelection(undefined)}
       onSaved={() => {

@@ -3,15 +3,21 @@ import { AuthProvider } from './context/AuthContext';
 import { ProtectedRoute } from './components/ProtectedRoute';
 import { LoginPage } from './pages/auth/LoginPage';
 import { RegisterPage } from './pages/auth/RegisterPage';
-import { VerifyOtpPage } from './pages/auth/VerifyOtpPage';
+import { MfaVerifyPage } from './pages/auth/MfaVerifyPage';
 import { PendingVerificationPage } from './pages/auth/PendingVerificationPage';
 import { FarmerDashboard } from './pages/farmer/FarmerDashboard';
 import { FarmerListingsPage } from './pages/farmer/FarmerListings';
 import { FarmerOrdersPage } from './pages/farmer/FarmerOrders';
 import { FarmerWorkspace } from './pages/farmer/FarmerWorkspace';
+import { FarmerInvoicesPage } from './pages/farmer/FarmerInvoices';
+import { SeedStockPage } from './pages/farmer/SeedStockPage';
+import { PlantingBatchesPage } from './pages/farmer/PlantingBatchesPage';
+import { RecordPlantingPage } from './pages/farmer/RecordPlantingPage';
 import { BuyerDashboard } from './pages/buyer/BuyerDashboard';
 import { BuyerOrdersPage } from './pages/buyer/BuyerOrdersPage';
 import { BuyerOrderDetailsPage } from './pages/buyer/BuyerOrderDetailsPage';
+import { BuyerInvoicesPage } from './pages/buyer/BuyerInvoicesPage';
+import { InvoiceDocumentPage } from './pages/InvoiceDocumentPage';
 import { AgentDashboard } from './pages/agent/AgentDashboard';
 import { NotFoundPage } from './pages/NotFoundPage';
 import { AgentFarmerSeedStockPage } from './pages/agent/AgentFarmerSeedStockPage';
@@ -21,8 +27,13 @@ import { AgentAuditLogPage } from './pages/agent/AgentAuditLogPage';
 import { AdminVerificationPage } from './pages/admin/AdminVerificationPage';
 import { AdminUsersPage } from './pages/admin/AdminUsersPage';
 import { AdminAssignmentsPage } from './pages/admin/AdminAssignmentsPage';
+import { AdminOrdersDisputesPage } from './pages/admin/AdminOrdersDisputesPage';
+import { AdminModerationPage } from './pages/admin/AdminModerationPage';
+import { AdminDashboardPage } from './pages/admin/AdminDashboardPage';
 import MarketplacePage from './pages/buyer/MarketplacePage';
 import { ListingDetailsPage } from './pages/buyer/ListingDetailsPage';
+import { AdminAuditLogsPage } from './pages/admin/AdminAuditLogsPage';
+
 
 export function App() {
   return (
@@ -32,7 +43,7 @@ export function App() {
           <Route path="/" element={<Navigate to="/login" replace />} />
           <Route path="/login" element={<LoginPage />} />
           <Route path="/register" element={<RegisterPage />} />
-          <Route path="/verify-otp" element={<VerifyOtpPage />} />
+          <Route path="/mfa" element={<MfaVerifyPage />} />
 
           <Route
             path="/pending"
@@ -55,7 +66,19 @@ export function App() {
             <Route path="dashboard" element={<FarmerDashboard />} />
             <Route path="listings" element={<FarmerListingsPage />} />
             <Route path="orders" element={<FarmerOrdersPage />} />
+            <Route path="invoices" element={<FarmerInvoicesPage />} />
+            <Route path="seed-stock" element={<SeedStockPage />} />
+            <Route path="planting-batches" element={<PlantingBatchesPage />} />
+            <Route path="planting-batches/new" element={<RecordPlantingPage />} />
           </Route>
+          <Route
+            path="/farmer/invoices/:invoiceId/receipt"
+            element={
+              <ProtectedRoute allowedRoles={['Farmer']}>
+                <InvoiceDocumentPage backTo="/farmer/invoices" backLabel="Back to invoices" />
+              </ProtectedRoute>
+            }
+          />
 
           <Route
             path="/buyer/dashboard"
@@ -65,7 +88,7 @@ export function App() {
               </ProtectedRoute>
             }
           />
-                   <Route
+          <Route
             path="/buyer/marketplace"
             element={
               <ProtectedRoute allowedRoles={['Buyer']}>
@@ -94,6 +117,22 @@ export function App() {
             element={
               <ProtectedRoute allowedRoles={['Buyer']}>
                 <BuyerOrderDetailsPage />
+              </ProtectedRoute>
+            }
+          />
+          <Route
+            path="/buyer/invoices"
+            element={
+              <ProtectedRoute allowedRoles={['Buyer']}>
+                <BuyerInvoicesPage />
+              </ProtectedRoute>
+            }
+          />
+          <Route
+            path="/buyer/invoices/:invoiceId/receipt"
+            element={
+              <ProtectedRoute allowedRoles={['Buyer']}>
+                <InvoiceDocumentPage backTo="/buyer/invoices" backLabel="Back to invoices" />
               </ProtectedRoute>
             }
           />
@@ -143,8 +182,15 @@ export function App() {
             }
           />
 
-          {/* Admin – no Overview page yet, so the admin landing route opens Verification */}
-          <Route path="/admin/dashboard" element={<Navigate to="/admin/verification/businesses" replace />} />
+          {/* Admin */}
+          <Route
+            path="/admin/dashboard"
+            element={
+              <ProtectedRoute allowedRoles={['Admin']}>
+                <AdminDashboardPage />
+              </ProtectedRoute>
+            }
+          />
           <Route path="/admin/verification" element={<Navigate to="/admin/verification/businesses" replace />} />
           <Route
             path="/admin/verification/:tab"
@@ -172,6 +218,26 @@ export function App() {
               </ProtectedRoute>
             }
           />
+
+          <Route
+            path="/admin/orders"
+            element={
+              <ProtectedRoute allowedRoles={['Admin']}>
+                <AdminOrdersDisputesPage />
+              </ProtectedRoute>
+            }
+          />
+
+          <Route
+            path="/admin/moderation"
+            element={
+              <ProtectedRoute allowedRoles={['Admin']}>
+                <AdminModerationPage />
+              </ProtectedRoute>
+            }
+          />
+
+          <Route path="/admin/audit-logs" element={<AdminAuditLogsPage />} />
 
           <Route path="*" element={<NotFoundPage />} />
         </Routes>

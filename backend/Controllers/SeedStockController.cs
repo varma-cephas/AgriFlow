@@ -1,13 +1,38 @@
 using backend.Models.SeedStock;
+using backend.Data;
 using backend.Services.Interfaces;
 using Microsoft.AspNetCore.Mvc;
+using Microsoft.EntityFrameworkCore;
 
 namespace backend.Controllers
 {
     [ApiController]
     [Route("api/seed-stock")]
-    public class SeedStockController(ISeedStockService seedStockService) : ControllerBase
+    public class SeedStockController(ISeedStockService seedStockService, AppDbContext db) : ControllerBase
     {
+        [HttpGet("crops")]
+        public async Task<IActionResult> GetCropOptions(
+            [FromQuery] int? userId,
+            [FromQuery] int? farmerId,
+            CancellationToken ct)
+        {
+            var (success, message, _, _) = await seedStockService.ResolveActorAsync(userId, farmerId, ct);
+            if (!success)
+            {
+                if (message.Contains("not found") || message.Contains("not active"))
+                    return NotFound(new { message });
+                if (message.Contains("Not authorized"))
+                    return StatusCode(StatusCodes.Status403Forbidden, new { message });
+                return BadRequest(new { message });
+            }
+
+            var crops = await db.Crops.AsNoTracking()
+                .OrderBy(c => c.Name)
+                .Select(c => new { c.Id, c.Name, c.MaturityDays })
+                .ToListAsync(ct);
+            return Ok(crops);
+        }
+
         [HttpGet]
         public async Task<IActionResult> GetSeedStock(
             [FromQuery] int? userId, 
@@ -162,6 +187,9 @@ namespace backend.Controllers
             [FromQuery] int? farmerId,
             CancellationToken ct)
         {
+            if (id <= 0)
+                return BadRequest(new { message = "A valid seed stock ID is required." });
+
             var (success, message, resolvedFarmerId, context) = 
                 await seedStockService.ResolveActorAsync(userId, farmerId, ct);
 

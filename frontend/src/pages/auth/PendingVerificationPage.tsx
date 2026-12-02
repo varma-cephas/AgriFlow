@@ -39,7 +39,7 @@ export const PendingVerificationPage: React.FC = () => {
     : 'Listings visible to buyers';
 
   const fourthStepDetail = isBuyer
-    ? `We'll email ${user?.email ?? 'you'}`
+    ? 'Unlocks automatically once approved'
     : 'Your farm gets the Verified farm badge';
 
   return (

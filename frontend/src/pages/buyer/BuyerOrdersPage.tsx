@@ -340,7 +340,7 @@ export const BuyerOrdersPage: React.FC = () => {
     }
     if (o.canViewInvoice) {
       return (
-        <button type="button" onClick={() => comingSoon('Invoices')} className={actionLinkClass}>
+        <button type="button" onClick={() => navigate('/buyer/invoices?status=All')} className={actionLinkClass}>
           View invoice
         </button>
       );

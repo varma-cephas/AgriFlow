@@ -27,7 +27,6 @@ type AccountRoleChoice = 'Farmer' | 'Buyer';
 
 function formatNationalIdDisplay(raw: string): string {
   const digits = raw.replace(/\D/g, '').slice(0, 16);
-  // Format as: 1 1985 8 0123456 0 31
   const parts = [
     digits.slice(0, 1),
     digits.slice(1, 5),
@@ -138,13 +137,12 @@ export const RegisterPage: React.FC = () => {
           return;
         }
 
-        // Split optional "CooperativeName - member 0918" if formatted with separator
         const coopParts = cooperativeInput
           .split(/[-–·]/)
           .map((s) => s.trim())
           .filter(Boolean);
 
-        const res = await authApi.registerFarmer({
+        const challenge = await authApi.registerFarmer({
           fullName: farmerFullName,
           email: farmerEmail,
           phone: farmerPhone,
@@ -163,11 +161,15 @@ export const RegisterPage: React.FC = () => {
           cooperativeMemberNo: coopParts[1] || null,
         });
 
-        navigate('/verify-otp', {
-          state: { email: res.email, role: 'Farmer', purpose: 'Verification' },
+        navigate('/mfa', {
+          state: {
+            challenge,
+            keepSignedIn: true,
+            origin: 'Register',
+          },
         });
       } else {
-        const res = await authApi.registerBuyer({
+        const challenge = await authApi.registerBuyer({
           fullName: buyerFullName,
           email: buyerEmail,
           phone: buyerPhone,
@@ -180,8 +182,12 @@ export const RegisterPage: React.FC = () => {
           city,
         });
 
-        navigate('/verify-otp', {
-          state: { email: res.email, role: 'Buyer', purpose: 'Verification' },
+        navigate('/mfa', {
+          state: {
+            challenge,
+            keepSignedIn: true,
+            origin: 'Register',
+          },
         });
       }
     } catch (err: any) {
