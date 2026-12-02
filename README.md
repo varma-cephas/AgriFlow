@@ -98,3 +98,25 @@ AgriFlow enforces mandatory TOTP authenticator MFA across all login-enabled role
    * Run `POST /api/auth/login` and copy the `mfaToken`.
    * Pass `mfaToken` + your current 6-digit authenticator code to `POST /api/auth/mfa/verify` (or complete `POST /api/auth/mfa/setup` + `POST /api/auth/mfa/confirm` on first login).
    * Copy the returned full `token` and paste it into Swagger's **Authorize** modal.
+
+
+7. Automated Testing
+## 7. Automated Testing
+The automated test is setup in a way that uses zero-dependency across both the backend and frontend so you can run and add tests without configuring SQL Server or external services:
+
+* **Backend (`tests/` — xUnit + `WebApplicationFactory` + EF Core InMemory):**
+  * `tests/Infrastructure/AgriFlowWebAppFactory.cs` boots the full ASP.NET Core pipeline against an isolated per-fixture in-memory database seeded with baseline crops.
+  * `tests/Infrastructure/TestAuthHelper.cs` creates MFA-enrolled test users (`Farmer`, `Buyer`, `Agent`, `Admin`) with their associated profiles/businesses and returns a pre-authorized `HttpClient` on the happy path.
+  * `tests/Unit/` holds fast unit tests for standalone services (e.g., `NationalIdProtector`, `TotpMfaService`), while `tests/Integration/` covers end-to-end API endpoints and role authorization.
+* **Frontend (`frontend/` — Vitest + React Testing Library + jsdom):**
+  * Configured in `client/vite.config.ts` with `@testing-library/jest-dom/vitest` matchers registered in `client/src/test/setupTests.ts` and component tests located in `client/src/__tests__/`.
+
+### Running the Tests
+* **Backend:**
+```bash
+  dotnet test
+```
+* **Frontend:**
+```bash
+npm run test
+```

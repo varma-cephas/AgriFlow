@@ -100,6 +100,7 @@ var jwtKey = builder.Configuration["Jwt:Key"]
 builder.Services.AddAuthentication(JwtBearerDefaults.AuthenticationScheme)
     .AddJwtBearer(options =>
     {
+        options.MapInboundClaims = false;
         options.TokenValidationParameters = new TokenValidationParameters
         {
             ValidateIssuer = true,
@@ -139,8 +140,8 @@ if (app.Environment.IsDevelopment() || app.Environment.IsStaging())
         options.EnablePersistAuthorization();
         options.DisplayRequestDuration();
         options.UseResponseInterceptor(
-                    "(res) => { try { const url = (res && res.url) ? res.url.toLowerCase() : ''; if (res && res.status === 200 && (url.includes('/api/auth/mfa/verify') || url.includes('/api/auth/mfa/confirm')) && res.text) { const body = JSON.parse(res.text); const token = body.token || (body.auth && body.auth.token); if (token && window.ui && typeof window.ui.preauthorizeApiKey === 'function') { window.ui.preauthorizeApiKey('Bearer', token); } } } catch (e) {} return res; }"
-                );
+            "(res) => { try { const url = (res && res.url) ? res.url.toLowerCase() : ''; if (res && res.status === 200 && (url.includes('/api/auth/mfa/verify') || url.includes('/api/auth/mfa/confirm')) && res.text) { const body = JSON.parse(res.text); const token = body.token || (body.auth && body.auth.token); if (token && window.ui && typeof window.ui.preauthorizeApiKey === 'function') { window.ui.preauthorizeApiKey('Bearer', token); } } } catch (e) {} return res; }"
+        );
     });
 }
 
@@ -153,3 +154,5 @@ app.UseAuthorization();
 
 app.MapControllers();
 app.Run();
+
+public partial class Program { }
