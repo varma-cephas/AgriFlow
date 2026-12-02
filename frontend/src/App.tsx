@@ -32,6 +32,8 @@ import { AdminModerationPage } from './pages/admin/AdminModerationPage';
 import { AdminDashboardPage } from './pages/admin/AdminDashboardPage';
 import MarketplacePage from './pages/buyer/MarketplacePage';
 import { ListingDetailsPage } from './pages/buyer/ListingDetailsPage';
+import { AdminAuditLogsPage } from './pages/admin/AdminAuditLogsPage';
+
 
 export function App() {
   return (
@@ -234,6 +236,8 @@ export function App() {
               </ProtectedRoute>
             }
           />
+
+          <Route path="/admin/audit-logs" element={<AdminAuditLogsPage />} />
 
           <Route path="*" element={<NotFoundPage />} />
         </Routes>
