@@ -10,6 +10,9 @@ import { FarmerListingsPage } from './pages/farmer/FarmerListings';
 import { FarmerOrdersPage } from './pages/farmer/FarmerOrders';
 import { FarmerWorkspace } from './pages/farmer/FarmerWorkspace';
 import { FarmerInvoicesPage } from './pages/farmer/FarmerInvoices';
+import { SeedStockPage } from './pages/farmer/SeedStockPage';
+import { PlantingBatchesPage } from './pages/farmer/PlantingBatchesPage';
+import { RecordPlantingPage } from './pages/farmer/RecordPlantingPage';
 import { BuyerDashboard } from './pages/buyer/BuyerDashboard';
 import { BuyerOrdersPage } from './pages/buyer/BuyerOrdersPage';
 import { BuyerOrderDetailsPage } from './pages/buyer/BuyerOrderDetailsPage';
@@ -60,6 +63,9 @@ export function App() {
             <Route path="listings" element={<FarmerListingsPage />} />
             <Route path="orders" element={<FarmerOrdersPage />} />
             <Route path="invoices" element={<FarmerInvoicesPage />} />
+            <Route path="seed-stock" element={<SeedStockPage />} />
+            <Route path="planting-batches" element={<PlantingBatchesPage />} />
+            <Route path="planting-batches/new" element={<RecordPlantingPage />} />
           </Route>
           <Route
             path="/farmer/invoices/:invoiceId/receipt"
