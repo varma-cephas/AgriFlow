@@ -1,8 +1,12 @@
 import React, { useCallback, useEffect, useState } from 'react';
 import { Link, useParams } from 'react-router-dom';
-import { ArrowLeft, Check, ClipboardCheck, Info, Phone, TriangleAlert, Truck } from 'lucide-react';
+import { ArrowLeft, Check, ClipboardCheck, Info, Phone, Scale, TriangleAlert, Truck } from 'lucide-react';
 import { BuyerLayout } from '../../components/buyer/BuyerLayout';
 import { DeliveryCheckModal } from '../../components/buyer/DeliveryCheckModal';
+import { AddBuyerSideModal } from '../../components/buyer/AddBuyerSideModal';
+import { disputesApi } from '../../api/disputesApi';
+import type { BuyerOrderDispute } from '../../types/dispute';
+import { OUTCOME_LABELS } from '../../types/dispute';
 import {
   cardClass,
   cropTone,
@@ -230,6 +234,22 @@ export const BuyerOrderDetailsPage: React.FC = () => {
         });
       });
 
+    return () => controller.abort();
+  }, [orderId, reloadKey]);
+
+  // Disputes the farm raised on this order (empty for most orders)
+  const [disputes, setDisputes] = useState<BuyerOrderDispute[]>([]);
+  const [answering, setAnswering] = useState<BuyerOrderDispute | null>(null);
+
+  useEffect(() => {
+    if (orderId === null) return;
+    const controller = new AbortController();
+    disputesApi
+      .getBuyerOrderDisputes(orderId, controller.signal)
+      .then(setDisputes)
+      .catch(() => {
+        if (!controller.signal.aborted) setDisputes([]);
+      });
     return () => controller.abort();
   }, [orderId, reloadKey]);
 
@@ -617,6 +637,55 @@ export const BuyerOrderDetailsPage: React.FC = () => {
                 </table>
               </div>
 
+              {disputes.map((d) => (
+                <div
+                  key={d.dispute.id}
+                  className={`mt-5 rounded-xl border px-4 py-3.5 flex items-start gap-3 ${
+                    d.dispute.status === 'Open' ? 'border-[#F0DDA8] bg-[#FFF8E6]' : 'border-[#CFE3D6] bg-[#EEF7F1]'
+                  }`}
+                >
+                  <Scale
+                    className={`w-5 h-5 shrink-0 mt-0.5 ${d.dispute.status === 'Open' ? 'text-[#9A6B12]' : 'text-[#1E6B45]'}`}
+                  />
+                  <div className="flex-1 min-w-0">
+                    {d.dispute.status === 'Open' ? (
+                      <>
+                        <p className="text-sm font-semibold text-[#1B2B22]">
+                          {d.farmName} disputes your check on {d.cropName} ({qtyWithUnit(d.qtyRejected ?? 0, d.unit)}{' '}
+                          rejected)
+                        </p>
+                        {d.dispute.farmerStatement && (
+                          <p className="mt-1 text-xs text-[#637169]">Farm: “{d.dispute.farmerStatement}”</p>
+                        )}
+                        {d.dispute.buyerStatement && (
+                          <p className="mt-1 text-xs text-[#637169]">You: “{d.dispute.buyerStatement}”</p>
+                        )}
+                        <p className="mt-1 text-xs text-[#637169]">An admin will decide.</p>
+                      </>
+                    ) : (
+                      <>
+                        <p className="text-sm font-semibold text-[#1B2B22]">
+                          Dispute resolved · {d.dispute.outcome ? OUTCOME_LABELS[d.dispute.outcome] : 'Resolved'}
+                          {d.dispute.billedQty !== null && ` · billed ${qtyWithUnit(d.dispute.billedQty, d.unit)}`}
+                        </p>
+                        {d.dispute.resolutionNote && (
+                          <p className="mt-1 text-xs text-[#637169]">Admin note: {d.dispute.resolutionNote}</p>
+                        )}
+                      </>
+                    )}
+                  </div>
+                  {d.dispute.status === 'Open' && (
+                    <button
+                      type="button"
+                      onClick={() => setAnswering(d)}
+                      className="shrink-0 rounded-[10px] border border-[#DDE5DE] bg-white px-3 py-2 text-xs font-semibold text-[#1B2B22] hover:bg-[#F5F8F5] cursor-pointer"
+                    >
+                      {d.dispute.buyerStatement ? 'Edit your side' : 'Add your side'}
+                    </button>
+                  )}
+                </div>
+              ))}
+
               {order.invoice && (
                 <div className="mt-5 rounded-xl border border-[#C9D9F2] bg-[#EEF3FC] px-4 py-3.5 flex items-start gap-3">
                   <Info className="w-5 h-5 text-[#2558A8] shrink-0 mt-0.5" />
@@ -701,6 +770,20 @@ export const BuyerOrderDetailsPage: React.FC = () => {
           invoiceAmountLabel={formatRwf(invoiceAmount)}
           onConfirm={handleSubmit}
           onClose={() => setConfirming(false)}
+        />
+      )}
+
+      {answering && (
+        <AddBuyerSideModal
+          orderNumber={order.orderNumber}
+          item={answering}
+          onConfirm={async (statement) => {
+            await disputesApi.addBuyerStatement(answering.dispute.id, statement);
+            setAnswering(null);
+            showToast('Your side was sent. An admin will decide.');
+            reload();
+          }}
+          onClose={() => setAnswering(null)}
         />
       )}
 
