@@ -46,6 +46,7 @@ builder.Services.AddScoped<IBuyerOrdersService, BuyerOrdersService>();
 builder.Services.AddScoped<IInvoicesService, InvoicesService>();
 builder.Services.AddScoped<IDisputesService, DisputesService>();
 builder.Services.AddScoped<IAdminOrdersService, AdminOrdersService>();
+builder.Services.AddScoped<IAdminModerationService, AdminModerationService>();
 
 
 
