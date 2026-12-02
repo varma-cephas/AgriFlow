@@ -101,7 +101,6 @@ AgriFlow enforces mandatory TOTP authenticator MFA across all login-enabled role
 
 
 7. Automated Testing
-## 7. Automated Testing
 The automated test is setup in a way that uses zero-dependency across both the backend and frontend so you can run and add tests without configuring SQL Server or external services:
 
 * **Backend (`tests/` — xUnit + `WebApplicationFactory` + EF Core InMemory):**

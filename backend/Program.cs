@@ -46,6 +46,7 @@ builder.Services.AddScoped<IDisputesService, DisputesService>();
 builder.Services.AddScoped<IAdminOrdersService, AdminOrdersService>();
 builder.Services.AddScoped<IAdminModerationService, AdminModerationService>();
 builder.Services.AddScoped<IAdminDashboardService, AdminDashboardService>();
+builder.Services.AddScoped<IAdminAuditLogService, AdminAuditLogService>();
 
 
 // 3. Rate Limiting (Brute-force protection on Login & TOTP MFA)
