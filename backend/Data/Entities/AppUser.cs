@@ -33,6 +33,9 @@ namespace backend.Data.Entities
 
         [MaxLength(100)]
         public string? JobTitle { get; set; }
+        public bool IsMfaEnabled { get; set; }
+        public string? TotpSecretEncrypted { get; set; }
+        public string? MfaRecoveryCodesHash { get; set; }
 
         public DateTime CreatedAt { get; set; } = DateTime.UtcNow;
 

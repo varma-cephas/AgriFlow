@@ -1,4 +1,6 @@
-﻿namespace backend.Models.Auth
+﻿using System.ComponentModel.DataAnnotations;
+
+namespace backend.Models.Auth
 {
     public record AuthResponse(
         string Token,
@@ -11,9 +13,33 @@
     );
 
     public record LoginChallengeResponse(
-    bool RequiresOtp,
-    string Email,
-    string Role,
-    string Message
-);
+        bool RequiresMfa,
+        bool RequiresMfaSetup,
+        string MfaToken,
+        string Email,
+        string Role,
+        string Message
+    );
+
+    public record MfaSetupResponse(
+    string Secret,
+    string OtpAuthUri,
+    string Issuer,
+    string AccountName
+    );
+
+    public record ConfirmMfaRequest(
+        [Required, StringLength(6, MinimumLength = 6)] string Code
+    );
+
+    public record MfaConfirmSuccessResponse(
+        AuthResponse Auth,
+        List<string> RecoveryCodes
+    );
+
+    public record VerifyMfaRequest(
+        [Required] string MfaToken,
+        [Required, StringLength(16, MinimumLength = 6)] string Code
+    );
+
 }
