@@ -15,10 +15,15 @@ namespace backend.Models.Auth
     public record LoginChallengeResponse(
         bool RequiresMfa,
         bool RequiresMfaSetup,
+        bool RequiresPasswordChange,
         string MfaToken,
         string Email,
         string Role,
         string Message
+    );
+
+    public record ChangeInitialPasswordRequest(
+    [Required, MinLength(8)] string NewPassword
     );
 
     public record MfaSetupResponse(

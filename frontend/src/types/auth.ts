@@ -53,6 +53,7 @@ export interface LoginRequest {
 export interface LoginChallengeResponse {
   requiresMfa: boolean;
   requiresMfaSetup: boolean;
+  requiresPasswordChange: boolean;
   mfaToken: string;
   email: string;
   role: UserRole;

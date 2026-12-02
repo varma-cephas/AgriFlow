@@ -87,5 +87,17 @@ namespace backend.Controllers
             var raw = User.FindFirstValue(ClaimTypes.NameIdentifier);
             return int.TryParse(raw, out var id) ? id : null;
         }
+
+        [Authorize(Policy = "MfaPreAuthSetup")]
+        [HttpPost("mfa/change-initial-password")]
+        public async Task<IActionResult> ChangeInitialPassword(
+            [FromBody] ChangeInitialPasswordRequest request, CancellationToken ct)
+        {
+            var userId = GetUserIdFromClaims();
+            if (userId is null) return Unauthorized();
+
+            var (success, message) = await authService.ChangeInitialPasswordAsync(userId.Value, request.NewPassword, ct);
+            return success ? Ok(new { message }) : BadRequest(new { message });
+        }
     }
 }

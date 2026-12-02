@@ -92,6 +92,7 @@ namespace backend.Services
             var challenge = new LoginChallengeResponse(
                 RequiresMfa: false,
                 RequiresMfaSetup: true,
+                RequiresPasswordChange: false,
                 MfaToken: setupToken,
                 Email: user.Email!,
                 Role: user.Role,
@@ -170,6 +171,7 @@ namespace backend.Services
             var challenge = new LoginChallengeResponse(
                 RequiresMfa: false,
                 RequiresMfaSetup: true,
+                RequiresPasswordChange: false,
                 MfaToken: setupToken,
                 Email: user.Email!,
                 Role: user.Role,
@@ -196,20 +198,27 @@ namespace backend.Services
             if (!user.IsActive)
                 return (false, $"Account suspended: {user.SuspendedReason ?? "Contact support."}", null);
 
-            // Mandatory MFA: every user must either complete initial QR setup or verify a 6-digit TOTP code
+            // Mandatory MFA: un-enrolled users enter initial setup; admin-provisioned staff also replace their temporary password
             if (!user.IsMfaEnabled || string.IsNullOrWhiteSpace(user.TotpSecretEncrypted))
             {
                 var setupToken = tokenService.GenerateMfaPreAuthToken(user, isEnrollment: true);
+                var requiresPasswordChange = (user.Role is "Agent" or "Admin") && !user.IsMfaEnabled;
+
                 return (
                     true,
-                    "Authenticator setup required.",
+                    requiresPasswordChange
+                        ? "Initial password update and authenticator setup required."
+                        : "Authenticator setup required.",
                     new LoginChallengeResponse(
                         RequiresMfa: false,
                         RequiresMfaSetup: true,
+                        RequiresPasswordChange: requiresPasswordChange,
                         MfaToken: setupToken,
                         Email: user.Email!,
                         Role: user.Role,
-                        Message: "Multi-factor authentication is mandatory. Scan the QR code with your authenticator app."
+                        Message: requiresPasswordChange
+                            ? "Set a permanent password and link your authenticator app to activate your workspace."
+                            : "Multi-factor authentication is mandatory. Scan the QR code with your authenticator app."
                     )
                 );
             }
@@ -221,12 +230,45 @@ namespace backend.Services
                 new LoginChallengeResponse(
                     RequiresMfa: true,
                     RequiresMfaSetup: false,
+                    RequiresPasswordChange: false,
                     MfaToken: verifyToken,
                     Email: user.Email!,
                     Role: user.Role,
                     Message: "Enter the 6-digit code from your authenticator app."
                 )
             );
+        }
+
+        public async Task<(bool Success, string Message)> ChangeInitialPasswordAsync(
+            int userId, string newPassword, CancellationToken ct = default)
+        {
+            var user = await db.Users.FirstOrDefaultAsync(u => u.Id == userId && u.IsActive, ct);
+            if (user is null)
+                return (false, "User account not found or inactive.");
+
+            if (user.IsMfaEnabled)
+                return (false, "Initial onboarding has already been completed.");
+
+            if (!string.IsNullOrEmpty(user.PasswordHash) &&
+                BCrypt.Net.BCrypt.Verify(newPassword, user.PasswordHash))
+            {
+                return (false, "Your new password must be different from your temporary password.");
+            }
+
+            user.PasswordHash = BCrypt.Net.BCrypt.HashPassword(newPassword);
+
+            db.AuditLogs.Add(new AuditLog
+            {
+                ActorUserId = user.Id,
+                Entity = "AppUser",
+                EntityId = user.Id.ToString(),
+                Action = "ChangedInitialPassword",
+                Summary = $"{user.FullName} replaced their temporary password during first sign-in.",
+                Result = "Success"
+            });
+
+            await db.SaveChangesAsync(ct);
+            return (true, "Password updated. Now set up your authenticator app.");
         }
 
         public async Task<(bool Success, string Message, MfaSetupResponse? Data)> BeginMfaSetupAsync(

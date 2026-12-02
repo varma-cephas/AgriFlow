@@ -64,6 +64,15 @@ export const authApi = {
     return data;
   },
 
+  changeInitialPassword: async (setupToken: string, newPassword: string) => {
+  const { data } = await axiosClient.post<{ message: string }>(
+    '/auth/mfa/change-initial-password',
+    { newPassword },
+    { headers: { Authorization: `Bearer ${setupToken}` } }
+  );
+  return data;
+},
+
   getMe: async () => {
     const { data } = await axiosClient.get<UserProfileResponse>('/auth/me');
     return data;
