@@ -7,9 +7,11 @@ using Microsoft.EntityFrameworkCore;
 
 namespace backend.Services
 {
-    public class SeedStockService(AppDbContext db, IConfiguration config) : ISeedStockService
+    public class SeedStockService(AppDbContext db, IConfiguration config, ILogger<SeedStockService> logger) : ISeedStockService
     {
         private const decimal LowStockThreshold = 10m;
+        private const int VarietyMaxLength = 80;
+        private const int UnitMaxLength = 10;
 
         public async Task<(bool success, string message, int? resolvedFarmerId, AppActorContext? context)> 
             ResolveActorAsync(int? userId, int? farmerId, CancellationToken ct)
@@ -155,6 +157,10 @@ namespace backend.Services
             if (req.Quantity < 0)
                 return (false, "Quantity must be greater than or equal to 0.", null);
 
+            var lengthError = ValidateLengths(req.Variety, req.Unit);
+            if (lengthError is not null)
+                return (false, lengthError, null);
+
             int cropId;
             if (req.CropId.HasValue)
             {
@@ -268,7 +274,8 @@ namespace backend.Services
             catch (Exception ex)
             {
                 transaction.Rollback();
-                return (false, $"Error creating seed stock: {ex.Message}", null);
+                logger.LogError(ex, "Failed to create seed stock for farmer {FarmerId}", farmerId);
+                return (false, "Seed stock could not be saved. Please try again.", null);
             }
             finally
             {
@@ -291,6 +298,10 @@ namespace backend.Services
 
             if (req.Quantity < 0)
                 return (false, "Quantity must be greater than or equal to 0.", null);
+
+            var lengthError = ValidateLengths(req.Variety, req.Unit);
+            if (lengthError is not null)
+                return (false, lengthError, null);
 
             int cropId;
             if (req.CropId.HasValue)
@@ -411,7 +422,8 @@ namespace backend.Services
             catch (Exception ex)
             {
                 transaction.Rollback();
-                return (false, $"Error updating seed stock: {ex.Message}", null);
+                logger.LogError(ex, "Failed to update seed stock {SeedStockId} for farmer {FarmerId}", id, farmerId);
+                return (false, "Seed stock could not be saved. Please try again.", null);
             }
             finally
             {
@@ -506,17 +518,30 @@ namespace backend.Services
 
                     return (false, "This seed stock can't be deleted.", 0);
                 }
+                logger.LogError(sqlEx, "Failed to delete seed stock {SeedStockId} for farmer {FarmerId}", id, farmerId);
                 return (false, "Error deleting seed stock.", null);
             }
             catch (Exception ex)
             {
                 transaction.Rollback();
+                logger.LogError(ex, "Failed to delete seed stock {SeedStockId} for farmer {FarmerId}", id, farmerId);
                 return (false, "Error deleting seed stock.", null);
             }
             finally
             {
                 connection.Close();
             }
+        }
+
+        private static string? ValidateLengths(string variety, string? unit)
+        {
+            if (variety.Trim().Length > VarietyMaxLength)
+                return $"Variety must be {VarietyMaxLength} characters or fewer.";
+
+            if (unit is not null && unit.Trim().Length > UnitMaxLength)
+                return $"Unit must be {UnitMaxLength} characters or fewer.";
+
+            return null;
         }
 
         public async Task<LowStockSummaryDto> GetLowStockSummaryAsync(int farmerId, CancellationToken ct)

@@ -1,10 +1,13 @@
 using backend.Models.Harvest;
 using backend.Services.Interfaces;
+using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
+using System.Security.Claims;
 
 namespace backend.Controllers;
 
 [ApiController]
+[Authorize(Roles = "Farmer,Agent")]
 [Route("api/plantings")]
 public sealed class HarvestController(IHarvestService harvestService) : ControllerBase
 {
@@ -13,11 +16,10 @@ public sealed class HarvestController(IHarvestService harvestService) : Controll
         int id,
         [FromQuery] decimal actualYield,
         [FromQuery] string? yieldUnit,
-        [FromQuery] int? userId,
         [FromQuery] int? farmerId,
         CancellationToken ct)
     {
-        var actor = await ResolveActorAsync(userId, farmerId, ct);
+        var actor = await ResolveActorAsync(farmerId, ct);
         if (actor.Error is not null)
             return actor.Error;
 
@@ -40,12 +42,11 @@ public sealed class HarvestController(IHarvestService harvestService) : Controll
     [HttpPost("{id:int}/harvest")]
     public async Task<IActionResult> RecordHarvest(
         int id,
-        [FromQuery] int? userId,
         [FromQuery] int? farmerId,
         [FromBody] RecordHarvestRequest request,
         CancellationToken ct)
     {
-        var actor = await ResolveActorAsync(userId, farmerId, ct);
+        var actor = await ResolveActorAsync(farmerId, ct);
         if (actor.Error is not null)
             return actor.Error;
 
@@ -71,8 +72,12 @@ public sealed class HarvestController(IHarvestService harvestService) : Controll
     }
 
     private async Task<(IActionResult? Error, AppActorContext? Actor)> ResolveActorAsync(
-        int? userId, int? farmerId, CancellationToken ct)
+        int? farmerId, CancellationToken ct)
     {
+        var userClaim = User.FindFirstValue(ClaimTypes.NameIdentifier);
+        if (!int.TryParse(userClaim, out var userId))
+            return (Unauthorized(new { message = "You must be signed in." }), null);
+
         var (success, message, _, actor) = await harvestService.ResolveActorAsync(userId, farmerId, ct);
         if (success)
             return (null, actor);
