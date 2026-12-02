@@ -29,6 +29,7 @@ import { AdminUsersPage } from './pages/admin/AdminUsersPage';
 import { AdminAssignmentsPage } from './pages/admin/AdminAssignmentsPage';
 import { AdminOrdersDisputesPage } from './pages/admin/AdminOrdersDisputesPage';
 import { AdminModerationPage } from './pages/admin/AdminModerationPage';
+import { AdminDashboardPage } from './pages/admin/AdminDashboardPage';
 import MarketplacePage from './pages/buyer/MarketplacePage';
 import { ListingDetailsPage } from './pages/buyer/ListingDetailsPage';
 
@@ -179,8 +180,15 @@ export function App() {
             }
           />
 
-          {/* Admin – no Overview page yet, so the admin landing route opens Verification */}
-          <Route path="/admin/dashboard" element={<Navigate to="/admin/verification/businesses" replace />} />
+          {/* Admin */}
+          <Route
+            path="/admin/dashboard"
+            element={
+              <ProtectedRoute allowedRoles={['Admin']}>
+                <AdminDashboardPage />
+              </ProtectedRoute>
+            }
+          />
           <Route path="/admin/verification" element={<Navigate to="/admin/verification/businesses" replace />} />
           <Route
             path="/admin/verification/:tab"

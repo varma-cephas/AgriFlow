@@ -36,7 +36,7 @@ interface NavItem {
 }
 
 const NAV_ITEMS: NavItem[] = [
-  { label: 'Overview', icon: House },
+  { label: 'Overview', icon: House, to: '/admin/dashboard' },
   { label: 'Verification', icon: ShieldCheck, to: '/admin/verification' },
   { label: 'Users & roles', icon: Users, to: '/admin/users' },
   { label: 'Agent assignments', icon: LinkIcon, to: '/admin/assignments' },
