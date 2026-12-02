@@ -20,6 +20,7 @@ namespace backend.Data
         public DbSet<OrderItem> OrderItems => Set<OrderItem>();
         public DbSet<ListingReport> ListingReports => Set<ListingReport>();
         public DbSet<Invoice> Invoices => Set<Invoice>();
+        public DbSet<Dispute> Disputes => Set<Dispute>();
 
 
 
