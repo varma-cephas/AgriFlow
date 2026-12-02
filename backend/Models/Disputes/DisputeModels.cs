@@ -85,6 +85,54 @@ namespace backend.Models.Disputes
         decimal PreviousInvoiceAmount, // RWF
         decimal InvoiceAmount);        // RWF
 
+    // ---------- Farmer / buyer views ----------
+
+    public class FarmerDisputesQuery
+    {
+        /// <summary>Required when an Agent calls; ignored for a Farmer.</summary>
+        public int? FarmerId { get; set; }
+    }
+
+    public record DisputeSummaryDto(
+        int Id,
+        string Status,                 // Open | Resolved
+        string? FarmerStatement,
+        string? BuyerStatement,
+        string? Outcome,
+        decimal? BilledQty,
+        string? ResolutionNote,
+        DateTime CreatedAt,
+        DateTime? ResolvedAt);
+
+    // A delivered item of the farmer's with a rejected quantity, plus its latest dispute (if any).
+    public record FarmerDisputableItemDto(
+        int OrderItemId,
+        int OrderId,
+        string OrderNumber,
+        string BuyerBusiness,
+        string CropName,
+        string Grade,
+        string Unit,
+        decimal UnitPrice,
+        decimal? QtyDispatched,
+        decimal? QtyAccepted,
+        decimal? QtyRejected,
+        string? RejectReason,
+        DisputeSummaryDto? Dispute);
+
+    public record BuyerOrderDisputeDto(
+        int OrderItemId,
+        string FarmName,
+        string CropName,
+        string Grade,
+        string Unit,
+        decimal UnitPrice,
+        decimal? QtyDispatched,
+        decimal? QtyAccepted,
+        decimal? QtyRejected,
+        string? RejectReason,
+        DisputeSummaryDto Dispute);
+
     // ---------- Result ----------
 
     public enum DisputesOutcome { Success, Created, BadRequest, Forbidden, NotFound, Conflict }

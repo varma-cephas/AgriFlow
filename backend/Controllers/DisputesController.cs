@@ -38,6 +38,18 @@ namespace backend.Controllers
         public async Task<IActionResult> AddBuyerStatement(int id, [FromBody] BuyerStatementRequest req, CancellationToken ct) =>
             ToActionResult(await disputesService.AddBuyerStatementAsync(GetCurrentUserId(), id, req, ct));
 
+        // GET /api/farmer/disputes?farmerId=  – delivered items with a rejected quantity + latest dispute
+        [HttpGet("api/farmer/disputes")]
+        [Authorize(Roles = "Farmer,Agent")]
+        public async Task<IActionResult> GetFarmerDisputes([FromQuery] FarmerDisputesQuery query, CancellationToken ct) =>
+            ToActionResult(await disputesService.GetFarmerDisputesAsync(GetCurrentUserId(), GetCurrentRole(), query, ct));
+
+        // GET /api/buyer/orders/{orderId}/disputes  – disputes on an order of the buyer's business
+        [HttpGet("api/buyer/orders/{orderId:int}/disputes")]
+        [Authorize(Roles = "Buyer")]
+        public async Task<IActionResult> GetBuyerOrderDisputes(int orderId, CancellationToken ct) =>
+            ToActionResult(await disputesService.GetBuyerOrderDisputesAsync(GetCurrentUserId(), orderId, ct));
+
         // GET /api/admin/disputes?status=Open|Resolved|All
         [HttpGet("api/admin/disputes")]
         [Authorize(Roles = "Admin")]

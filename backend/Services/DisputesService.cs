@@ -119,6 +119,103 @@ namespace backend.Services
         }
 
         // =================================================================
+        // GET /api/farmer/disputes?farmerId=
+        // =================================================================
+        public async Task<DisputesResult<List<FarmerDisputableItemDto>>> GetFarmerDisputesAsync(
+            int userId, string role, FarmerDisputesQuery query, CancellationToken ct = default)
+        {
+            var (access, farmerId) = await ResolveFarmerAsync(userId, role, query.FarmerId, ct);
+            if (access is not null)
+                return new(access.Value.Outcome, access.Value.Message);
+
+            var items = await db.OrderItems.AsNoTracking()
+                .Where(oi => oi.Listing.FarmerId == farmerId && oi.Status == "Delivered" && oi.QtyRejected > 0)
+                .OrderByDescending(oi => oi.DeliveredAt)
+                .Select(oi => new
+                {
+                    oi.Id, oi.OrderId, oi.Order.OrderNumber, BuyerBusiness = oi.Order.BuyerBusiness.Name,
+                    CropName = oi.Listing.Crop.Name, oi.Listing.Grade, oi.Listing.Unit, oi.UnitPrice,
+                    oi.QtyDispatched, oi.QtyAccepted, oi.QtyRejected, oi.RejectReason
+                })
+                .ToListAsync(ct);
+
+            var latest = await LatestDisputesAsync(items.Select(i => i.Id).ToList(), ct);
+
+            var rows = items.Select(i => new FarmerDisputableItemDto(
+                i.Id, i.OrderId, i.OrderNumber, i.BuyerBusiness, i.CropName, i.Grade, i.Unit, i.UnitPrice,
+                i.QtyDispatched, i.QtyAccepted, i.QtyRejected, i.RejectReason,
+                latest.GetValueOrDefault(i.Id))).ToList();
+
+            return new(DisputesOutcome.Success, "OK", rows);
+        }
+
+        // =================================================================
+        // GET /api/buyer/orders/{orderId}/disputes
+        // =================================================================
+        public async Task<DisputesResult<List<BuyerOrderDisputeDto>>> GetBuyerOrderDisputesAsync(
+            int buyerUserId, int orderId, CancellationToken ct = default)
+        {
+            var businessId = await db.Users
+                .Where(u => u.Id == buyerUserId)
+                .Select(u => u.BuyerBusinessId)
+                .FirstOrDefaultAsync(ct);
+            if (businessId is null)
+                return new(DisputesOutcome.Forbidden, "Your account is not linked to a business.");
+
+            var orderBusinessId = await db.Orders
+                .Where(o => o.Id == orderId)
+                .Select(o => (int?)o.BuyerBusinessId)
+                .FirstOrDefaultAsync(ct);
+            if (orderBusinessId is null)
+                return new(DisputesOutcome.NotFound, "Order not found.");
+            if (orderBusinessId != businessId)
+                return new(DisputesOutcome.Forbidden, "This order is not from your business.");
+
+            var items = await db.OrderItems.AsNoTracking()
+                .Where(oi => oi.OrderId == orderId && db.Disputes.Any(d => d.OrderItemId == oi.Id))
+                .Select(oi => new
+                {
+                    oi.Id, FarmName = oi.Listing.Farmer.FarmName, CropName = oi.Listing.Crop.Name,
+                    oi.Listing.Grade, oi.Listing.Unit, oi.UnitPrice,
+                    oi.QtyDispatched, oi.QtyAccepted, oi.QtyRejected, oi.RejectReason
+                })
+                .ToListAsync(ct);
+
+            var latest = await LatestDisputesAsync(items.Select(i => i.Id).ToList(), ct);
+
+            var rows = items
+                .Where(i => latest.ContainsKey(i.Id))
+                .Select(i => new BuyerOrderDisputeDto(
+                    i.Id, i.FarmName, i.CropName, i.Grade, i.Unit, i.UnitPrice,
+                    i.QtyDispatched, i.QtyAccepted, i.QtyRejected, i.RejectReason,
+                    latest[i.Id]))
+                .ToList();
+
+            return new(DisputesOutcome.Success, "OK", rows);
+        }
+
+        // Latest dispute per order item (an item can have a resolved dispute and later a new one).
+        private async Task<Dictionary<int, DisputeSummaryDto>> LatestDisputesAsync(List<int> itemIds, CancellationToken ct)
+        {
+            if (itemIds.Count == 0) return [];
+
+            var disputes = await db.Disputes.AsNoTracking()
+                .Where(d => itemIds.Contains(d.OrderItemId))
+                .ToListAsync(ct);
+
+            return disputes
+                .GroupBy(d => d.OrderItemId)
+                .ToDictionary(
+                    g => g.Key,
+                    g =>
+                    {
+                        var d = g.OrderByDescending(x => x.CreatedAt).ThenByDescending(x => x.Id).First();
+                        return new DisputeSummaryDto(d.Id, d.Status, d.FarmerStatement, d.BuyerStatement,
+                            d.Outcome, d.BilledQty, d.ResolutionNote, d.CreatedAt, d.ResolvedAt);
+                    });
+        }
+
+        // =================================================================
         // GET /api/admin/disputes?status=
         // =================================================================
         public async Task<DisputesResult<AdminDisputesResponse>> GetAdminDisputesAsync(

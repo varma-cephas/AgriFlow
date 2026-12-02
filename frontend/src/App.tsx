@@ -24,6 +24,7 @@ import { AgentAuditLogPage } from './pages/agent/AgentAuditLogPage';
 import { AdminVerificationPage } from './pages/admin/AdminVerificationPage';
 import { AdminUsersPage } from './pages/admin/AdminUsersPage';
 import { AdminAssignmentsPage } from './pages/admin/AdminAssignmentsPage';
+import { AdminOrdersDisputesPage } from './pages/admin/AdminOrdersDisputesPage';
 import MarketplacePage from './pages/buyer/MarketplacePage';
 import { ListingDetailsPage } from './pages/buyer/ListingDetailsPage';
 
@@ -197,6 +198,15 @@ export function App() {
             element={
               <ProtectedRoute allowedRoles={['Admin']}>
                 <AdminAssignmentsPage />
+              </ProtectedRoute>
+            }
+          />
+
+          <Route
+            path="/admin/orders"
+            element={
+              <ProtectedRoute allowedRoles={['Admin']}>
+                <AdminOrdersDisputesPage />
               </ProtectedRoute>
             }
           />
