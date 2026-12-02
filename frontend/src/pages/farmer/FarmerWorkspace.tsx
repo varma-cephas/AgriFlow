@@ -19,6 +19,8 @@ export function FarmerWorkspace() {
   const [today] = useState(() => new Date().toLocaleDateString('en-GB', { weekday: 'short', day: 'numeric', month: 'short', year: 'numeric' }).replace(',', ''));
   // Invoices live under Sales & orders (sidebar highlight + breadcrumb)
   const onInvoices = pathname.startsWith('/farmer/invoices');
+  // Record planting sits under Planting batches in the breadcrumb
+  const onRecordPlanting = pathname.startsWith('/farmer/planting-batches/new');
   const section = onInvoices ? 'Sales & orders' : pathname.startsWith('/farmer/planting-batches')
     ? 'Planting batches'
     : sections.find(item => item.path === pathname)?.label ?? 'Overview';
@@ -73,7 +75,11 @@ export function FarmerWorkspace() {
             ? <><NavLink to="/farmer/orders" className="hover:text-[#1b5e3a] hover:underline">{section}</NavLink>
               <span aria-hidden="true">/</span>
               <span aria-current="page">Invoices</span></>
-            : <span aria-current="page">{section}</span>}
+            : onRecordPlanting
+              ? <><NavLink to="/farmer/planting-batches" className="hover:text-[#1b5e3a] hover:underline">{section}</NavLink>
+                <span aria-hidden="true">/</span>
+                <span aria-current="page">Record planting</span></>
+              : <span aria-current="page">{section}</span>}
         </nav>
         <div className="flex items-center gap-3">
           <label className="hidden w-64 items-center gap-2 rounded-[10px] border border-[#e2e8f0] px-3 py-2 text-sm text-[#637169] md:flex">

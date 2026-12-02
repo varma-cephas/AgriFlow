@@ -22,12 +22,13 @@ export interface HarvestPreview {
   fieldName: string | null;
   plantingDate: string;
   listingCode: string;
+  listingUnit: string;
   actualYield: number;
   totalReserved: number;
   totalAllocated: number;
   totalShortfall: number;
   leftToSell: number;
-  listingStatus: 'Available' | 'SoldOut';
+  listingStatus: 'Available' | 'SoldOut' | 'Hidden';
   warningMessage: string;
   reservations: HarvestReservationPreview[];
 }
@@ -46,7 +47,7 @@ export interface RecordHarvestResponse {
   actualYield: number;
   yieldUnit: string;
   leftToSell: number;
-  listingStatus: 'Available' | 'SoldOut';
+  listingStatus: 'Available' | 'SoldOut' | 'Hidden';
   filledCount: number;
   partlyCount: number;
   cancelledCount: number;
@@ -56,22 +57,19 @@ export interface RecordHarvestResponse {
 export function getHarvestPreview(
   batchId: number,
   actualYield: number,
-  userId: number,
   farmerId?: number,
-  yieldUnit?: string,
 ) {
   return client.get<HarvestPreview>(`/plantings/${batchId}/harvest-preview`, {
-    params: { actualYield, userId, farmerId, yieldUnit },
+    params: { actualYield, farmerId },
   }).then(response => response.data);
 }
 
 export function recordHarvest(
   batchId: number,
-  userId: number,
   farmerId: number | undefined,
   request: RecordHarvestRequest,
 ) {
   return client.post<RecordHarvestResponse>(`/plantings/${batchId}/harvest`, request, {
-    params: { userId, farmerId },
+    params: { farmerId },
   }).then(response => response.data);
 }
