@@ -32,6 +32,7 @@ public sealed class HarvestPreviewResponse
     public string? FieldName { get; init; }
     public DateOnly PlantingDate { get; init; }
     public string ListingCode { get; init; } = string.Empty;
+    public string ListingUnit { get; init; } = string.Empty;
     public decimal ActualYield { get; init; }
     public decimal TotalReserved { get; init; }
     public decimal TotalAllocated { get; init; }

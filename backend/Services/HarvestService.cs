@@ -1,5 +1,4 @@
 using System.Globalization;
-using System.Text.RegularExpressions;
 using backend.Data;
 using backend.Data.Entities;
 using backend.Models.Harvest;
@@ -9,8 +8,11 @@ using Microsoft.EntityFrameworkCore;
 
 namespace backend.Services;
 
-public sealed class HarvestService(AppDbContext db) : IHarvestService
+public sealed class HarvestService(AppDbContext db, ILogger<HarvestService> logger) : IHarvestService
 {
+    // Rwanda is UTC+2 all year (no daylight saving).
+    private static DateOnly KigaliToday() => DateOnly.FromDateTime(DateTime.UtcNow.AddHours(2));
+
     public async Task<(bool Success, string Message, int? FarmerId, AppActorContext? Actor)> ResolveActorAsync(
         int? userId, int? farmerId, CancellationToken ct)
     {
@@ -138,6 +140,8 @@ public sealed class HarvestService(AppDbContext db) : IHarvestService
         var totalAllocated = reservations.Sum(r => r.Allocated);
         var totalShortfall = reservations.Sum(r => r.Shortfall);
         var leftToSell = Math.Max(0, actualYield - totalReserved);
+        var isVerified = await IsFarmerVerifiedAsync(farmerId, ct);
+        var listingStatus = ResolveListingStatus(listing.Status, isVerified, leftToSell);
         var partly = reservations.FirstOrDefault(r => r.Outcome == "Partly");
 
         string warning;
@@ -157,6 +161,13 @@ public sealed class HarvestService(AppDbContext db) : IHarvestService
             warning = "All reservations are filled and all harvested supply is reserved. The listing will be SoldOut.";
         }
 
+        if (listingStatus == "Hidden")
+        {
+            warning = listing.Status == "Hidden"
+                ? warning.Replace(" The listing will be SoldOut.", "") + " The listing stays hidden from buyers."
+                : warning.Replace(" The listing will be SoldOut.", "") + " The listing stays hidden from buyers until the farm is verified.";
+        }
+
         return (true, "", new HarvestPreviewResponse
         {
             BatchId = batch.Id,
@@ -166,12 +177,13 @@ public sealed class HarvestService(AppDbContext db) : IHarvestService
             FieldName = batch.FieldName,
             PlantingDate = batch.PlantingDate,
             ListingCode = listing.ListingCode,
+            ListingUnit = listing.Unit,
             ActualYield = actualYield,
             TotalReserved = totalReserved,
             TotalAllocated = totalAllocated,
             TotalShortfall = totalShortfall,
             LeftToSell = leftToSell,
-            ListingStatus = leftToSell > 0 ? "Available" : "SoldOut",
+            ListingStatus = listingStatus,
             WarningMessage = warning,
             Reservations = reservations
         });
@@ -186,15 +198,18 @@ public sealed class HarvestService(AppDbContext db) : IHarvestService
         if (request.ActualYield <= 0)
             return (false, "Actual yield must be greater than 0.", null);
 
-        var unit = NormalizeUnit(request.YieldUnit);
-        if (unit.Length > 20)
-            return (false, "Yield unit must be 20 characters or fewer.", null);
+        string? grade = null;
+        if (!string.IsNullOrWhiteSpace(request.Grade))
+        {
+            grade = NormalizeGrade(request.Grade);
+            if (grade is not ("A" or "B" or "C"))
+                return (false, "Grade must be Grade A, Grade B, or Grade C.", null);
+        }
 
-        var grade = NormalizeGrade(request.Grade);
-        if (grade is not ("A" or "B" or "C"))
-            return (false, "Grade must be Grade A, Grade B, or Grade C.", null);
-
-        var harvestDate = request.HarvestDate ?? DateOnly.FromDateTime(DateTime.UtcNow);
+        var today = KigaliToday();
+        var harvestDate = request.HarvestDate ?? today;
+        if (harvestDate > today)
+            return (false, "Harvest date can't be in the future.", null);
 
         await using var transaction = await db.Database.BeginTransactionAsync(ct);
         try
@@ -209,12 +224,18 @@ public sealed class HarvestService(AppDbContext db) : IHarvestService
                 return (false, "Planting batch not found.", null);
             if (batch.Status != "Active")
                 return (false, "Planting batch has already been harvested.", null);
+            if (harvestDate < batch.PlantingDate)
+                return (false, "Harvest date can't be before the planting date.", null);
 
             var listing = await db.Listings
                 .Include(l => l.Crop)
                 .FirstOrDefaultAsync(l => l.BatchId == batchId && l.FarmerId == farmerId, ct);
             if (listing is null)
                 return (false, "Listing not found for planting batch.", null);
+
+            // Yield is always recorded in the listing's selling unit, because reservations,
+            // available quantity and price all use that unit. request.YieldUnit is ignored.
+            var unit = listing.Unit;
 
             await db.Database.ExecuteSqlInterpolatedAsync($@"
                 SELECT Id FROM listing WITH (UPDLOCK, ROWLOCK)
@@ -286,16 +307,16 @@ public sealed class HarvestService(AppDbContext db) : IHarvestService
             }
 
             var leftToSell = remaining;
-            var listingStatus = leftToSell > 0 ? "Available" : "SoldOut";
+            var isVerified = await IsFarmerVerifiedAsync(farmerId, ct);
+            var listingStatus = ResolveListingStatus(listing.Status, isVerified, leftToSell);
 
             batch.Status = "Harvested";
             batch.ActualYield = request.ActualYield;
             batch.YieldUnit = unit;
             batch.HarvestDate = harvestDate;
 
-            listing.Grade = grade;
-            listing.Unit = unit;
-            listing.UnitSizeKg = ExtractUnitSizeKg(unit);
+            if (grade is not null)
+                listing.Grade = grade;
             listing.EstimatedQty = request.ActualYield;
             listing.ReservedQty = 0;
             listing.AvailableQty = leftToSell;
@@ -355,39 +376,39 @@ public sealed class HarvestService(AppDbContext db) : IHarvestService
             await transaction.RollbackAsync(ct);
             return (false, "The harvest could not be recorded because the record changed concurrently. Please try again.", null);
         }
-        catch (DbUpdateException)
+        catch (DbUpdateException ex)
         {
             await transaction.RollbackAsync(ct);
+            logger.LogError(ex, "Failed to save harvest for batch {BatchId}", batchId);
             return (false, "The harvest could not be recorded.", null);
         }
-        catch
+        catch (Exception ex)
         {
             await transaction.RollbackAsync(ct);
-            throw;
+            logger.LogError(ex, "Unexpected error recording harvest for batch {BatchId}", batchId);
+            return (false, "The harvest could not be recorded. Please try again.", null);
         }
     }
 
-    private static string NormalizeUnit(string? unit)
+    // Hidden stays Hidden (hidden by an admin or the farmer); unverified farms stay Hidden;
+    // otherwise the listing is Available while there is something left to sell.
+    private static string ResolveListingStatus(string currentStatus, bool isVerified, decimal leftToSell)
     {
-        if (string.IsNullOrWhiteSpace(unit)) return "kg";
-        return unit.Trim();
+        if (currentStatus == "Hidden" || !isVerified)
+            return "Hidden";
+        return leftToSell > 0 ? "Available" : "SoldOut";
     }
 
-    private static string NormalizeGrade(string? grade)
+    private Task<bool> IsFarmerVerifiedAsync(int farmerId, CancellationToken ct) =>
+        db.FarmerProfiles.AsNoTracking()
+            .AnyAsync(f => f.UserId == farmerId && f.VerificationStatus == "Verified", ct);
+
+    private static string NormalizeGrade(string grade)
     {
-        if (string.IsNullOrWhiteSpace(grade)) return "A";
         var value = grade.Trim();
         if (value.StartsWith("Grade", StringComparison.OrdinalIgnoreCase))
             value = value.Length > 5 ? value[5..].Trim() : "";
         return value.ToUpperInvariant();
-    }
-
-    private static decimal? ExtractUnitSizeKg(string unit)
-    {
-        var match = Regex.Match(unit, @"\((?<kg>[0-9]+(?:\.[0-9]+)?)[ ]*kg\)", RegexOptions.IgnoreCase);
-        return match.Success && decimal.TryParse(match.Groups["kg"].Value, NumberStyles.Number, CultureInfo.InvariantCulture, out var kg)
-            ? kg
-            : unit.Equals("kg", StringComparison.OrdinalIgnoreCase) ? 1 : null;
     }
 
     private static string Format(decimal value) => value.ToString("0.##", CultureInfo.InvariantCulture);

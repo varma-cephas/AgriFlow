@@ -29,22 +29,22 @@ export interface SeedStockPayload {
   supplier: string | null;
 }
 
-export function listSeedStock(userId: number, signal?: AbortSignal) {
-  return client.get<SeedStockItem[]>('/seed-stock', { params: { userId }, signal }).then(response => response.data);
+export function listSeedStock(signal?: AbortSignal) {
+  return client.get<SeedStockItem[]>('/seed-stock', { signal }).then(response => response.data);
 }
 
-export function listCropOptions(userId: number, signal?: AbortSignal) {
-  return client.get<CropOption[]>('/seed-stock/crops', { params: { userId }, signal }).then(response => response.data);
+export function listCropOptions(signal?: AbortSignal) {
+  return client.get<CropOption[]>('/seed-stock/crops', { signal }).then(response => response.data);
 }
 
-export function createSeedStock(userId: number, payload: SeedStockPayload) {
-  return client.post<SeedStockItem>('/seed-stock', payload, { params: { userId } }).then(response => response.data);
+export function createSeedStock(payload: SeedStockPayload) {
+  return client.post<SeedStockItem>('/seed-stock', payload).then(response => response.data);
 }
 
-export function updateSeedStock(userId: number, id: number, payload: SeedStockPayload) {
-  return client.put<SeedStockItem>(`/seed-stock/${id}`, payload, { params: { userId } }).then(response => response.data);
+export function updateSeedStock(id: number, payload: SeedStockPayload) {
+  return client.put<SeedStockItem>(`/seed-stock/${id}`, payload).then(response => response.data);
 }
 
-export function deleteSeedStock(userId: number, id: number) {
-  return client.delete<{ message: string }>(`/seed-stock/${id}`, { params: { userId } }).then(response => response.data);
+export function deleteSeedStock(id: number) {
+  return client.delete(`/seed-stock/${id}`).then(() => undefined);
 }

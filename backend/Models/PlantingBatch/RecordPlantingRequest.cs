@@ -10,6 +10,7 @@ namespace backend.Models.PlantingBatch
         string Grade,
         decimal PricePerUnit,
         decimal MinOrderQty,
-        bool OpenForReservation
+        bool OpenForReservation,
+        decimal ExpectedYield
     );
 }

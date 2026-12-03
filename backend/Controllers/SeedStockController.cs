@@ -1,30 +1,30 @@
 using backend.Models.SeedStock;
 using backend.Data;
 using backend.Services.Interfaces;
+using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.EntityFrameworkCore;
+using System.Security.Claims;
 
 namespace backend.Controllers
 {
     [ApiController]
+    [Authorize(Roles = "Farmer,Agent")]
     [Route("api/seed-stock")]
     public class SeedStockController(ISeedStockService seedStockService, AppDbContext db) : ControllerBase
     {
         [HttpGet("crops")]
         public async Task<IActionResult> GetCropOptions(
-            [FromQuery] int? userId,
             [FromQuery] int? farmerId,
             CancellationToken ct)
         {
+            var userId = CurrentUserId();
+            if (userId is null)
+                return Unauthorized(new { message = "You must be signed in." });
+
             var (success, message, _, _) = await seedStockService.ResolveActorAsync(userId, farmerId, ct);
             if (!success)
-            {
-                if (message.Contains("not found") || message.Contains("not active"))
-                    return NotFound(new { message });
-                if (message.Contains("Not authorized"))
-                    return StatusCode(StatusCodes.Status403Forbidden, new { message });
-                return BadRequest(new { message });
-            }
+                return ActorError(message);
 
             var crops = await db.Crops.AsNoTracking()
                 .OrderBy(c => c.Name)
@@ -35,23 +35,17 @@ namespace backend.Controllers
 
         [HttpGet]
         public async Task<IActionResult> GetSeedStock(
-            [FromQuery] int? userId, 
-            [FromQuery] int? farmerId, 
+            [FromQuery] int? farmerId,
             CancellationToken ct)
         {
-            var (success, message, resolvedFarmerId, context) = 
+            var userId = CurrentUserId();
+            if (userId is null)
+                return Unauthorized(new { message = "You must be signed in." });
+
+            var (success, message, resolvedFarmerId, _) =
                 await seedStockService.ResolveActorAsync(userId, farmerId, ct);
-
             if (!success)
-            {
-                if (message.Contains("not found") || message.Contains("not active"))
-                    return NotFound(new { message });
-
-                if (message.Contains("Not authorized"))
-                    return StatusCode(StatusCodes.Status403Forbidden, new { message });
-
-                return BadRequest(new { message });
-            }
+                return ActorError(message);
 
             var (getSuccess, items) = await seedStockService.GetSeedStockAsync(resolvedFarmerId!.Value, ct);
 
@@ -64,23 +58,17 @@ namespace backend.Controllers
         [HttpGet("{id:int}")]
         public async Task<IActionResult> GetSeedStockById(
             int id,
-            [FromQuery] int? userId,
             [FromQuery] int? farmerId,
             CancellationToken ct)
         {
-            var (success, message, resolvedFarmerId, context) = 
+            var userId = CurrentUserId();
+            if (userId is null)
+                return Unauthorized(new { message = "You must be signed in." });
+
+            var (success, message, resolvedFarmerId, _) =
                 await seedStockService.ResolveActorAsync(userId, farmerId, ct);
-
             if (!success)
-            {
-                if (message.Contains("not found") || message.Contains("not active"))
-                    return NotFound(new { message });
-
-                if (message.Contains("Not authorized"))
-                    return StatusCode(StatusCodes.Status403Forbidden, new { message });
-
-                return BadRequest(new { message });
-            }
+                return ActorError(message);
 
             var (getSuccess, item) = await seedStockService.GetSeedStockByIdAsync(id, resolvedFarmerId!.Value, ct);
 
@@ -92,26 +80,20 @@ namespace backend.Controllers
 
         [HttpPost]
         public async Task<IActionResult> CreateSeedStock(
-            [FromQuery] int? userId,
             [FromQuery] int? farmerId,
             [FromBody] CreateSeedStockRequest req,
             CancellationToken ct)
         {
-            var (success, message, resolvedFarmerId, context) = 
+            var userId = CurrentUserId();
+            if (userId is null)
+                return Unauthorized(new { message = "You must be signed in." });
+
+            var (success, message, resolvedFarmerId, context) =
                 await seedStockService.ResolveActorAsync(userId, farmerId, ct);
-
             if (!success)
-            {
-                if (message.Contains("not found") || message.Contains("not active"))
-                    return NotFound(new { message });
+                return ActorError(message);
 
-                if (message.Contains("Not authorized"))
-                    return StatusCode(StatusCodes.Status403Forbidden, new { message });
-
-                return BadRequest(new { message });
-            }
-
-            var (createSuccess, createMessage, createdItem) = 
+            var (createSuccess, createMessage, createdItem) =
                 await seedStockService.CreateSeedStockAsync(
                     resolvedFarmerId!.Value,
                     context!.UserId,
@@ -130,34 +112,28 @@ namespace backend.Controllers
                 return BadRequest(new { message = createMessage });
             }
 
-            return CreatedAtAction(nameof(GetSeedStockById), 
-                new { id = createdItem!.Id, userId, farmerId }, 
+            return CreatedAtAction(nameof(GetSeedStockById),
+                new { id = createdItem!.Id, farmerId },
                 createdItem);
         }
 
         [HttpPut("{id:int}")]
         public async Task<IActionResult> UpdateSeedStock(
             int id,
-            [FromQuery] int? userId,
             [FromQuery] int? farmerId,
             [FromBody] UpdateSeedStockRequest req,
             CancellationToken ct)
         {
-            var (success, message, resolvedFarmerId, context) = 
+            var userId = CurrentUserId();
+            if (userId is null)
+                return Unauthorized(new { message = "You must be signed in." });
+
+            var (success, message, resolvedFarmerId, context) =
                 await seedStockService.ResolveActorAsync(userId, farmerId, ct);
-
             if (!success)
-            {
-                if (message.Contains("not found") || message.Contains("not active"))
-                    return NotFound(new { message });
+                return ActorError(message);
 
-                if (message.Contains("Not authorized"))
-                    return StatusCode(StatusCodes.Status403Forbidden, new { message });
-
-                return BadRequest(new { message });
-            }
-
-            var (updateSuccess, updateMessage, updatedItem) = 
+            var (updateSuccess, updateMessage, updatedItem) =
                 await seedStockService.UpdateSeedStockAsync(
                     id,
                     resolvedFarmerId!.Value,
@@ -183,28 +159,22 @@ namespace backend.Controllers
         [HttpDelete("{id:int}")]
         public async Task<IActionResult> DeleteSeedStock(
             int id,
-            [FromQuery] int? userId,
             [FromQuery] int? farmerId,
             CancellationToken ct)
         {
             if (id <= 0)
                 return BadRequest(new { message = "A valid seed stock ID is required." });
 
-            var (success, message, resolvedFarmerId, context) = 
+            var userId = CurrentUserId();
+            if (userId is null)
+                return Unauthorized(new { message = "You must be signed in." });
+
+            var (success, message, resolvedFarmerId, context) =
                 await seedStockService.ResolveActorAsync(userId, farmerId, ct);
-
             if (!success)
-            {
-                if (message.Contains("not found") || message.Contains("not active"))
-                    return NotFound(new { message });
+                return ActorError(message);
 
-                if (message.Contains("Not authorized"))
-                    return StatusCode(StatusCodes.Status403Forbidden, new { message });
-
-                return BadRequest(new { message });
-            }
-
-            var (deleteSuccess, deleteMessage, batchesCount) = 
+            var (deleteSuccess, deleteMessage, batchesCount) =
                 await seedStockService.DeleteSeedStockAsync(
                     id,
                     resolvedFarmerId!.Value,
@@ -217,37 +187,48 @@ namespace backend.Controllers
                 if (deleteMessage.Contains("not found"))
                     return NotFound(new { message = deleteMessage });
 
-                if (deleteMessage.Contains("used by"))
+                if (deleteMessage.Contains("used by") || deleteMessage.Contains("can't be deleted"))
                     return StatusCode(StatusCodes.Status409Conflict, new { message = deleteMessage, batchesCount });
 
                 return BadRequest(new { message = deleteMessage });
             }
 
-            return Ok(new { message = deleteMessage });
+            return NoContent();
         }
 
         [HttpGet("low-stock-summary")]
         public async Task<IActionResult> GetLowStockSummary(
-            [FromQuery] int? userId,
             [FromQuery] int? farmerId,
             CancellationToken ct)
         {
-            var (success, message, resolvedFarmerId, context) = 
+            var userId = CurrentUserId();
+            if (userId is null)
+                return Unauthorized(new { message = "You must be signed in." });
+
+            var (success, message, resolvedFarmerId, _) =
                 await seedStockService.ResolveActorAsync(userId, farmerId, ct);
-
             if (!success)
-            {
-                if (message.Contains("not found") || message.Contains("not active"))
-                    return NotFound(new { message });
-
-                if (message.Contains("Not authorized"))
-                    return StatusCode(StatusCodes.Status403Forbidden, new { message });
-
-                return BadRequest(new { message });
-            }
+                return ActorError(message);
 
             var summary = await seedStockService.GetLowStockSummaryAsync(resolvedFarmerId!.Value, ct);
             return Ok(summary);
+        }
+
+        private int? CurrentUserId()
+        {
+            var value = User.FindFirstValue(ClaimTypes.NameIdentifier);
+            return int.TryParse(value, out var id) ? id : null;
+        }
+
+        private IActionResult ActorError(string message)
+        {
+            if (message.Contains("not found") || message.Contains("not active"))
+                return NotFound(new { message });
+
+            if (message.Contains("Not authorized"))
+                return StatusCode(StatusCodes.Status403Forbidden, new { message });
+
+            return BadRequest(new { message });
         }
     }
 }

@@ -194,7 +194,6 @@ export function FarmerDashboard({ farmerId }: { farmerId?: number }) {
       plantingDate: selectedBatch.plantingDate || undefined,
       listingCode: selectedBatch.listingCode || undefined,
     }}
-    userId={user.userId}
     farmerId={farmerId}
     onClose={() => setSelectedBatch(null)}
     onSuccess={message => {

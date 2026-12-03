@@ -28,7 +28,7 @@ export function SeedStockPage() {
 
   const load = useCallback((signal: AbortSignal) => {
     if (!userId) return Promise.reject(new Error('Your account could not be identified. Please sign in again.'));
-    return Promise.all([listSeedStock(userId, signal), listCropOptions(userId, signal)]);
+    return Promise.all([listSeedStock(signal), listCropOptions(signal)]);
   }, [userId]);
 
   useEffect(() => {
@@ -59,7 +59,7 @@ export function SeedStockPage() {
   async function save(payload: SeedStockPayload, id?: number) {
     if (!userId) throw new Error('Your account could not be identified. Please sign in again.');
     try {
-      const saved = id ? await updateSeedStock(userId, id, payload) : await createSeedStock(userId, payload);
+      const saved = id ? await updateSeedStock(id, payload) : await createSeedStock(payload);
       setItems(previous => id ? previous.map(item => item.id === id ? saved : item) : [...previous, saved]);
       setEditing(undefined);
       setNotice(id ? 'Seed stock updated.' : 'Seed stock added.');
@@ -73,10 +73,10 @@ export function SeedStockPage() {
     if (!deleting || !userId) return;
     const item = deleting;
     try {
-      await deleteSeedStock(userId, item.id);
+      await deleteSeedStock(item.id);
       setItems(previous => previous.filter(stock => stock.id !== item.id));
       setDeleting(null);
-      setNotice(`${item.cropName} · ${item.variety} deleted.`);
+      setNotice(`Seed stock deleted: ${item.cropName} · ${item.variety}.`);
       setError('');
     } catch (failure) {
       if (isAxiosError(failure) && failure.response?.status === 409) {

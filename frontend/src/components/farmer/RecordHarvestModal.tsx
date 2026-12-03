@@ -8,6 +8,7 @@ import {
   type HarvestReservationPreview,
 } from '../../api/harvestApi';
 import { Modal } from '../../pages/farmer/farmerUi';
+import { toTonnes, unitDescription, unitName } from '../../utils/units';
 
 interface RecordHarvestModalProps {
   batch: {
@@ -19,14 +20,13 @@ interface RecordHarvestModalProps {
     fieldName: string | null;
     plantingDate?: string;
     listingCode?: string;
+    unit?: string | null;
   };
-  userId: number;
   farmerId?: number;
   onClose: () => void;
   onSuccess: (message: string) => void;
 }
 
-const sellingUnits = ['Crate (25 kg)', 'kg', 'Bag (50 kg)', 'Tonne'];
 const grades = ['Grade A', 'Grade B', 'Grade C'];
 
 function formatNumber(value: number) {
@@ -55,9 +55,8 @@ function ResultPill({ reservation }: { reservation: HarvestReservationPreview })
   </span>;
 }
 
-export function RecordHarvestModal({ batch, userId, farmerId, onClose, onSuccess }: RecordHarvestModalProps) {
+export function RecordHarvestModal({ batch, farmerId, onClose, onSuccess }: RecordHarvestModalProps) {
   const [actualYield, setActualYield] = useState('');
-  const [yieldUnit, setYieldUnit] = useState('Crate (25 kg)');
   const [harvestDate, setHarvestDate] = useState(() => new Date().toISOString().slice(0, 10));
   const [grade, setGrade] = useState(batch.grade ? `Grade ${batch.grade}` : 'Grade A');
   const [preview, setPreview] = useState<HarvestPreview | null>(null);
@@ -74,7 +73,7 @@ export function RecordHarvestModal({ batch, userId, farmerId, onClose, onSuccess
 
     const controller = new AbortController();
     setLoadingPreview(true);
-    getHarvestPreview(batch.batchId, value, userId, farmerId, yieldUnit)
+    getHarvestPreview(batch.batchId, value, farmerId)
       .then(result => { if (!controller.signal.aborted) setPreview(result); })
       .catch((err: unknown) => {
         if (!controller.signal.aborted) {
@@ -85,19 +84,22 @@ export function RecordHarvestModal({ batch, userId, farmerId, onClose, onSuccess
       .finally(() => { if (!controller.signal.aborted) setLoadingPreview(false); });
 
     return () => controller.abort();
-  }, [actualYield, batch.batchId, farmerId, userId, yieldUnit]);
+  }, [actualYield, batch.batchId, farmerId]);
 
   const numericYield = useMemo(() => Number(actualYield), [actualYield]);
   const validYield = Number.isFinite(numericYield) && numericYield > 0;
+  // Yield is always recorded in the listing's selling unit (reservations use the same unit).
+  const unit = preview?.listingUnit || batch.unit || '';
+  const yieldTonnes = validYield ? toTonnes(unit, numericYield) : null;
 
   async function handleSubmit() {
     if (!validYield || submitting) return;
     setSubmitting(true);
     setError(null);
     try {
-      const result = await recordHarvest(batch.batchId, userId, farmerId, {
+      const result = await recordHarvest(batch.batchId, farmerId, {
         actualYield: numericYield,
-        yieldUnit,
+        yieldUnit: unit,
         harvestDate,
         grade,
       });
@@ -123,13 +125,13 @@ export function RecordHarvestModal({ batch, userId, farmerId, onClose, onSuccess
               aria-invalid={Boolean(actualYield) && !validYield} aria-describedby="harvest-yield-help" onChange={event => setActualYield(event.target.value)}
               className="mt-2 w-full rounded-[10px] border-2 border-[#1b5e3a] px-3 py-3 outline-none" placeholder="e.g. 104" />
             <span id="harvest-yield-help" className="mt-1.5 block text-xs font-normal text-[#637169]">
-              = {formatNumber(validYield ? numericYield : 0)} {yieldUnit === 'Crate (25 kg)' ? 'crates of 25 kg' : yieldUnit === 'Bag (50 kg)' ? 'bags of 50 kg' : yieldUnit.toLowerCase()} · must be greater than 0
+              {unit ? `= ${formatNumber(validYield ? numericYield : 0)} ${unitDescription(unit, numericYield)}` : "In the listing's selling unit"}{yieldTonnes !== null && !/^(t|tonnes?)$/i.test(unit) ? ` (≈ ${formatNumber(yieldTonnes)} t)` : ''} · must be greater than 0
             </span>
           </label>
 
           <label htmlFor="harvest-date" className="text-sm font-semibold">
             Harvest date *
-            <input id="harvest-date" type="date" value={harvestDate} required aria-required="true" aria-describedby="harvest-date-help"
+            <input id="harvest-date" type="date" value={harvestDate} min={batch.plantingDate?.slice(0, 10)} max={new Date().toLocaleDateString('sv-SE', { timeZone: 'Africa/Kigali' })} required aria-required="true" aria-describedby="harvest-date-help"
               onChange={event => setHarvestDate(event.target.value)}
               className="mt-2 w-full rounded-[10px] border border-[#e2e8f0] px-3 py-3 outline-none focus:border-[#1b5e3a]" />
             <span id="harvest-date-help" className="sr-only">Required. Defaults to today.</span>
@@ -137,13 +139,9 @@ export function RecordHarvestModal({ batch, userId, farmerId, onClose, onSuccess
 
           <label htmlFor="harvest-unit" className="text-sm font-semibold">
             Selling unit
-            <span className="relative mt-2 block">
-              <select id="harvest-unit" value={yieldUnit} onChange={event => setYieldUnit(event.target.value)}
-                className="w-full appearance-none rounded-[10px] border border-[#e2e8f0] bg-white px-3 py-3 pr-10 outline-none focus:border-[#1b5e3a]">
-                {sellingUnits.map(unit => <option key={unit}>{unit}</option>)}
-              </select>
-              <ChevronDown size={16} className="pointer-events-none absolute right-3 top-1/2 -translate-y-1/2 text-[#637169]" />
-            </span>
+            <input id="harvest-unit" type="text" value={unit || '—'} readOnly aria-readonly="true" aria-describedby="harvest-unit-help"
+              className="mt-2 w-full rounded-[10px] border border-[#e2e8f0] bg-[#f5f8f5] px-3 py-3 text-[#163a28] outline-none" />
+            <span id="harvest-unit-help" className="mt-1.5 block text-xs font-normal text-[#637169]">From the listing. Enter the actual yield in this unit.</span>
           </label>
 
           <label htmlFor="harvest-grade" className="text-sm font-semibold">
@@ -175,7 +173,7 @@ export function RecordHarvestModal({ batch, userId, farmerId, onClose, onSuccess
                     <div><p className="font-semibold">{reservation.buyerName}</p><p className="text-xs text-[#637169]">{reservation.city}</p></div>
                   </div></td>
                   <td>{shortDate(reservation.reservedAt)}</td>
-                  <td>{formatNumber(reservation.reservedQty)} crates</td>
+                  <td>{formatNumber(reservation.reservedQty)} {unitName(unit, reservation.reservedQty)}</td>
                   <td><ResultPill reservation={reservation} /></td>
                 </tr>)}</tbody>
               </table>
@@ -185,7 +183,7 @@ export function RecordHarvestModal({ batch, userId, farmerId, onClose, onSuccess
         {preview && validYield && <div aria-live="polite" className={`mt-5 flex gap-3 rounded-xl border px-4 py-4 ${preview.totalShortfall > 0 ? 'border-[#edcf93] bg-[#fef6e7] text-[#624a14]' : 'border-[#b9d4c2] bg-[#eef8f1] text-[#174b31]'}`}>
           {preview.totalShortfall > 0 && <AlertTriangle size={20} className="shrink-0" />}
           <div>
-            <p className="font-semibold">{formatNumber(numericYield)} harvested against {formatNumber(preview.totalReserved)} reserved</p>
+            <p className="font-semibold">{formatNumber(numericYield)} {unitName(unit, numericYield)} harvested against {formatNumber(preview.totalReserved)} reserved</p>
             <p className="mt-1 text-sm">{preview.warningMessage}</p>
           </div>
         </div>}
