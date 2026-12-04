@@ -14,7 +14,7 @@ namespace tests.Unit
                 .AddInMemoryCollection(new Dictionary<string, string?>
                 {
                     ["Jwt:Key"] = "unit-test-jwt-secret-key-at-least-32-chars!!",
-                    ["Security:NationalIdHmacKey"] = "unit-test-hmac-secret-key-32-chars!!"
+                    ["NationalId:HmacKey"] = "unit-test-hmac-secret-key-32-chars!!"
                 })
                 .Build();
 

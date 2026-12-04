@@ -9,7 +9,7 @@ namespace backend.Services
     {
         private readonly IDataProtector _protector = provider.CreateProtector("AgriFlow.NationalId.v1");
         private readonly byte[] _hmacKey = Encoding.UTF8.GetBytes(
-            config["Jwt:Key"] ?? throw new InvalidOperationException("Jwt:Key is missing from configuration."));
+            config["NationalId:HmacKey"] ?? throw new InvalidOperationException("NationalId:HmacKey is missing from configuration."));
 
         public (byte[] Encrypted, byte[] Hash, string Masked) Protect(string rawNationalId)
         {

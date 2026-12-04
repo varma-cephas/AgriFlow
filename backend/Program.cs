@@ -17,7 +17,19 @@ builder.Services.AddDbContext<AppDbContext>(options =>
     options.UseSqlServer(builder.Configuration.GetConnectionString("DefaultConnection")));
 
 // 2. Data Protection (National IDs + TOTP Secrets) & Core Services
-var keysDirectory = new DirectoryInfo(Path.Combine(builder.Environment.ContentRootPath, "App_Data", "keys"));
+// Keys folder is configurable (DataProtection:KeysPath); relative paths are resolved from the content root.
+var keysPath = builder.Configuration["DataProtection:KeysPath"];
+if (string.IsNullOrWhiteSpace(keysPath))
+    keysPath = Path.Combine("App_Data", "keys");
+var keysDirectory = new DirectoryInfo(Path.IsPathRooted(keysPath)
+    ? keysPath
+    : Path.Combine(builder.Environment.ContentRootPath, keysPath));
+
+// National IDs are hashed with their own key, never with the JWT signing key.
+if (string.IsNullOrWhiteSpace(builder.Configuration["NationalId:HmacKey"]))
+    throw new InvalidOperationException(
+        "NationalId:HmacKey is not configured. Set it with: dotnet user-secrets set \"NationalId:HmacKey\" \"<random 64-character key>\" --project backend");
+
 builder.Services.AddDataProtection()
     .SetApplicationName("AgriFlow")
     .PersistKeysToFileSystem(keysDirectory);

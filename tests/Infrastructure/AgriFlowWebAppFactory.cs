@@ -19,7 +19,7 @@ namespace tests.Infrastructure
             Environment.SetEnvironmentVariable("Jwt__Key", "AgriFlow_Integration_Test_Signing_Key_At_Least_32_Bytes!");
             Environment.SetEnvironmentVariable("Jwt__Issuer", "AgriFlow");
             Environment.SetEnvironmentVariable("Jwt__Audience", "AgriFlowClient");
-            Environment.SetEnvironmentVariable("Security__NationalIdHmacKey", "AgriFlow_Integration_Test_Hmac_Key_At_Least_32_Bytes!");
+            Environment.SetEnvironmentVariable("NationalId__HmacKey", "AgriFlow_Integration_Test_Hmac_Key_At_Least_32_Bytes!");
         }
 
         protected override void ConfigureWebHost(IWebHostBuilder builder)
