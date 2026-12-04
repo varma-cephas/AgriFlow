@@ -6,6 +6,7 @@ using backend.Services.Interfaces;
 using Microsoft.AspNetCore.Authentication.JwtBearer;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.DataProtection;
+using Microsoft.AspNetCore.Diagnostics;
 using Microsoft.AspNetCore.RateLimiting;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.IdentityModel.Tokens;
@@ -74,6 +75,9 @@ builder.Services.AddRateLimiter(options =>
     });
 });
 
+
+// 4. Health checks (GET /health, anonymous)
+builder.Services.AddHealthChecks();
 
 // 5. Controllers & Swagger
 builder.Services.AddControllers();
@@ -145,6 +149,24 @@ builder.Services.AddAuthorization(options =>
 
 var app = builder.Build();
 
+// Global error handler: log the exception, never send its details to the client (all environments)
+app.UseExceptionHandler(errorApp => errorApp.Run(async context =>
+{
+    var error = context.Features.Get<IExceptionHandlerFeature>()?.Error;
+    if (error is not null)
+    {
+        context.RequestServices.GetRequiredService<ILoggerFactory>()
+            .CreateLogger("GlobalExceptionHandler")
+            .LogError(error, "Unhandled exception for {Method} {Path}", context.Request.Method, context.Request.Path);
+    }
+
+    context.Response.StatusCode = StatusCodes.Status500InternalServerError;
+    await context.Response.WriteAsJsonAsync(new { message = "Something went wrong. Please try again." });
+}));
+
+if (!app.Environment.IsDevelopment())
+    app.UseHsts();
+
 if (app.Environment.IsDevelopment() || app.Environment.IsStaging())
 {
     app.UseSwagger();
@@ -166,6 +188,7 @@ app.UseAuthentication();
 app.UseAuthorization();
 
 app.MapControllers();
+app.MapHealthChecks("/health").AllowAnonymous();
 app.Run();
 
 public partial class Program { }
