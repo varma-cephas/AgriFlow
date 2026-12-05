@@ -92,7 +92,7 @@ public class FarmerListingsController(AppDbContext db, IFarmerAccessService farm
         if (!ModelState.IsValid) return ValidationProblem(ModelState);
 
         var listing = await db.Listings.FirstOrDefaultAsync(l => l.Id == id && l.FarmerId == ownerId, ct);
-        if (listing is null) return NotFound();
+        if (listing is null) return NotFound(new { message = "Listing not found." });
 
         var oldPrice = listing.PricePerUnit;
         var oldMinimum = listing.MinOrderQty;
@@ -104,7 +104,7 @@ public class FarmerListingsController(AppDbContext db, IFarmerAccessService farm
         listing.Grade = request.Grade.Trim().ToUpperInvariant();
         listing.UpdatedAt = DateTime.UtcNow;
 
-        audit.Add(CurrentUserId()!.Value, "Listing", id.ToString(), "Updated listing terms", $"Price {oldPrice} -> {listing.PricePerUnit}; minimum {oldMinimum} -> {listing.MinOrderQty}; unit {oldUnit} -> {listing.Unit}; grade {oldGrade} -> {listing.Grade}.", onBehalfOfFarmerId: ownerId);
+        audit.Add(CurrentUserId()!.Value, "Listing", id.ToString(), "Updated listing terms", $"Price {oldPrice} -> {listing.PricePerUnit}; minimum {oldMinimum} -> {listing.MinOrderQty}; unit {oldUnit} -> {listing.Unit}; grade {oldGrade} -> {listing.Grade}.", onBehalfOfFarmerId: OnBehalfOf(ownerId));
 
         try
         {
@@ -130,22 +130,54 @@ public class FarmerListingsController(AppDbContext db, IFarmerAccessService farm
         if (accessError is not null) return accessError;
 
         var listing = await db.Listings.FirstOrDefaultAsync(l => l.Id == id && l.FarmerId == ownerId, ct);
-        if (listing is null) return NotFound();
+        if (listing is null) return NotFound(new { message = "Listing not found." });
         if (publish && listing.HiddenBy == "Admin")
             return Conflict(new { message = "This listing was hidden by an administrator and cannot be published by the farmer." });
         if (!publish && listing.HiddenBy == "Admin")
             return Conflict(new { message = "This listing is already hidden by an administrator." });
 
         var previousStatus = listing.Status;
-        listing.Status = publish
-            ? (listing.AvailableQty > 0 ? "Available" : "Upcoming")
-            : "Hidden";
-        listing.OpenForReservation = publish;
-        listing.HiddenBy = publish ? null : "Farmer";
-        listing.HiddenReason = publish ? null : "Hidden by farmer";
+        if (publish)
+        {
+            // BR-14: listings of unverified farms are never shown to buyers
+            var farmVerified = await db.FarmerProfiles.AsNoTracking()
+                .AnyAsync(f => f.UserId == ownerId && f.VerificationStatus == "Verified", ct);
+            if (!farmVerified)
+                return BadRequest(new { message = "Your farm must be verified before listings are shown to buyers" });
+
+            // The status comes from the planting batch, not from the quantity alone
+            var batchStatus = await db.PlantingBatches.AsNoTracking()
+                .Where(b => b.Id == listing.BatchId)
+                .Select(b => b.Status)
+                .FirstOrDefaultAsync(ct);
+
+            switch (batchStatus)
+            {
+                case "Harvested":
+                    listing.Status = listing.AvailableQty > 0 ? "Available" : "SoldOut";
+                    listing.OpenForReservation = false;
+                    break;
+                case "Active":
+                    listing.Status = "Upcoming";
+                    listing.OpenForReservation = true;
+                    break;
+                default:
+                    return Conflict(new { message = "This listing's planting batch failed, so the listing can't be published." });
+            }
+
+            listing.HiddenBy = null;
+            listing.HiddenReason = null;
+        }
+        else
+        {
+            listing.Status = "Hidden";
+            listing.OpenForReservation = false;
+            listing.HiddenBy = "Farmer";
+            listing.HiddenReason = "Hidden by farmer";
+        }
         listing.UpdatedAt = DateTime.UtcNow;
 
-        audit.Add(CurrentUserId()!.Value, "Listing", id.ToString(), publish ? "Published listing" : "Hid listing", $"Status {previousStatus} -> {listing.Status}.", onBehalfOfFarmerId: ownerId);
+        audit.Add(CurrentUserId()!.Value, "Listing", id.ToString(), publish ? "Published listing" : "Hid listing", $"Status {previousStatus} -> {listing.Status}.", onBehalfOfFarmerId: OnBehalfOf(ownerId));
 
         try
         {
@@ -160,4 +192,7 @@ public class FarmerListingsController(AppDbContext db, IFarmerAccessService farm
     }
 
     private int? CurrentUserId() => int.TryParse(User.FindFirstValue(ClaimTypes.NameIdentifier), out var id) ? id : null;
+
+    // audit_log.OnBehalfOfFarmerId is only for agent proxy actions; null when the farmer acts
+    private int? OnBehalfOf(int farmerId) => User.IsInRole("Agent") ? farmerId : null;
 }

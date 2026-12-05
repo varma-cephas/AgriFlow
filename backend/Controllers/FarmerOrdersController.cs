@@ -34,8 +34,9 @@ public class FarmerOrdersController(AppDbContext db, IFarmerAccessService farmer
                     where listing.FarmerId == target
                     select new { item, listing, order, business, crop };
 
+        // "To confirm" = placed orders only; reservations are settled automatically at harvest (status=Reserved lists them)
         if (string.Equals(status, "ToConfirm", StringComparison.OrdinalIgnoreCase))
-            query = query.Where(x => x.item.Status == "Placed" || x.item.Status == "Reserved");
+            query = query.Where(x => x.item.Status == "Placed");
         else if (!string.IsNullOrWhiteSpace(status))
             query = query.Where(x => x.item.Status == status);
 
@@ -80,7 +81,8 @@ public class FarmerOrdersController(AppDbContext db, IFarmerAccessService farmer
             counts = new
             {
                 total = all.Count,
-                toConfirm = all.Count(x => x.item.Status == "Placed" || x.item.Status == "Reserved"),
+                toConfirm = all.Count(x => x.item.Status == "Placed"),
+                reserved = all.Count(x => x.item.Status == "Reserved"),
                 confirmed = all.Count(x => x.item.Status == "Confirmed"),
                 dispatched = all.Count(x => x.item.Status == "Dispatched"),
                 delivered = all.Count(x => x.item.Status == "Delivered"),
@@ -88,7 +90,7 @@ public class FarmerOrdersController(AppDbContext db, IFarmerAccessService farmer
             },
             totals = new
             {
-                toConfirmValueRwf = all.Where(x => x.item.Status == "Placed" || x.item.Status == "Reserved").Sum(x => x.item.QtyRequested * x.item.UnitPrice),
+                toConfirmValueRwf = all.Where(x => x.item.Status == "Placed").Sum(x => x.item.QtyRequested * x.item.UnitPrice),
                 paidThisMonthRwf = paidItems.Sum(x => (x.item.QtyAccepted ?? x.item.QtyDispatched ?? x.item.QtyConfirmed ?? x.item.QtyRequested) * x.item.UnitPrice),
                 paidInvoicesThisMonth = paidOrderIds.Count
             }
@@ -104,17 +106,17 @@ public class FarmerOrdersController(AppDbContext db, IFarmerAccessService farmer
             return BadRequest(new { message = "A valid quantity and today-or-later delivery date are required." });
 
         var item = await db.OrderItems.FirstOrDefaultAsync(i => i.Id == itemId, ct);
-        if (item is null) return NotFound();
+        if (item is null) return NotFound(new { message = OrderItemNotFound });
         var listing = await db.Listings.FirstOrDefaultAsync(l => l.Id == item.ListingId && l.FarmerId == actor, ct);
-        if (listing is null) return Forbid();
+        if (listing is null) return this.Forbidden(NotThisFarmsOrder);
         var order = await db.Orders.FirstAsync(o => o.Id == item.OrderId, ct);
-        if (item.Status != "Placed" && item.Status != "Reserved") return Conflict(new { message = "Only placed or reserved orders can be confirmed." });
+        if (item.Status == "Reserved") return Conflict(new { message = "Reservations are confirmed automatically at harvest." });
+        if (item.Status != "Placed") return Conflict(new { message = "Only placed orders can be confirmed." });
         if (request.QuantityToSupply > item.QtyRequested) return BadRequest(new { message = "Quantity to supply cannot exceed requested quantity." });
 
         await using var tx = await db.Database.BeginTransactionAsync(ct);
         var returned = item.QtyRequested - request.QuantityToSupply;
         listing.AvailableQty += returned;
-        if (item.Status == "Reserved") listing.ReservedQty = Math.Max(0, listing.ReservedQty - returned);
         item.QtyConfirmed = request.QuantityToSupply;
         item.Status = "Confirmed";
         item.ConfirmedAt = DateTime.UtcNow;
@@ -133,10 +135,10 @@ public class FarmerOrdersController(AppDbContext db, IFarmerAccessService farmer
         var (actor, accessError) = await this.ResolveFarmerAsync(farmerAccess, farmerId, ct);
         if (accessError is not null) return accessError;
         var item = await db.OrderItems.FirstOrDefaultAsync(i => i.Id == itemId, ct);
-        if (item is null) return NotFound();
+        if (item is null) return NotFound(new { message = OrderItemNotFound });
         var listing = await db.Listings.AsNoTracking().FirstOrDefaultAsync(l => l.Id == item.ListingId, ct);
-        if (listing is null) return NotFound();
-        if (listing.FarmerId != actor) return Forbid();
+        if (listing is null) return NotFound(new { message = "Listing not found." });
+        if (listing.FarmerId != actor) return this.Forbidden(NotThisFarmsOrder);
         if (item.Status != "Confirmed") return Conflict(new { message = "Only confirmed orders can be dispatched." });
 
         await using var tx = await db.Database.BeginTransactionAsync(ct);
@@ -160,32 +162,58 @@ public class FarmerOrdersController(AppDbContext db, IFarmerAccessService farmer
         if (accessError is not null) return accessError;
         if (!ModelState.IsValid || string.IsNullOrWhiteSpace(request.Reason)) return BadRequest(new { message = "A cancellation reason is required." });
         var item = await db.OrderItems.FirstOrDefaultAsync(i => i.Id == itemId, ct);
-        if (item is null) return NotFound();
+        if (item is null) return NotFound(new { message = OrderItemNotFound });
         var listing = await db.Listings.FirstOrDefaultAsync(l => l.Id == item.ListingId && l.FarmerId == actor, ct);
-        if (listing is null) return Forbid();
+        if (listing is null) return this.Forbidden(NotThisFarmsOrder);
         if (item.Status == "Dispatched" || item.Status == "Delivered" || item.Status == "Cancelled") return Conflict(new { message = "This order cannot be cancelled after dispatch." });
 
+        var reason = request.Reason.Trim();
         await using var tx = await db.Database.BeginTransactionAsync(ct);
         var order = await db.Orders.FirstAsync(o => o.Id == item.OrderId, ct);
+        var wasReserved = item.Status == "Reserved";
         var quantityToReturn = item.QtyConfirmed ?? item.QtyRequested;
-        listing.AvailableQty += quantityToReturn;
-        if (item.Status == "Reserved") listing.ReservedQty = Math.Max(0, listing.ReservedQty - quantityToReturn);
+        if (wasReserved)
+        {
+            // A reservation never took stock out of AvailableQty – only release the reserved amount
+            listing.ReservedQty = Math.Max(0, listing.ReservedQty - item.QtyRequested);
+        }
+        else
+        {
+            // Placed / Confirmed: the quantity goes back on sale
+            listing.AvailableQty += quantityToReturn;
+            if (listing.Status == "SoldOut" && listing.AvailableQty > 0)
+                listing.Status = "Available";
+        }
+        listing.UpdatedAt = DateTime.UtcNow;
+
         item.Status = "Cancelled";
         item.CancelType = "Farmer";
-        item.RejectReason = request.Reason.Trim();
-        order.Status = "Cancelled";
-        order.CancelReason = request.Reason.Trim();
-        order.CancelledByUserId = GetUserId();
-        order.TotalAmount = await RecalculateOrderTotal(order.Id, ct);
-        audit.Add(GetUserId()!.Value, "OrderItem", itemId.ToString(), "FarmerOrderCancelled", request.Reason.Trim(), onBehalfOfFarmerId: actor);
+        order.CancelReason = reason;
+        order.UpdatedAt = DateTime.UtcNow;
+
+        var orderItems = await db.OrderItems.Where(i => i.OrderId == order.Id).ToListAsync(ct);
+        if (orderItems.All(i => i.Status == "Cancelled"))
+        {
+            order.Status = "Cancelled";
+            order.CancelledByUserId = GetUserId();
+        }
+        order.TotalAmount = OrderTotal(orderItems);
+
+        audit.Add(GetUserId()!.Value, "OrderItem", itemId.ToString(), "FarmerOrderCancelled", reason, onBehalfOfFarmerId: actor);
         await db.SaveChangesAsync(ct);
         await tx.CommitAsync(ct);
-        return Ok(new { itemId, status = item.Status, returnedQty = quantityToReturn });
+        return Ok(new { itemId, status = item.Status, returnedQty = wasReserved ? 0 : quantityToReturn, orderStatus = order.Status });
     }
 
+    private const string OrderItemNotFound = "Order item not found.";
+    private const string NotThisFarmsOrder = "This order item doesn't belong to this farm.";
+
+    // Uses the tracked (in-memory) items so changes made in this request are counted
     private async Task<decimal> RecalculateOrderTotal(int orderId, CancellationToken ct) =>
-        await db.OrderItems.Where(i => i.OrderId == orderId && i.Status != "Cancelled")
-            .SumAsync(i => (i.QtyConfirmed ?? i.QtyRequested) * i.UnitPrice, ct);
+        OrderTotal(await db.OrderItems.Where(i => i.OrderId == orderId).ToListAsync(ct));
+
+    private static decimal OrderTotal(IEnumerable<OrderItem> items) =>
+        items.Where(i => i.Status != "Cancelled").Sum(i => (i.QtyConfirmed ?? i.QtyRequested) * i.UnitPrice);
 
     private int? GetUserId() => int.TryParse(User.FindFirstValue(ClaimTypes.NameIdentifier), out var id) ? id : null;
 }

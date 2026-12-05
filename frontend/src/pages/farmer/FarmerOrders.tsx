@@ -14,6 +14,7 @@ import './farmerOrders.css';
 
 const filters = [
   { value: 'ToConfirm', label: 'To confirm', count: 'toConfirm' },
+  { value: 'Reserved', label: 'Reserved', count: 'reserved' },
   { value: 'Confirmed', label: 'Confirmed', count: 'confirmed' },
   { value: 'Dispatched', label: 'Dispatched', count: 'dispatched' },
   { value: 'Delivered', label: 'Delivered', count: 'delivered' },

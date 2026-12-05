@@ -82,7 +82,8 @@ public class FarmerDashboardController(AppDbContext db, IFarmerAccessService far
 
         // ---- Needs attention ----
         var lowSeedStocks = seedStocks.Where(s => s.Quantity <= LowSeedThreshold).OrderBy(s => s.Quantity).ToList();
-        var toConfirm = orderRows.Where(x => x.item.Status == "Placed" || x.item.Status == "Reserved").ToList();
+        // Reservations are settled automatically at harvest, so only placed orders need confirming
+        var toConfirm = orderRows.Where(x => x.item.Status == "Placed").ToList();
         var awaitingCheck = orderRows.Where(x => x.item.Status == "Dispatched")
             .OrderBy(x => x.item.DispatchedAt).ToList();
         var firstAwaiting = awaitingCheck.FirstOrDefault();

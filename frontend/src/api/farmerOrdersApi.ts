@@ -23,7 +23,7 @@ export interface FarmerOrder {
 
 interface FarmerOrdersResponse {
   orders: FarmerOrder[];
-  counts: Record<'total' | 'toConfirm' | 'confirmed' | 'dispatched' | 'delivered' | 'cancelled', number>;
+  counts: Record<'total' | 'toConfirm' | 'reserved' | 'confirmed' | 'dispatched' | 'delivered' | 'cancelled', number>;
   totals: { toConfirmValueRwf: number; paidThisMonthRwf: number; paidInvoicesThisMonth: number };
 }
 
@@ -46,7 +46,7 @@ export function farmerOrdersError(error: unknown) {
   if (isAxiosError(error)) {
     const response = error.response;
     if (response?.status === 401) return 'Your session has expired. Sign in again to continue.';
-    if (response?.status === 403) return 'You do not have access to these orders.';
+    if (response?.status === 403) return response.data?.message ?? 'You do not have access to these orders.';
     if (response?.status === 404) return 'This order item could not be found.';
     if (response?.status === 409) return response.data?.message ?? 'The order status has changed. Refresh and try again.';
     const validation = Object.values(response?.data?.errors ?? {}).flat().find(message => typeof message === 'string');
