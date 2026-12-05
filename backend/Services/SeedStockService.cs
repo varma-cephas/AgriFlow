@@ -7,7 +7,7 @@ using Microsoft.EntityFrameworkCore;
 
 namespace backend.Services
 {
-    public class SeedStockService(AppDbContext db, IConfiguration config, ILogger<SeedStockService> logger) : ISeedStockService
+    public class SeedStockService(AppDbContext db, IConfiguration config, ILogger<SeedStockService> logger, IFarmerAccessService farmerAccess) : ISeedStockService
     {
         private const decimal LowStockThreshold = 10m;
         private const int VarietyMaxLength = 80;
@@ -41,19 +41,11 @@ namespace backend.Services
                 if (farmerId is null or <= 0)
                     return (false, "A valid farmer ID is required for agent access.", null, null);
 
-                var farmerProfile = await db.FarmerProfiles
-                    .AsNoTracking()
-                    .FirstOrDefaultAsync(f => f.UserId == farmerId, ct);
-
-                if (farmerProfile is null)
+                var access = await farmerAccess.CheckAgentAccessAsync(user.Id, farmerId.Value, ct);
+                if (access.Status == FarmerAccessStatus.FarmerNotFound)
                     return (false, "Farmer not found.", null, null);
-
-                var assignment = await db.AgentFarmerAssignments
-                    .AsNoTracking()
-                    .FirstOrDefaultAsync(a => a.AgentId == userId && a.FarmerId == farmerId, ct);
-
-                if (assignment is null)
-                    return (false, "Not authorized to access this farmer.", null, null);
+                if (access.Status == FarmerAccessStatus.NotAssigned)
+                    return (false, FarmerAccessService.NotAssignedMessage, null, null);
 
                 var context = new AppActorContext(user.Id, user.FullName, user.Role, farmerId.Value);
                 return (true, string.Empty, farmerId, context);

@@ -56,6 +56,8 @@ export const AgentRegisterFarmerPage: React.FC = () => {
 
   const [fullName, setFullName] = useState('');
   const [phone, setPhone] = useState('');
+  const [nationalId, setNationalId] = useState('');
+  const [landUpi, setLandUpi] = useState('');
   const [village, setVillage] = useState('');
   const [preferredLanguage, setPreferredLanguage] = useState('Kinyarwanda');
   const [farmName, setFarmName] = useState('');
@@ -100,6 +102,8 @@ export const AgentRegisterFarmerPage: React.FC = () => {
   const resetForm = () => {
     setFullName('');
     setPhone('');
+    setNationalId('');
+    setLandUpi('');
     setVillage('');
     setPreferredLanguage('Kinyarwanda');
     setFarmName('');
@@ -115,8 +119,18 @@ export const AgentRegisterFarmerPage: React.FC = () => {
     e.preventDefault();
     setError(null);
 
-    if (!fullName.trim() || !village.trim() || !farmName.trim() || !province || !district) {
+    if (!fullName.trim() || !village.trim() || !farmName.trim() || !province || !district || !landUpi.trim()) {
       setError('Please complete all required fields.');
+      return;
+    }
+
+    if (!/^\d{16}$/.test(nationalId)) {
+      setError('National ID must be exactly 16 digits.');
+      return;
+    }
+
+    if (landUpi.trim().length > 30) {
+      setError('Land UPI must be 30 characters or fewer.');
       return;
     }
 
@@ -136,6 +150,8 @@ export const AgentRegisterFarmerPage: React.FC = () => {
       const res = await agentApi.registerFarmer({
         fullName: fullName.trim(),
         phone: phone.trim() || undefined,
+        nationalId,
+        landUpi: landUpi.trim(),
         village: village.trim(),
         preferredLanguage,
         farmName: farmName.trim(),
@@ -232,6 +248,44 @@ export const AgentRegisterFarmerPage: React.FC = () => {
                       className="w-full rounded-lg border border-slate-200 bg-white pl-9 pr-3.5 py-2 text-xs text-slate-800 placeholder:text-slate-400 focus:border-agri-700 focus:outline-none focus:ring-1 focus:ring-agri-700"
                     />
                   </div>
+                </div>
+
+                <div>
+                  <label htmlFor="agent-nid" className="block text-xs font-semibold text-slate-700 mb-1.5">
+                    National ID <span className="text-red-500">*</span>
+                  </label>
+                  <input
+                    id="agent-nid"
+                    type="text"
+                    required
+                    inputMode="numeric"
+                    maxLength={16}
+                    pattern="\d{16}"
+                    placeholder="16 digits, e.g. 1198580123456031"
+                    value={nationalId}
+                    onChange={(e) => setNationalId(e.target.value.replace(/\D/g, '').slice(0, 16))}
+                    aria-describedby="agent-nid-help"
+                    className="w-full rounded-lg border border-slate-200 bg-white px-3.5 py-2 text-xs tracking-wide text-slate-800 placeholder:text-slate-400 focus:border-agri-700 focus:outline-none focus:ring-1 focus:ring-agri-700"
+                  />
+                  <p id="agent-nid-help" className="mt-1 text-[11px] text-slate-500">
+                    {nationalId.length}/16 digits · stored encrypted, only a masked version is shown.
+                  </p>
+                </div>
+
+                <div>
+                  <label htmlFor="agent-upi" className="block text-xs font-semibold text-slate-700 mb-1.5">
+                    Land UPI <span className="text-red-500">*</span>
+                  </label>
+                  <input
+                    id="agent-upi"
+                    type="text"
+                    required
+                    maxLength={30}
+                    placeholder="3/03/10/04/1187"
+                    value={landUpi}
+                    onChange={(e) => setLandUpi(e.target.value)}
+                    className="w-full rounded-lg border border-slate-200 bg-white px-3.5 py-2 text-xs text-slate-800 placeholder:text-slate-400 focus:border-agri-700 focus:outline-none focus:ring-1 focus:ring-agri-700"
+                  />
                 </div>
 
                 <div>

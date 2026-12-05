@@ -7,7 +7,7 @@ using Microsoft.EntityFrameworkCore;
 
 namespace backend.Services
 {
-    public class PlantingBatchService(AppDbContext db, IConfiguration config, ILogger<PlantingBatchService> logger) : IPlantingBatchService
+    public class PlantingBatchService(AppDbContext db, IConfiguration config, ILogger<PlantingBatchService> logger, IFarmerAccessService farmerAccess) : IPlantingBatchService
     {
         private const decimal LowStockThreshold = 10m;
         private const int MaxCodeAttempts = 100;
@@ -44,19 +44,11 @@ namespace backend.Services
                 if (farmerId is null)
                     return (false, "Farmer ID is required for agent access.", null, null);
 
-                var farmerProfile = await db.FarmerProfiles
-                    .AsNoTracking()
-                    .FirstOrDefaultAsync(f => f.UserId == farmerId, ct);
-
-                if (farmerProfile is null)
+                var access = await farmerAccess.CheckAgentAccessAsync(user.Id, farmerId.Value, ct);
+                if (access.Status == FarmerAccessStatus.FarmerNotFound)
                     return (false, "Farmer not found.", null, null);
-
-                var assignment = await db.AgentFarmerAssignments
-                    .AsNoTracking()
-                    .FirstOrDefaultAsync(a => a.AgentId == userId && a.FarmerId == farmerId, ct);
-
-                if (assignment is null)
-                    return (false, "Not authorized to access this farmer.", null, null);
+                if (access.Status == FarmerAccessStatus.NotAssigned)
+                    return (false, FarmerAccessService.NotAssignedMessage, null, null);
 
                 var context = new AppActorContext(user.Id, user.FullName, user.Role, farmerId.Value);
                 return (true, string.Empty, farmerId, context);

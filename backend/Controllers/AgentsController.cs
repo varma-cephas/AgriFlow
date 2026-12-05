@@ -1,4 +1,6 @@
 ﻿using backend.Models.Agent;
+using backend.Models.Auth;
+using backend.Services;
 using backend.Services.Interfaces;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
@@ -17,15 +19,26 @@ namespace backend.Controllers
         private IActionResult MapProxyAccessError(ProxyCheckOutcome outcome, int farmerId)
         {
             if (outcome.Status == ProxyAccessResult.FarmerNotFound)
-                return NotFound(new { code = "FARMER_NOT_FOUND", message = "Farmer not found." });
+                return NotFound(new { code = "FARMER_NOT_FOUND", message = FarmerAccessService.FarmerNotFoundMessage });
 
+            // code + farmerName are used by the frontend's "not assigned" dialog
             return StatusCode(StatusCodes.Status403Forbidden, new
             {
                 code = "NOT_ASSIGNED",
                 farmerId,
                 farmerName = outcome.FarmerName ?? "this farmer",
-                message = "This farmer isn't assigned to you, so you can't view or change their records."
+                message = FarmerAccessService.NotAssignedMessage
             });
+        }
+
+        [HttpGet("farmers/{farmerId:int}")]
+        public async Task<IActionResult> GetFarmerSummary(int farmerId, CancellationToken ct)
+        {
+            var (access, data) = await agentService.GetFarmerSummaryAsync(GetCurrentUserId(), farmerId, ct);
+            if (access.Status != ProxyAccessResult.Allowed)
+                return MapProxyAccessError(access, farmerId);
+
+            return Ok(data);
         }
 
         [HttpGet("overview")]
@@ -127,13 +140,15 @@ namespace backend.Controllers
         public async Task<IActionResult> RegisterFarmer(
     [FromBody] RegisterNonDigitalFarmerRequest req, CancellationToken ct)
         {
-            var (success, message, data) = await agentService.RegisterNonDigitalFarmerAsync(
+            var (outcome, message, data) = await agentService.RegisterNonDigitalFarmerAsync(
                 GetCurrentUserId(), req, ct);
 
-            if (!success || data is null)
-                return BadRequest(new { message });
-
-            return Ok(data);
+            return outcome switch
+            {
+                RegistrationOutcome.Success => CreatedAtAction(nameof(GetFarmerSummary), new { farmerId = data!.FarmerId }, data),
+                RegistrationOutcome.Conflict => Conflict(new { message }),
+                _ => BadRequest(new { message })
+            };
         }
 
         [HttpGet("audit-logs")]

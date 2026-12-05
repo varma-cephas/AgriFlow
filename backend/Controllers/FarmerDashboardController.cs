@@ -1,5 +1,6 @@
 using backend.Data;
 using backend.Data.Entities;
+using backend.Services.Interfaces;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.EntityFrameworkCore;
@@ -10,20 +11,19 @@ namespace backend.Controllers;
 [ApiController]
 [Authorize(Roles = "Farmer,Agent")]
 [Route("api/farmer")]
-public class FarmerDashboardController(AppDbContext db) : ControllerBase
+public class FarmerDashboardController(AppDbContext db, IFarmerAccessService farmerAccess) : ControllerBase
 {
     private const decimal LowSeedThreshold = 10;
 
     [HttpGet("dashboard")]
     public async Task<IActionResult> Dashboard([FromQuery] int? farmerId, CancellationToken ct)
     {
-        var ownerId = await ResolveFarmerId(farmerId, ct);
-        if (ownerId is null) return Unauthorized();
-        if (ownerId == 0) return Forbid();
+        var (ownerId, accessError) = await this.ResolveFarmerAsync(farmerAccess, farmerId, ct);
+        if (accessError is not null) return accessError;
 
         var profile = await db.FarmerProfiles.AsNoTracking()
             .Include(f => f.User)
-            .FirstOrDefaultAsync(f => f.UserId == ownerId.Value, ct);
+            .FirstOrDefaultAsync(f => f.UserId == ownerId, ct);
         if (profile is null) return NotFound(new { message = "Farmer profile was not found." });
 
         var now = DateTime.UtcNow;
@@ -33,20 +33,20 @@ public class FarmerDashboardController(AppDbContext db) : ControllerBase
         var lastMonthStart = monthStart.AddMonths(-1);
 
         var batches = await db.PlantingBatches.AsNoTracking()
-            .Where(b => b.FarmerId == ownerId.Value)
+            .Where(b => b.FarmerId == ownerId)
             .ToListAsync(ct);
         var listings = await db.Listings.AsNoTracking()
-            .Where(l => l.FarmerId == ownerId.Value)
+            .Where(l => l.FarmerId == ownerId)
             .ToListAsync(ct);
         var seedStocks = await db.SeedStocks.AsNoTracking()
-            .Where(s => s.FarmerId == ownerId.Value)
+            .Where(s => s.FarmerId == ownerId)
             .ToListAsync(ct);
         var crops = await db.Crops.AsNoTracking().ToDictionaryAsync(c => c.Id, c => c.Name, ct);
         var orderRows = await (from item in db.OrderItems.AsNoTracking()
                                join order in db.Orders.AsNoTracking() on item.OrderId equals order.Id
                                join listing in db.Listings.AsNoTracking() on item.ListingId equals listing.Id
                                join business in db.BuyerBusinesses.AsNoTracking() on order.BuyerBusinessId equals business.Id
-                               where listing.FarmerId == ownerId.Value
+                               where listing.FarmerId == ownerId
                                select new { item, order, listing, buyer = business.Name })
             .ToListAsync(ct);
 
@@ -169,19 +169,6 @@ public class FarmerDashboardController(AppDbContext db) : ControllerBase
                 };
             })
         });
-    }
-
-    private async Task<int?> ResolveFarmerId(int? requestedFarmerId, CancellationToken ct)
-    {
-        var currentId = GetUserId();
-        if (currentId is null) return null;
-        if (User.IsInRole("Farmer"))
-            return requestedFarmerId is null || requestedFarmerId == currentId.Value ? currentId.Value : 0;
-        if (!User.IsInRole("Agent") || requestedFarmerId is null) return 0;
-        return await db.AgentFarmerAssignments.AnyAsync(
-            a => a.AgentId == currentId.Value && a.FarmerId == requestedFarmerId.Value, ct)
-            ? requestedFarmerId.Value
-            : 0;
     }
 
     // 8 weeks starting today: expected harvest and reserved quantity, in tonnes

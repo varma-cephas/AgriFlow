@@ -8,7 +8,7 @@ using Microsoft.EntityFrameworkCore;
 
 namespace backend.Services;
 
-public sealed class HarvestService(AppDbContext db, ILogger<HarvestService> logger) : IHarvestService
+public sealed class HarvestService(AppDbContext db, ILogger<HarvestService> logger, IFarmerAccessService farmerAccess) : IHarvestService
 {
     // Rwanda is UTC+2 all year (no daylight saving).
     private static DateOnly KigaliToday() => DateOnly.FromDateTime(DateTime.UtcNow.AddHours(2));
@@ -37,14 +37,11 @@ public sealed class HarvestService(AppDbContext db, ILogger<HarvestService> logg
             if (farmerId is null or <= 0)
                 return (false, "A valid farmerId is required for agent access.", null, null);
 
-            var profile = await db.FarmerProfiles.AsNoTracking().AnyAsync(f => f.UserId == farmerId.Value, ct);
-            if (!profile)
+            var access = await farmerAccess.CheckAgentAccessAsync(user.Id, farmerId.Value, ct);
+            if (access.Status == FarmerAccessStatus.FarmerNotFound)
                 return (false, "Farmer not found.", null, null);
-
-            var assigned = await db.AgentFarmerAssignments.AsNoTracking()
-                .AnyAsync(a => a.AgentId == user.Id && a.FarmerId == farmerId.Value, ct);
-            if (!assigned)
-                return (false, "Not authorized to access this farmer.", null, null);
+            if (access.Status == FarmerAccessStatus.NotAssigned)
+                return (false, FarmerAccessService.NotAssignedMessage, null, null);
 
             return (true, "", farmerId.Value, new AppActorContext(user.Id, user.FullName, user.Role, farmerId.Value));
         }

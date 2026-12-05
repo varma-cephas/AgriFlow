@@ -1,4 +1,5 @@
 ﻿using backend.Models.Agent;
+using backend.Models.Auth;
 
 namespace backend.Services.Interfaces
 {
@@ -41,8 +42,10 @@ namespace backend.Services.Interfaces
 
         Task<(bool Success, string Message)> RejectFarmVisitAsync(
             int agentUserId, int visitId, RejectFarmVisitRequest req, CancellationToken ct = default);
-        Task<(bool Success, string Message, RegisterNonDigitalFarmerResponse? Data)> RegisterNonDigitalFarmerAsync(
+        Task<(RegistrationOutcome Outcome, string Message, RegisterNonDigitalFarmerResponse? Data)> RegisterNonDigitalFarmerAsync(
     int agentUserId, RegisterNonDigitalFarmerRequest req, CancellationToken ct = default);
+        Task<(ProxyCheckOutcome Access, AgentFarmerSummaryResponse? Data)> GetFarmerSummaryAsync(
+            int agentUserId, int farmerId, CancellationToken ct = default);
         Task<List<AgentAuditLogItemDto>> GetAgentAuditLogsAsync(
             int agentUserId,
             string? search = null,

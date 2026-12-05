@@ -1,4 +1,5 @@
 using backend.Models.Harvest;
+using backend.Services;
 using backend.Services.Interfaces;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
@@ -86,7 +87,8 @@ public sealed class HarvestController(IHarvestService harvestService) : Controll
         if (message.Contains("not found", StringComparison.OrdinalIgnoreCase) ||
             message.Contains("inactive", StringComparison.OrdinalIgnoreCase))
             error = NotFound(new { message });
-        else if (message.Contains("Not authorized", StringComparison.OrdinalIgnoreCase))
+        else if (message == FarmerAccessService.NotAssignedMessage ||
+                 message.Contains("Not authorized", StringComparison.OrdinalIgnoreCase))
             error = StatusCode(StatusCodes.Status403Forbidden, new { message });
         else
             error = BadRequest(new { message });

@@ -1,6 +1,7 @@
 using backend.Data;
 using backend.Data.Entities;
 using backend.Models.Farmer;
+using backend.Services.Interfaces;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.EntityFrameworkCore;
@@ -11,16 +12,15 @@ namespace backend.Controllers;
 [ApiController]
 [Authorize(Roles = "Farmer,Agent")]
 [Route("api/farmer/orders")]
-public class FarmerOrdersController(AppDbContext db) : ControllerBase
+public class FarmerOrdersController(AppDbContext db, IFarmerAccessService farmerAccess) : ControllerBase
 {
     private static readonly string[] OrderStatuses = ["Reserved", "Placed", "Confirmed", "Dispatched", "Delivered", "Cancelled"];
 
     [HttpGet]
     public async Task<IActionResult> GetOrders([FromQuery] string? status, [FromQuery] int? farmerId, CancellationToken ct)
     {
-        var target = await ResolveFarmerId(farmerId, ct);
-        if (target is null) return Unauthorized();
-        if (target.Value == 0) return Forbid();
+        var (target, accessError) = await this.ResolveFarmerAsync(farmerAccess, farmerId, ct);
+        if (accessError is not null) return accessError;
 
         if (!string.IsNullOrWhiteSpace(status) && !string.Equals(status, "ToConfirm", StringComparison.OrdinalIgnoreCase) &&
             !OrderStatuses.Contains(status, StringComparer.OrdinalIgnoreCase))
@@ -31,7 +31,7 @@ public class FarmerOrdersController(AppDbContext db) : ControllerBase
                     join order in db.Orders.AsNoTracking() on item.OrderId equals order.Id
                     join business in db.BuyerBusinesses.AsNoTracking() on order.BuyerBusinessId equals business.Id
                     join crop in db.Crops.AsNoTracking() on listing.CropId equals crop.Id
-                    where listing.FarmerId == target.Value
+                    where listing.FarmerId == target
                     select new { item, listing, order, business, crop };
 
         if (string.Equals(status, "ToConfirm", StringComparison.OrdinalIgnoreCase))
@@ -61,7 +61,7 @@ public class FarmerOrdersController(AppDbContext db) : ControllerBase
         var all = await (from item in db.OrderItems.AsNoTracking()
                          join listing in db.Listings.AsNoTracking() on item.ListingId equals listing.Id
                          join order in db.Orders.AsNoTracking() on item.OrderId equals order.Id
-                         where listing.FarmerId == target.Value
+                         where listing.FarmerId == target
                          select new { item, order }).ToListAsync(ct);
         var monthStart = new DateTime(DateTime.UtcNow.Year, DateTime.UtcNow.Month, 1, 0, 0, 0, DateTimeKind.Utc);
 
@@ -98,15 +98,14 @@ public class FarmerOrdersController(AppDbContext db) : ControllerBase
     [HttpPost("{itemId:int}/confirm")]
     public async Task<IActionResult> Confirm(int itemId, [FromQuery] int? farmerId, [FromBody] ConfirmFarmerOrderRequest request, CancellationToken ct)
     {
-        var actor = await ResolveFarmerId(farmerId, ct);
-        if (actor is null) return Unauthorized();
-        if (actor.Value == 0) return Forbid();
+        var (actor, accessError) = await this.ResolveFarmerAsync(farmerAccess, farmerId, ct);
+        if (accessError is not null) return accessError;
         if (!ModelState.IsValid || request.DeliveryDate is null || request.DeliveryDate.Value.Date < DateTime.UtcNow.Date)
             return BadRequest(new { message = "A valid quantity and today-or-later delivery date are required." });
 
         var item = await db.OrderItems.FirstOrDefaultAsync(i => i.Id == itemId, ct);
         if (item is null) return NotFound();
-        var listing = await db.Listings.FirstOrDefaultAsync(l => l.Id == item.ListingId && l.FarmerId == actor.Value, ct);
+        var listing = await db.Listings.FirstOrDefaultAsync(l => l.Id == item.ListingId && l.FarmerId == actor, ct);
         if (listing is null) return Forbid();
         var order = await db.Orders.FirstAsync(o => o.Id == item.OrderId, ct);
         if (item.Status != "Placed" && item.Status != "Reserved") return Conflict(new { message = "Only placed or reserved orders can be confirmed." });
@@ -122,7 +121,7 @@ public class FarmerOrdersController(AppDbContext db) : ControllerBase
         order.DeliveryDate = DateOnly.FromDateTime(request.DeliveryDate.Value);
         order.TotalAmount = await RecalculateOrderTotal(order.Id, ct);
         order.Status = "Confirmed";
-        AddAudit(GetUserId()!.Value, actor.Value, itemId, "FarmerOrderConfirmed", $"Confirmed {request.QuantityToSupply} of {item.QtyRequested}; returned {returned} to listing.");
+        AddAudit(GetUserId()!.Value, actor, itemId, "FarmerOrderConfirmed", $"Confirmed {request.QuantityToSupply} of {item.QtyRequested}; returned {returned} to listing.");
         await db.SaveChangesAsync(ct);
         await tx.CommitAsync(ct);
         return Ok(new { itemId, status = item.Status, qtyConfirmed = item.QtyConfirmed, deliveryDate = order.DeliveryDate, orderTotalRwf = order.TotalAmount });
@@ -131,14 +130,13 @@ public class FarmerOrdersController(AppDbContext db) : ControllerBase
     [HttpPost("{itemId:int}/dispatch")]
     public async Task<IActionResult> Dispatch(int itemId, [FromQuery] int? farmerId, [FromBody] DispatchFarmerOrderRequest? request, CancellationToken ct)
     {
-        var actor = await ResolveFarmerId(farmerId, ct);
-        if (actor is null) return Unauthorized();
-        if (actor.Value == 0) return Forbid();
+        var (actor, accessError) = await this.ResolveFarmerAsync(farmerAccess, farmerId, ct);
+        if (accessError is not null) return accessError;
         var item = await db.OrderItems.FirstOrDefaultAsync(i => i.Id == itemId, ct);
         if (item is null) return NotFound();
         var listing = await db.Listings.AsNoTracking().FirstOrDefaultAsync(l => l.Id == item.ListingId, ct);
         if (listing is null) return NotFound();
-        if (listing.FarmerId != actor.Value) return Forbid();
+        if (listing.FarmerId != actor) return Forbid();
         if (item.Status != "Confirmed") return Conflict(new { message = "Only confirmed orders can be dispatched." });
 
         await using var tx = await db.Database.BeginTransactionAsync(ct);
@@ -149,7 +147,7 @@ public class FarmerOrdersController(AppDbContext db) : ControllerBase
         item.DispatchedAt = DateTime.UtcNow;
         order.Status = "Dispatched";
         order.UpdatedAt = DateTime.UtcNow;
-        AddAudit(GetUserId()!.Value, actor.Value, itemId, "FarmerOrderDispatched", "Order item dispatched.");
+        AddAudit(GetUserId()!.Value, actor, itemId, "FarmerOrderDispatched", "Order item dispatched.");
         await db.SaveChangesAsync(ct);
         await tx.CommitAsync(ct);
         return Ok(new { itemId, status = item.Status, qtyDispatched = item.QtyDispatched, dispatchedAt = item.DispatchedAt, vehicleInfo = item.VehicleInfo });
@@ -158,13 +156,12 @@ public class FarmerOrdersController(AppDbContext db) : ControllerBase
     [HttpPost("{itemId:int}/cancel")]
     public async Task<IActionResult> Cancel(int itemId, [FromQuery] int? farmerId, [FromBody] CancelFarmerOrderRequest request, CancellationToken ct)
     {
-        var actor = await ResolveFarmerId(farmerId, ct);
-        if (actor is null) return Unauthorized();
-        if (actor.Value == 0) return Forbid();
+        var (actor, accessError) = await this.ResolveFarmerAsync(farmerAccess, farmerId, ct);
+        if (accessError is not null) return accessError;
         if (!ModelState.IsValid || string.IsNullOrWhiteSpace(request.Reason)) return BadRequest(new { message = "A cancellation reason is required." });
         var item = await db.OrderItems.FirstOrDefaultAsync(i => i.Id == itemId, ct);
         if (item is null) return NotFound();
-        var listing = await db.Listings.FirstOrDefaultAsync(l => l.Id == item.ListingId && l.FarmerId == actor.Value, ct);
+        var listing = await db.Listings.FirstOrDefaultAsync(l => l.Id == item.ListingId && l.FarmerId == actor, ct);
         if (listing is null) return Forbid();
         if (item.Status == "Dispatched" || item.Status == "Delivered" || item.Status == "Cancelled") return Conflict(new { message = "This order cannot be cancelled after dispatch." });
 
@@ -180,19 +177,10 @@ public class FarmerOrdersController(AppDbContext db) : ControllerBase
         order.CancelReason = request.Reason.Trim();
         order.CancelledByUserId = GetUserId();
         order.TotalAmount = await RecalculateOrderTotal(order.Id, ct);
-        AddAudit(GetUserId()!.Value, actor.Value, itemId, "FarmerOrderCancelled", request.Reason.Trim());
+        AddAudit(GetUserId()!.Value, actor, itemId, "FarmerOrderCancelled", request.Reason.Trim());
         await db.SaveChangesAsync(ct);
         await tx.CommitAsync(ct);
         return Ok(new { itemId, status = item.Status, returnedQty = quantityToReturn });
-    }
-
-    private async Task<int?> ResolveFarmerId(int? requestedFarmerId, CancellationToken ct)
-    {
-        var userId = GetUserId();
-        if (userId is null) return null;
-        if (User.IsInRole("Farmer")) return requestedFarmerId is null || requestedFarmerId == userId ? userId : 0;
-        if (!User.IsInRole("Agent") || requestedFarmerId is null) return 0;
-        return await db.AgentFarmerAssignments.AnyAsync(a => a.AgentId == userId && a.FarmerId == requestedFarmerId, ct) ? requestedFarmerId : 0;
     }
 
     private async Task<decimal> RecalculateOrderTotal(int orderId, CancellationToken ct) =>

@@ -1,13 +1,14 @@
 ﻿using backend.Data;
 using backend.Models.Agent;
+using backend.Models.Auth;
 using backend.Services.Interfaces;
+using Microsoft.Data.SqlClient;
 using Microsoft.EntityFrameworkCore;
 using System.Security.Cryptography;
-using System.Text;
 
 namespace backend.Services
 {
-    public class AgentService(AppDbContext db) : IAgentService
+    public class AgentService(AppDbContext db, IFarmerAccessService farmerAccess, INationalIdProtector nidProtector) : IAgentService
     {
         private const decimal LowSeedThreshold = 10m;
 
@@ -330,23 +331,65 @@ namespace backend.Services
             }).ToList();
         }
 
+        // Shared check: refusals are written to audit_log as Blocked by FarmerAccessService
         private async Task<ProxyCheckOutcome> VerifyFarmerAssignmentAsync(int agentUserId, int farmerId, CancellationToken ct)
         {
-            var farmer = await db.FarmerProfiles
+            var access = await farmerAccess.CheckAgentAccessAsync(agentUserId, farmerId, ct);
+            return access.Status switch
+            {
+                FarmerAccessStatus.Allowed => new ProxyCheckOutcome(ProxyAccessResult.Allowed, access.FarmerName),
+                FarmerAccessStatus.FarmerNotFound => new ProxyCheckOutcome(ProxyAccessResult.FarmerNotFound),
+                _ => new ProxyCheckOutcome(ProxyAccessResult.NotAssigned, access.FarmerName)
+            };
+        }
+
+        public async Task<(ProxyCheckOutcome Access, AgentFarmerSummaryResponse? Data)> GetFarmerSummaryAsync(
+            int agentUserId, int farmerId, CancellationToken ct = default)
+        {
+            var access = await VerifyFarmerAssignmentAsync(agentUserId, farmerId, ct);
+            if (access.Status != ProxyAccessResult.Allowed)
+                return (access, null);
+
+            var profile = await db.FarmerProfiles
                 .AsNoTracking()
                 .Include(fp => fp.User)
-                .FirstOrDefaultAsync(fp => fp.UserId == farmerId, ct);
+                .FirstAsync(fp => fp.UserId == farmerId, ct);
 
-            if (farmer is null)
-                return new ProxyCheckOutcome(ProxyAccessResult.FarmerNotFound);
-
-            var isAssigned = await db.AgentFarmerAssignments
+            var activeBatches = await db.PlantingBatches
                 .AsNoTracking()
-                .AnyAsync(a => a.AgentId == agentUserId && a.FarmerId == farmerId, ct);
+                .Where(b => b.FarmerId == farmerId && b.Status == "Active")
+                .Include(b => b.SeedStock)
+                    .ThenInclude(s => s.Crop)
+                .OrderBy(b => b.PredictedHarvestDate)
+                .ToListAsync(ct);
 
-            return isAssigned
-                ? new ProxyCheckOutcome(ProxyAccessResult.Allowed, farmer.User.FullName)
-                : new ProxyCheckOutcome(ProxyAccessResult.NotAssigned, farmer.User.FullName);
+            var lowSeedCount = await db.SeedStocks
+                .CountAsync(s => s.FarmerId == farmerId && s.Quantity <= LowSeedThreshold, ct);
+
+            var ordersToConfirm = await db.OrderItems
+                .CountAsync(oi => oi.Listing.FarmerId == farmerId && oi.Status == "Placed", ct);
+
+            var next = activeBatches.FirstOrDefault();
+            var nextHarvest = next is null
+                ? null
+                : new NextHarvestDto(
+                    BatchId: next.Id,
+                    BatchCode: next.BatchCode,
+                    CropName: next.SeedStock.Crop.Name,
+                    Variety: next.SeedStock.Variety,
+                    PredictedHarvestDate: next.PredictedHarvestDate.ToString("yyyy-MM-dd"));
+
+            return (access, new AgentFarmerSummaryResponse(
+                FarmerId: farmerId,
+                FullName: profile.User.FullName,
+                FarmName: profile.FarmName,
+                District: profile.District,
+                Phone: profile.User.Phone,
+                VerificationStatus: profile.VerificationStatus,
+                ActiveBatchesCount: activeBatches.Count,
+                LowSeedCount: lowSeedCount,
+                OrdersToConfirmCount: ordersToConfirm,
+                NextHarvest: nextHarvest));
         }
 
         public async Task<(ProxyCheckOutcome Access, FarmerSeedStockWorkspaceResponse? Data)> GetFarmerSeedStockAsync(
@@ -781,11 +824,11 @@ namespace backend.Services
         }
 
 
-        public async Task<(bool Success, string Message, RegisterNonDigitalFarmerResponse? Data)> RegisterNonDigitalFarmerAsync(
+        public async Task<(RegistrationOutcome Outcome, string Message, RegisterNonDigitalFarmerResponse? Data)> RegisterNonDigitalFarmerAsync(
         int agentUserId, RegisterNonDigitalFarmerRequest req, CancellationToken ct = default)
         {
             if (!req.ConsentConfirmed)
-                return (false, "In-person farmer consent is required before registering.", null);
+                return (RegistrationOutcome.Invalid, "In-person farmer consent is required before registering.", null);
 
             var fullName = req.FullName.Trim();
             var village = req.Village.Trim();
@@ -799,101 +842,122 @@ namespace backend.Services
             {
                 var phoneExists = await db.Users.AnyAsync(u => u.Phone == phone, ct);
                 if (phoneExists)
-                    return (false, "A user with this phone number already exists.", null);
+                    return (RegistrationOutcome.Invalid, "A user with this phone number already exists.", null);
             }
+
+            // Real National ID and land UPI, protected exactly like self-registration
+            var landUpi = req.LandUpi.Trim();
+            byte[] nidEncrypted, nidHash;
+            string nidMasked;
+            try
+            {
+                (nidEncrypted, nidHash, nidMasked) = nidProtector.Protect(req.NationalId);
+            }
+            catch (ArgumentException ex)
+            {
+                return (RegistrationOutcome.Invalid, ex.Message, null);
+            }
+
+            if (await db.FarmerProfiles.AnyAsync(f => f.NationalIdHash == nidHash, ct))
+                return (RegistrationOutcome.Conflict, "This National ID is already registered to another farmer.", null);
+
+            if (await db.FarmerProfiles.AnyAsync(f => f.LandUpi == landUpi, ct))
+                return (RegistrationOutcome.Conflict, "This Land UPI is already registered.", null);
 
             var now = DateTime.UtcNow;
             var uniqueToken = Guid.NewGuid().ToString("N");
             var placeholderEmail = $"nondigital.{uniqueToken[..12]}@agriflow.local";
             var placeholderHash = Convert.ToBase64String(RandomNumberGenerator.GetBytes(32));
 
-            // Unique synthetic NID hash & UPI for non-digital field onboarding
-            var syntheticNidRaw = $"ND-{uniqueToken}";
-            var nidHash = SHA256.HashData(Encoding.UTF8.GetBytes(syntheticNidRaw));
-            var nidEncrypted = RandomNumberGenerator.GetBytes(32);
-            var syntheticUpi = $"ND/{district.ToUpperInvariant()[..Math.Min(3, district.Length)]}/{uniqueToken[..8].ToUpperInvariant()}";
-
             decimal? farmSizeHa = req.FarmSizeAcres is > 0
                 ? Math.Round(req.FarmSizeAcres.Value * 0.404686m, 2)
                 : null;
 
             await using var tx = await db.Database.BeginTransactionAsync(ct);
-
-            var user = new Data.Entities.AppUser
+            try
             {
-                FullName = fullName,
-                Email = placeholderEmail,
-                Phone = phone,
-                PasswordHash = placeholderHash,
-                Role = "Farmer",
-                IsActive = true,
-                CreatedAt = now
-            };
+                var user = new Data.Entities.AppUser
+                {
+                    FullName = fullName,
+                    Email = placeholderEmail,
+                    Phone = phone,
+                    PasswordHash = placeholderHash,
+                    Role = "Farmer",
+                    IsActive = true,
+                    CreatedAt = now
+                };
 
-            db.Users.Add(user);
-            await db.SaveChangesAsync(ct);
+                db.Users.Add(user);
+                await db.SaveChangesAsync(ct);
 
-            var profile = new Data.Entities.FarmerProfile
+                var profile = new Data.Entities.FarmerProfile
+                {
+                    UserId = user.Id,
+                    FarmName = farmName,
+                    NationalIdEncrypted = nidEncrypted,
+                    NationalIdHash = nidHash,
+                    NationalIdMasked = nidMasked,
+                    LandUpi = landUpi,
+                    Province = province,
+                    District = district,
+                    Sector = village,
+                    Cell = village,
+                    Village = village,
+                    MainCrops = "Mixed crops",
+                    FarmSizeHa = farmSizeHa,
+                    PreferredLanguage = language,
+                    VerificationStatus = "Verified",
+                    VerifiedByUserId = agentUserId,
+                    VerifiedAt = now,
+                    RegisteredByAgentId = agentUserId,
+                    CreatedAt = now
+                };
+
+                db.FarmerProfiles.Add(profile);
+                await db.SaveChangesAsync(ct);
+
+                db.AgentFarmerAssignments.Add(new Data.Entities.AgentFarmerAssignment
+                {
+                    AgentId = agentUserId,
+                    FarmerId = user.Id,
+                    AssignedByUserId = null,
+                    AssignedAt = now,
+                    ConsentRecordedAt = now,
+                    ConsentPlace = $"{village}, {district}"
+                });
+
+                db.AuditLogs.Add(new Data.Entities.AuditLog
+                {
+                    ActorUserId = agentUserId,
+                    OnBehalfOfFarmerId = user.Id,
+                    Entity = "FarmerProfile",
+                    EntityId = user.Id.ToString(),
+                    Action = "RegisterNonDigitalFarmer",
+                    Summary = $"Registered non-digital farmer {fullName} ({farmName}, {district} · {village}) with in-person consent.",
+                    Result = "Success"
+                });
+
+                await db.SaveChangesAsync(ct);
+                await tx.CommitAsync(ct);
+
+                var firstName = fullName.Split(' ', StringSplitOptions.RemoveEmptyEntries).FirstOrDefault() ?? fullName;
+
+                var response = new RegisterNonDigitalFarmerResponse(
+                    FarmerId: user.Id,
+                    FullName: fullName,
+                    FirstName: firstName,
+                    FarmName: farmName,
+                    Message: $"{fullName} has been registered and assigned to you."
+                );
+
+                return (RegistrationOutcome.Success, response.Message, response);
+            }
+            catch (DbUpdateException ex) when (ex.InnerException is SqlException { Number: 2601 or 2627 })
             {
-                UserId = user.Id,
-                FarmName = farmName,
-                NationalIdEncrypted = nidEncrypted,
-                NationalIdHash = nidHash,
-                NationalIdMasked = "Non-digital (Agent Verified)",
-                LandUpi = syntheticUpi,
-                Province = province,
-                District = district,
-                Sector = village,
-                Cell = village,
-                Village = village,
-                MainCrops = "Mixed crops",
-                FarmSizeHa = farmSizeHa,
-                PreferredLanguage = language,
-                VerificationStatus = "Verified",
-                VerifiedByUserId = agentUserId,
-                VerifiedAt = now,
-                RegisteredByAgentId = agentUserId,
-                CreatedAt = now
-            };
-
-            db.FarmerProfiles.Add(profile);
-            await db.SaveChangesAsync(ct);
-
-            db.AgentFarmerAssignments.Add(new Data.Entities.AgentFarmerAssignment
-            {
-                AgentId = agentUserId,
-                FarmerId = user.Id,
-                AssignedByUserId = null,
-                AssignedAt = now,
-                ConsentRecordedAt = now,
-                ConsentPlace = $"{village}, {district}"
-            });
-
-            db.AuditLogs.Add(new Data.Entities.AuditLog
-            {
-                ActorUserId = agentUserId,
-                OnBehalfOfFarmerId = user.Id,
-                Entity = "FarmerProfile",
-                EntityId = user.Id.ToString(),
-                Action = "RegisterNonDigitalFarmer",
-                Summary = $"Registered non-digital farmer {fullName} ({farmName}, {district} · {village}) with in-person consent.",
-                Result = "Success"
-            });
-
-            await db.SaveChangesAsync(ct);
-            await tx.CommitAsync(ct);
-
-            var firstName = fullName.Split(' ', StringSplitOptions.RemoveEmptyEntries).FirstOrDefault() ?? fullName;
-
-            var response = new RegisterNonDigitalFarmerResponse(
-                FarmerId: user.Id,
-                FullName: fullName,
-                FirstName: firstName,
-                FarmName: farmName,
-                Message: $"{fullName} has been registered and assigned to you."
-            );
-
-            return (true, response.Message, response);
+                // Another request registered the same National ID or UPI at the same moment
+                await tx.RollbackAsync(ct);
+                return (RegistrationOutcome.Conflict, "Duplicate National ID or Land UPI detected.", null);
+            }
         }
 
         public async Task<List<AgentAuditLogItemDto>> GetAgentAuditLogsAsync(
