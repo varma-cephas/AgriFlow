@@ -178,6 +178,7 @@ CREATE TABLE planting_batch (
         ON DELETE NO ACTION,                          -- BR-1
     CONSTRAINT CK_pb_harvest CHECK (Status <> 'Harvested' OR (ActualYield IS NOT NULL AND HarvestDate IS NOT NULL))
 );
+CREATE INDEX IX_pb_farmer ON planting_batch(FarmerId, Status);              -- farmer's batches / dashboard
 
 
 /* ---------------------------------------------------------------------
@@ -211,6 +212,7 @@ CREATE TABLE listing (
     RowVer            ROWVERSION                      -- BR-9: two buyers can't take the same last units
 );
 CREATE INDEX IX_l_status ON listing(Status, CropId);
+CREATE INDEX IX_l_farmer ON listing(FarmerId, Status);                       -- farmer's listings / dashboard
 
 -- Buyers report a listing; admins review it (D5)
 CREATE TABLE listing_report (
@@ -276,7 +278,8 @@ CREATE TABLE order_item (
                                      OR QtyAccepted + QtyRejected <= ISNULL(QtyDispatched, QtyAccepted + QtyRejected)),
     CONSTRAINT CK_oi_nonneg   CHECK (ISNULL(QtyAccepted,0) >= 0 AND ISNULL(QtyRejected,0) >= 0)
 );
-CREATE INDEX IX_oi_listing ON order_item(ListingId, Status, ReservedAt);
+CREATE INDEX IX_oi_listing ON order_item(ListingId, Status, ReservedAt);   -- also covers (ListingId, Status)
+CREATE INDEX IX_oi_order ON order_item(OrderId);                             -- items of an order
 
 
 /* ---------------------------------------------------------------------

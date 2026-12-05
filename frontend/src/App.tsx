@@ -1,44 +1,51 @@
+import { lazy, Suspense } from 'react';
 import { BrowserRouter, Navigate, Route, Routes } from 'react-router-dom';
 import { AuthProvider } from './context/AuthContext';
 import { ProtectedRoute } from './components/ProtectedRoute';
-import { LoginPage } from './pages/auth/LoginPage';
-import { RegisterPage } from './pages/auth/RegisterPage';
-import { MfaVerifyPage } from './pages/auth/MfaVerifyPage';
-import { PendingVerificationPage } from './pages/auth/PendingVerificationPage';
-import { FarmerDashboard } from './pages/farmer/FarmerDashboard';
-import { FarmerListingsPage } from './pages/farmer/FarmerListings';
-import { FarmerOrdersPage } from './pages/farmer/FarmerOrders';
-import { FarmerWorkspace } from './pages/farmer/FarmerWorkspace';
-import { FarmerInvoicesPage } from './pages/farmer/FarmerInvoices';
-import { SeedStockPage } from './pages/farmer/SeedStockPage';
-import { PlantingBatchesPage } from './pages/farmer/PlantingBatchesPage';
-import { RecordPlantingPage } from './pages/farmer/RecordPlantingPage';
-import { BuyerDashboard } from './pages/buyer/BuyerDashboard';
-import { BuyerOrdersPage } from './pages/buyer/BuyerOrdersPage';
-import { BuyerOrderDetailsPage } from './pages/buyer/BuyerOrderDetailsPage';
-import { BuyerInvoicesPage } from './pages/buyer/BuyerInvoicesPage';
-import { InvoiceDocumentPage } from './pages/InvoiceDocumentPage';
-import { AgentDashboard } from './pages/agent/AgentDashboard';
-import { NotFoundPage } from './pages/NotFoundPage';
-import { AgentFarmerSeedStockPage } from './pages/agent/AgentFarmerSeedStockPage';
-import { AgentFarmVisitsPage } from './pages/agent/AgentVisitsFarmPage';
-import { AgentRegisterFarmerPage } from './pages/agent/AgentRegisterFarmerPage';
-import { AgentAuditLogPage } from './pages/agent/AgentAuditLogPage';
-import { AdminVerificationPage } from './pages/admin/AdminVerificationPage';
-import { AdminUsersPage } from './pages/admin/AdminUsersPage';
-import { AdminAssignmentsPage } from './pages/admin/AdminAssignmentsPage';
-import { AdminOrdersDisputesPage } from './pages/admin/AdminOrdersDisputesPage';
-import { AdminModerationPage } from './pages/admin/AdminModerationPage';
-import { AdminDashboardPage } from './pages/admin/AdminDashboardPage';
-import MarketplacePage from './pages/buyer/MarketplacePage';
-import { ListingDetailsPage } from './pages/buyer/ListingDetailsPage';
-import { AdminAuditLogsPage } from './pages/admin/AdminAuditLogsPage';
 
+// Each page is its own chunk, downloaded the first time it is opened (keeps the first load small)
+const LoginPage = lazy(() => import('./pages/auth/LoginPage').then(m => ({ default: m.LoginPage })));
+const RegisterPage = lazy(() => import('./pages/auth/RegisterPage').then(m => ({ default: m.RegisterPage })));
+const MfaVerifyPage = lazy(() => import('./pages/auth/MfaVerifyPage').then(m => ({ default: m.MfaVerifyPage })));
+const PendingVerificationPage = lazy(() => import('./pages/auth/PendingVerificationPage').then(m => ({ default: m.PendingVerificationPage })));
+const FarmerDashboard = lazy(() => import('./pages/farmer/FarmerDashboard').then(m => ({ default: m.FarmerDashboard })));
+const FarmerListingsPage = lazy(() => import('./pages/farmer/FarmerListings').then(m => ({ default: m.FarmerListingsPage })));
+const FarmerOrdersPage = lazy(() => import('./pages/farmer/FarmerOrders').then(m => ({ default: m.FarmerOrdersPage })));
+const FarmerWorkspace = lazy(() => import('./pages/farmer/FarmerWorkspace').then(m => ({ default: m.FarmerWorkspace })));
+const FarmerInvoicesPage = lazy(() => import('./pages/farmer/FarmerInvoices').then(m => ({ default: m.FarmerInvoicesPage })));
+const SeedStockPage = lazy(() => import('./pages/farmer/SeedStockPage').then(m => ({ default: m.SeedStockPage })));
+const PlantingBatchesPage = lazy(() => import('./pages/farmer/PlantingBatchesPage').then(m => ({ default: m.PlantingBatchesPage })));
+const RecordPlantingPage = lazy(() => import('./pages/farmer/RecordPlantingPage').then(m => ({ default: m.RecordPlantingPage })));
+const BuyerDashboard = lazy(() => import('./pages/buyer/BuyerDashboard').then(m => ({ default: m.BuyerDashboard })));
+const BuyerOrdersPage = lazy(() => import('./pages/buyer/BuyerOrdersPage').then(m => ({ default: m.BuyerOrdersPage })));
+const BuyerOrderDetailsPage = lazy(() => import('./pages/buyer/BuyerOrderDetailsPage').then(m => ({ default: m.BuyerOrderDetailsPage })));
+const BuyerInvoicesPage = lazy(() => import('./pages/buyer/BuyerInvoicesPage').then(m => ({ default: m.BuyerInvoicesPage })));
+const InvoiceDocumentPage = lazy(() => import('./pages/InvoiceDocumentPage').then(m => ({ default: m.InvoiceDocumentPage })));
+const AgentDashboard = lazy(() => import('./pages/agent/AgentDashboard').then(m => ({ default: m.AgentDashboard })));
+const NotFoundPage = lazy(() => import('./pages/NotFoundPage').then(m => ({ default: m.NotFoundPage })));
+const AgentFarmerSeedStockPage = lazy(() => import('./pages/agent/AgentFarmerSeedStockPage').then(m => ({ default: m.AgentFarmerSeedStockPage })));
+const AgentFarmVisitsPage = lazy(() => import('./pages/agent/AgentVisitsFarmPage').then(m => ({ default: m.AgentFarmVisitsPage })));
+const AgentRegisterFarmerPage = lazy(() => import('./pages/agent/AgentRegisterFarmerPage').then(m => ({ default: m.AgentRegisterFarmerPage })));
+const AgentAuditLogPage = lazy(() => import('./pages/agent/AgentAuditLogPage').then(m => ({ default: m.AgentAuditLogPage })));
+const AdminVerificationPage = lazy(() => import('./pages/admin/AdminVerificationPage').then(m => ({ default: m.AdminVerificationPage })));
+const AdminUsersPage = lazy(() => import('./pages/admin/AdminUsersPage').then(m => ({ default: m.AdminUsersPage })));
+const AdminAssignmentsPage = lazy(() => import('./pages/admin/AdminAssignmentsPage').then(m => ({ default: m.AdminAssignmentsPage })));
+const AdminOrdersDisputesPage = lazy(() => import('./pages/admin/AdminOrdersDisputesPage').then(m => ({ default: m.AdminOrdersDisputesPage })));
+const AdminModerationPage = lazy(() => import('./pages/admin/AdminModerationPage').then(m => ({ default: m.AdminModerationPage })));
+const AdminDashboardPage = lazy(() => import('./pages/admin/AdminDashboardPage').then(m => ({ default: m.AdminDashboardPage })));
+const MarketplacePage = lazy(() => import('./pages/buyer/MarketplacePage'));
+const ListingDetailsPage = lazy(() => import('./pages/buyer/ListingDetailsPage').then(m => ({ default: m.ListingDetailsPage })));
+const AdminAuditLogsPage = lazy(() => import('./pages/admin/AdminAuditLogsPage').then(m => ({ default: m.AdminAuditLogsPage })));
+
+function PageLoading() {
+  return <p role="status" className="p-8 text-center text-sm text-[#526458]">Loading…</p>;
+}
 
 export function App() {
   return (
     <AuthProvider>
       <BrowserRouter>
+        <Suspense fallback={<PageLoading />}>
         <Routes>
           <Route path="/" element={<Navigate to="/login" replace />} />
           <Route path="/login" element={<LoginPage />} />
@@ -241,6 +248,7 @@ export function App() {
 
           <Route path="*" element={<NotFoundPage />} />
         </Routes>
+        </Suspense>
       </BrowserRouter>
     </AuthProvider>
   );
