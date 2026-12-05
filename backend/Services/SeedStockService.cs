@@ -4,10 +4,11 @@ using backend.Models.SeedStock;
 using backend.Services.Interfaces;
 using Microsoft.Data.SqlClient;
 using Microsoft.EntityFrameworkCore;
+using Microsoft.EntityFrameworkCore.Storage;
 
 namespace backend.Services
 {
-    public class SeedStockService(AppDbContext db, IConfiguration config, ILogger<SeedStockService> logger, IFarmerAccessService farmerAccess) : ISeedStockService
+    public class SeedStockService(AppDbContext db, ILogger<SeedStockService> logger, IFarmerAccessService farmerAccess) : ISeedStockService
     {
         private const decimal LowStockThreshold = 10m;
         private const int VarietyMaxLength = 80;
@@ -191,11 +192,10 @@ namespace backend.Services
             if (existingDuplicate)
                 return (false, "A seed stock with this farmer, crop, and variety combination already exists.", null);
 
-            var connString = config.GetConnectionString("DefaultConnection");
-            using var connection = new SqlConnection(connString);
-            await connection.OpenAsync(ct);
-
-            using var transaction = connection.BeginTransaction();
+            // Same connection and transaction as AppDbContext, so the SQL below and EF share one database.
+            await using var dbTransaction = await db.Database.BeginTransactionAsync(ct);
+            var connection = (SqlConnection)db.Database.GetDbConnection();
+            var transaction = (SqlTransaction)dbTransaction.GetDbTransaction();
             try
             {
                 var now = DateTime.UtcNow;
@@ -238,7 +238,7 @@ namespace backend.Services
 
                 await insertAuditCmd.ExecuteNonQueryAsync(ct);
 
-                transaction.Commit();
+                dbTransaction.Commit();
 
                 var crop = await db.Crops
                     .AsNoTracking()
@@ -265,13 +265,9 @@ namespace backend.Services
             }
             catch (Exception ex)
             {
-                transaction.Rollback();
+                dbTransaction.Rollback();
                 logger.LogError(ex, "Failed to create seed stock for farmer {FarmerId}", farmerId);
                 return (false, "Seed stock could not be saved. Please try again.", null);
-            }
-            finally
-            {
-                connection.Close();
             }
         }
 
@@ -336,11 +332,10 @@ namespace backend.Services
                     return (false, "A seed stock with this farmer, crop, and variety combination already exists.", null);
             }
 
-            var connString = config.GetConnectionString("DefaultConnection");
-            using var connection = new SqlConnection(connString);
-            await connection.OpenAsync(ct);
-
-            using var transaction = connection.BeginTransaction();
+            // Same connection and transaction as AppDbContext, so the SQL below and EF share one database.
+            await using var dbTransaction = await db.Database.BeginTransactionAsync(ct);
+            var connection = (SqlConnection)db.Database.GetDbConnection();
+            var transaction = (SqlTransaction)dbTransaction.GetDbTransaction();
             try
             {
                 var now = DateTime.UtcNow;
@@ -382,7 +377,7 @@ namespace backend.Services
 
                 await insertAuditCmd.ExecuteNonQueryAsync(ct);
 
-                transaction.Commit();
+                dbTransaction.Commit();
 
                 var crop = await db.Crops
                     .AsNoTracking()
@@ -413,13 +408,9 @@ namespace backend.Services
             }
             catch (Exception ex)
             {
-                transaction.Rollback();
+                dbTransaction.Rollback();
                 logger.LogError(ex, "Failed to update seed stock {SeedStockId} for farmer {FarmerId}", id, farmerId);
                 return (false, "Seed stock could not be saved. Please try again.", null);
-            }
-            finally
-            {
-                connection.Close();
             }
         }
 
@@ -442,11 +433,10 @@ namespace backend.Services
                 return (false, $"This seed stock is used by {batchCount} planting batch(es) and can't be deleted.", batchCount);
             }
 
-            var connString = config.GetConnectionString("DefaultConnection");
-            using var connection = new SqlConnection(connString);
-            await connection.OpenAsync(ct);
-
-            using var transaction = connection.BeginTransaction();
+            // Same connection and transaction as AppDbContext, so the SQL below and EF share one database.
+            await using var dbTransaction = await db.Database.BeginTransactionAsync(ct);
+            var connection = (SqlConnection)db.Database.GetDbConnection();
+            var transaction = (SqlTransaction)dbTransaction.GetDbTransaction();
             try
             {
                 var now = DateTime.UtcNow;
@@ -460,7 +450,7 @@ namespace backend.Services
                 var affectedRows = await deleteSeedStockCmd.ExecuteNonQueryAsync(ct);
                 if (affectedRows != 1)
                 {
-                    transaction.Rollback();
+                    dbTransaction.Rollback();
                     return (false, "Seed stock not found.", null);
                 }
 
@@ -490,13 +480,13 @@ namespace backend.Services
 
                 await insertAuditCmd.ExecuteNonQueryAsync(ct);
 
-                transaction.Commit();
+                dbTransaction.Commit();
 
                 return (true, "Seed stock deleted successfully.", null);
             }
             catch (SqlException sqlEx)
             {
-                transaction.Rollback();
+                dbTransaction.Rollback();
                 if (sqlEx.Number == 547)
                 {
                     var actualBatchCount = await db.PlantingBatches
@@ -515,13 +505,9 @@ namespace backend.Services
             }
             catch (Exception ex)
             {
-                transaction.Rollback();
+                dbTransaction.Rollback();
                 logger.LogError(ex, "Failed to delete seed stock {SeedStockId} for farmer {FarmerId}", id, farmerId);
                 return (false, "Error deleting seed stock.", null);
-            }
-            finally
-            {
-                connection.Close();
             }
         }
 

@@ -1,6 +1,7 @@
 using System.Net;
 using System.Net.Http.Json;
 using backend.Models.PlantingBatch;
+using backend.Models.SeedStock;
 using Microsoft.EntityFrameworkCore;
 using tests.Infrastructure;
 
@@ -60,6 +61,32 @@ namespace tests.Integration.Sql
             await FarmScenario.ExpectAsync(response, HttpStatusCode.Conflict);
             await using var db = fx.CreateDbContext();
             Assert.True(await db.SeedStocks.AnyAsync(s => s.Id == seedId));
+        }
+
+        [SkippableFact]
+        public async Task EditingAndDeletingSeedStock_SavesInTheDatabase_WithAuditRows()
+        {
+            fx.SkipIfNoDocker();
+            var farmer = await fx.SignIn.ClientForAsync(FarmScenario.Farmer);
+            var seedId = await FarmScenario.CreateSeedStockAsync(farmer, 10m);
+            await using var db = fx.CreateDbContext();
+            var variety = await db.SeedStocks.Where(s => s.Id == seedId).Select(s => s.Variety).SingleAsync();
+
+            var update = await farmer.PutAsJsonAsync($"/api/seed-stock/{seedId}",
+                new UpdateSeedStockRequest(null, null, variety, 7.5m, "kg", "Other supplier"));
+
+            await FarmScenario.ExpectAsync(update, HttpStatusCode.OK);
+            Assert.Equal(7.5m, await db.SeedStocks.Where(s => s.Id == seedId).Select(s => s.Quantity).SingleAsync());
+
+            var delete = await farmer.DeleteAsync($"/api/seed-stock/{seedId}");
+
+            await FarmScenario.ExpectAsync(delete, HttpStatusCode.NoContent);
+            Assert.False(await db.SeedStocks.AnyAsync(s => s.Id == seedId));
+            var actions = await db.AuditLogs.Where(a => a.Entity == "SeedStock" && a.EntityId == seedId.ToString())
+                .Select(a => a.Action).ToListAsync();
+            Assert.Contains("Created seed stock", actions);
+            Assert.Contains("Updated seed stock", actions);
+            Assert.Contains("Deleted seed stock", actions);
         }
     }
 }
