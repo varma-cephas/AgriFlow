@@ -1,0 +1,125 @@
+name: Deploy backend
+
+# Runs after "AgriFlow CI" succeeds for a push to main, or by hand from the Actions tab.
+# Needs repository variables: AWS_REGION, AWS_DEPLOY_ROLE_ARN, ECR_REPOSITORY, EC2_INSTANCE_ID.
+# The AWS role only trusts the main branch, so other branches can't deploy.
+on:
+  workflow_run:
+    workflows: ["AgriFlow CI"]
+    types: [completed]
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  id-token: write   # sign in to AWS with OIDC (no stored AWS keys)
+  contents: read
+
+concurrency:
+  group: deploy-backend
+  cancel-in-progress: false
+
+jobs:
+  deploy:
+    name: Build image and deploy to EC2
+    if: >
+      github.event_name == 'workflow_dispatch' ||
+      (github.event.workflow_run.conclusion == 'success' && github.event.workflow_run.event == 'push')
+    runs-on: ubuntu-latest
+    env:
+      COMMIT: ${{ github.event.workflow_run.head_sha || github.sha }}
+
+    steps:
+      - name: Check repository variables
+        env:
+          AWS_REGION: ${{ vars.AWS_REGION }}
+          AWS_DEPLOY_ROLE_ARN: ${{ vars.AWS_DEPLOY_ROLE_ARN }}
+          ECR_REPOSITORY: ${{ vars.ECR_REPOSITORY }}
+          EC2_INSTANCE_ID: ${{ vars.EC2_INSTANCE_ID }}
+        run: |
+          missing=""
+          for v in AWS_REGION AWS_DEPLOY_ROLE_ARN ECR_REPOSITORY EC2_INSTANCE_ID; do
+            [ -n "${!v}" ] || missing="$missing $v"
+          done
+          if [ -n "$missing" ]; then
+            echo "::error::Missing repository variables:$missing (Settings > Secrets and variables > Actions > Variables)"
+            exit 1
+          fi
+
+      - name: Checkout the commit CI tested
+        uses: actions/checkout@v4
+        with:
+          ref: ${{ env.COMMIT }}
+
+      - name: Sign in to AWS
+        uses: aws-actions/configure-aws-credentials@v4
+        with:
+          role-to-assume: ${{ vars.AWS_DEPLOY_ROLE_ARN }}
+          aws-region: ${{ vars.AWS_REGION }}
+
+      - name: Sign in to ECR
+        id: ecr
+        uses: aws-actions/amazon-ecr-login@v2
+
+      - name: Build and push the image
+        id: image
+        run: |
+          IMAGE="${{ steps.ecr.outputs.registry }}/${{ vars.ECR_REPOSITORY }}:${COMMIT}"
+          docker build -f backend/Dockerfile -t "$IMAGE" .
+          docker push "$IMAGE"
+          echo "ref=$IMAGE" >> "$GITHUB_OUTPUT"
+
+      - name: Deploy on the EC2 server (SSM)
+        env:
+          IMAGE: ${{ steps.image.outputs.ref }}
+          INSTANCE: ${{ vars.EC2_INSTANCE_ID }}
+        run: |
+          # Commands run as root on the server: pull the image, unpack /deploy, run deploy.sh
+          params=$(jq -n --arg image "$IMAGE" --arg region "${{ vars.AWS_REGION }}" '{commands: [
+            "set -eu",
+            "IMAGE=\($image)",
+            "aws ecr get-login-password --region \($region) | docker login --username AWS --password-stdin ${IMAGE%%/*}",
+            "docker pull $IMAGE",
+            "cid=$(docker create $IMAGE)",
+            "rm -rf /opt/agriflow/release.new",
+            "docker cp $cid:/deploy /opt/agriflow/release.new",
+            "docker rm $cid >/dev/null",
+            "rm -rf /opt/agriflow/release.old",
+            "if [ -d /opt/agriflow/current ]; then mv /opt/agriflow/current /opt/agriflow/release.old; fi",
+            "mv /opt/agriflow/release.new /opt/agriflow/current",
+            "bash /opt/agriflow/current/deploy.sh $IMAGE"
+          ]}')
+          id=$(aws ssm send-command --instance-ids "$INSTANCE" --document-name AWS-RunShellScript \
+                 --comment "AgriFlow deploy ${COMMIT::7}" --timeout-seconds 900 \
+                 --parameters "$params" --query Command.CommandId --output text)
+          echo "SSM command: $id"
+
+          status=Pending
+          for _ in $(seq 1 120); do
+            sleep 10
+            status=$(aws ssm get-command-invocation --command-id "$id" --instance-id "$INSTANCE" \
+                       --query Status --output text 2>/dev/null || echo Pending)
+            case "$status" in Pending|InProgress|Delayed) continue ;; *) break ;; esac
+          done
+
+          echo "----- server output -----"
+          aws ssm get-command-invocation --command-id "$id" --instance-id "$INSTANCE" \
+            --query '[StandardOutputContent, StandardErrorContent]' --output text || true
+          echo "-------------------------"
+          if [ "$status" != "Success" ]; then
+            echo "::error::Deploy on the server finished with status: $status"
+            exit 1
+          fi
+
+      - name: Check the API over HTTPS
+        run: |
+          . deploy/deploy.conf
+          for _ in $(seq 1 12); do
+            if curl -fsS --max-time 10 "https://$API_DOMAIN/health"; then
+              echo
+              echo "Deployed ${COMMIT::7} – https://$API_DOMAIN is healthy" >> "$GITHUB_STEP_SUMMARY"
+              exit 0
+            fi
+            sleep 5
+          done
+          echo "::error::https://$API_DOMAIN/health did not answer"
+          exit 1

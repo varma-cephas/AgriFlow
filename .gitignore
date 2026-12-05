@@ -43,3 +43,5 @@ Thumbs.db
 # .NET generated files
 bin/
 obj/
+# Python bytecode (deploy scripts)
+__pycache__/

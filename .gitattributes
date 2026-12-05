@@ -1,0 +1,4 @@
+# Files that run on Linux (the EC2 server and Docker) must keep Linux line endings
+deploy/** text eol=lf
+backend/Dockerfile text eol=lf
+.dockerignore text eol=lf
