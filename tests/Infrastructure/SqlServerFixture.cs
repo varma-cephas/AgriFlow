@@ -158,7 +158,8 @@ namespace tests.Infrastructure
             Environment.SetEnvironmentVariable("Jwt__Audience", "AgriFlowClient");
             Environment.SetEnvironmentVariable("NationalId__HmacKey", "AgriFlow_Integration_Test_Hmac_Key_At_Least_32_Bytes!");
             Environment.SetEnvironmentVariable("DataProtection__KeysPath", keysPath);
-            // PlantingBatchService opens its own SqlConnection from this setting (not through AppDbContext)
+            // SeedStockService opens its own SqlConnection from this setting (not through AppDbContext).
+            // Without it, that service would write to the developer's own database from user-secrets.
             Environment.SetEnvironmentVariable("ConnectionStrings__DefaultConnection", connectionString);
         }
 
