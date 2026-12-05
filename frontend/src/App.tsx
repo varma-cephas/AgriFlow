@@ -244,7 +244,14 @@ export function App() {
             }
           />
 
-          <Route path="/admin/audit-logs" element={<AdminAuditLogsPage />} />
+          <Route
+            path="/admin/audit-logs"
+            element={
+              <ProtectedRoute allowedRoles={['Admin']}>
+                <AdminAuditLogsPage />
+              </ProtectedRoute>
+            }
+          />
 
           <Route path="*" element={<NotFoundPage />} />
         </Routes>
