@@ -14,9 +14,23 @@ namespace backend.Services
         private const string ReferenceChars = "ABCDEFGHJKLMNPQRSTUVWXYZ23456789";
 
         // One invoice joined with its order (no items yet).
-        private sealed record InvoiceHeader(
-            int Id, string InvoiceNumber, DateTime IssuedAt, decimal Amount, string Status, DateOnly DueDate,
-            DateTime? PaidAt, int OrderId, string OrderNumber, int BuyerBusinessId, string BuyerBusiness, string BuyerCity);
+        // A class with init properties (not a positional record) so EF Core can translate
+        // .Where(...) on it to SQL after the projection.
+        private sealed class InvoiceHeader
+        {
+            public int Id { get; init; }
+            public string InvoiceNumber { get; init; } = "";
+            public DateTime IssuedAt { get; init; }
+            public decimal Amount { get; init; }
+            public string Status { get; init; } = "";
+            public DateOnly DueDate { get; init; }
+            public DateTime? PaidAt { get; init; }
+            public int OrderId { get; init; }
+            public string OrderNumber { get; init; } = "";
+            public int BuyerBusinessId { get; init; }
+            public string BuyerBusiness { get; init; } = "";
+            public string BuyerCity { get; init; } = "";
+        }
 
         private sealed record ItemRow(
             int OrderId, int FarmerId, string FarmName, string CropName, string Unit, decimal? QtyAccepted, decimal? QtyRejected);
@@ -247,9 +261,13 @@ namespace backend.Services
         private IQueryable<InvoiceHeader> Headers() =>
             from i in db.Invoices.AsNoTracking()
             join o in db.Orders.AsNoTracking() on i.OrderId equals o.Id
-            select new InvoiceHeader(
-                i.Id, i.InvoiceNumber, i.IssuedAt, i.Amount, i.Status, i.DueDate, i.PaidAt,
-                o.Id, o.OrderNumber, o.BuyerBusinessId, o.BuyerBusiness.Name, o.BuyerBusiness.City);
+            select new InvoiceHeader
+            {
+                Id = i.Id, InvoiceNumber = i.InvoiceNumber, IssuedAt = i.IssuedAt, Amount = i.Amount,
+                Status = i.Status, DueDate = i.DueDate, PaidAt = i.PaidAt,
+                OrderId = o.Id, OrderNumber = o.OrderNumber, BuyerBusinessId = o.BuyerBusinessId,
+                BuyerBusiness = o.BuyerBusiness.Name, BuyerCity = o.BuyerBusiness.City
+            };
 
         private static IQueryable<ItemRow> ItemRows(IQueryable<OrderItem> items) =>
             items.AsNoTracking()
