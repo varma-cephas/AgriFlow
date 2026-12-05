@@ -2,6 +2,7 @@ import { useCallback, useRef, useState } from 'react';
 import type { FormEvent } from 'react';
 import { Ban, CalendarDays, CircleCheck, Download, TriangleAlert, Truck, Wallet } from 'lucide-react';
 import { Link, useSearchParams } from 'react-router-dom';
+import { downloadExport, exportErrorMessage } from '../../api/exportApi';
 import { farmerOrdersApi, farmerOrdersError } from '../../api/farmerOrdersApi';
 import type { FarmerOrder, OrderChange, OrderFilter } from '../../api/farmerOrdersApi';
 import { disputesApi } from '../../api/disputesApi';
@@ -32,26 +33,6 @@ const statusLabel = (status: FarmerOrder['status']) => status === 'Placed' ? 'To
 const shortDate = (value: string) => new Date(value.slice(0, 10) + 'T12:00:00').toLocaleDateString('en-GB', { day: 'numeric', month: 'short' });
 const crop = (order: FarmerOrder) => order.item.cropName;
 
-function exportOrders(orders: FarmerOrder[]) {
-  const rows = [
-    ['Order', 'Buyer', 'City', 'Listing', 'Crop', 'Grade', 'Requested', 'Confirmed', 'Dispatched', 'Unit', 'Value (RWF)', 'Deliver by', 'Status'],
-    ...orders.map(order => [order.orderNumber, order.buyer.business, order.buyer.city, order.item.listingCode, order.item.cropName,
-      order.item.grade, order.requestedQty, order.confirmedQty, order.dispatchedQty, order.item.unit, order.valueRwf,
-      order.deliverBy?.slice(0, 10), statusLabel(order.status)]),
-  ];
-  const csv = rows.map(row => row.map(value => {
-    const text = String(value ?? '');
-    const safe = typeof value === 'string' && /^\s*[=+@-]/.test(text) ? "'" + text : text;
-    return '"' + safe.replaceAll('"', '""') + '"';
-  }).join(',')).join('\r\n');
-  const url = URL.createObjectURL(new Blob(['﻿', csv], { type: 'text/csv;charset=utf-8' }));
-  const link = document.createElement('a');
-  link.href = url;
-  link.download = 'agriflow-orders.csv';
-  link.click();
-  window.setTimeout(() => URL.revokeObjectURL(url), 1000);
-}
-
 export function FarmerOrdersPage() {
   return <div className="farmer-orders space-y-5"><FarmerOrders /></div>;
 }
@@ -61,11 +42,26 @@ export function FarmerOrders({ farmerId }: { farmerId?: number }) {
   const filter: OrderFilter = filters.find(tab => tab.value === params.get('status'))?.value ?? 'ToConfirm';
   const [selection, setSelection] = useState<{ action: OrderChange['action']; order: FarmerOrder; partial?: boolean }>();
   const [notice, setNotice] = useState('');
+  const [exporting, setExporting] = useState(false);
+  const [exportError, setExportError] = useState('');
   const load = useCallback((signal: AbortSignal) => farmerOrdersApi.list(filter, farmerId, signal), [filter, farmerId]);
   const { data, error, status, retry } = useFarmerQuery(load);
   const loadError = status === 404 ? 'The farmer orders API is unavailable on this server.' : error ? farmerOrdersError(error) : '';
   const rows = data?.orders;
   const invoices = data?.totals.paidInvoicesThisMonth ?? 0;
+
+  // Server builds the CSV for the current tab (and farmer, when an agent is viewing)
+  const exportCsv = async () => {
+    setExporting(true);
+    setExportError('');
+    try {
+      await downloadExport('farmer-orders', { status: filter, farmerId });
+    } catch (failure) {
+      setExportError(await exportErrorMessage(failure));
+    } finally {
+      setExporting(false);
+    }
+  };
 
   // Delivered items with a rejected quantity, keyed by order item id (only needed on the Delivered tab)
   const [disputing, setDisputing] = useState<FarmerDisputableItem>();
@@ -85,7 +81,7 @@ export function FarmerOrders({ farmerId }: { farmerId?: number }) {
       </div>
       <div className="flex flex-wrap gap-2">
         {farmerId === undefined && <Link className="aw-button" to="/farmer/invoices"><Wallet size={16} /> Invoices &amp; payments</Link>}
-        <button type="button" className="aw-button" disabled={!rows?.length} onClick={() => rows && exportOrders(rows)}><Download size={16} /> Export CSV</button>
+        <button type="button" className="aw-button" disabled={!rows?.length || exporting} onClick={exportCsv}><Download size={16} /> {exporting ? 'Exporting…' : 'Export CSV'}</button>
       </div>
     </div>
 
@@ -111,6 +107,7 @@ export function FarmerOrders({ farmerId }: { farmerId?: number }) {
         {tab.label}{data && <span className="ml-1.5 tabular-nums opacity-75">{data.counts[tab.count]}</span>}
       </button>)}
     </nav>
+    {exportError && <p role="alert" className="rounded-[10px] bg-[#fbeeed] px-3 py-2 text-sm text-[#8b2822]">{exportError}</p>}
     {notice && <p role="status" className="rounded-[10px] bg-[#e3f1e7] px-3 py-2 text-sm text-[#1e6b45]">{notice}</p>}
 
     <section className="aw-card" aria-label="Order items">

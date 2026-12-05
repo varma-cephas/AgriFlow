@@ -7,12 +7,12 @@ import { PaymentRecordedModal } from '../../components/buyer/PaymentRecordedModa
 import { cardClass, formatQty, formatRwf, qtyWithUnit } from '../../components/buyer/orderFormat';
 import {
   compactRwf,
-  downloadCsv,
   INVOICE_STATUS_TONES,
   plural,
   shortDay,
 } from '../../components/invoiceFormat';
 import { invoicesApi } from '../../api/invoicesApi';
+import { downloadExport, exportErrorMessage } from '../../api/exportApi';
 import type {
   BuyerInvoice,
   BuyerInvoicesResponse,
@@ -57,26 +57,6 @@ function acceptedLabel(inv: BuyerInvoice): string {
   return inv.qtyRejected > 0 ? `${accepted} (${formatQty(inv.qtyRejected)} rejected)` : accepted;
 }
 
-function exportInvoices(rows: BuyerInvoice[]) {
-  downloadCsv('agriflow-invoices', [
-    ['Invoice', 'Issued', 'Order', 'Farm', 'Crop', 'Accepted', 'Rejected', 'Unit', 'Amount (RWF)', 'Due', 'Status', 'Paid'],
-    ...rows.map((i) => [
-      i.invoiceNumber,
-      i.issuedAt.slice(0, 10),
-      i.orderNumber,
-      i.farmName,
-      i.cropName,
-      i.qtyAccepted,
-      i.qtyRejected,
-      i.unit,
-      i.amount,
-      i.dueDate,
-      i.status,
-      i.paidAt?.slice(0, 10),
-    ]),
-  ]);
-}
-
 export const BuyerInvoicesPage: React.FC = () => {
   const navigate = useNavigate();
   const [params, setParams] = useSearchParams();
@@ -88,6 +68,7 @@ export const BuyerInvoicesPage: React.FC = () => {
   const [payTarget, setPayTarget] = useState<BuyerInvoice | null>(null);
   const [paid, setPaid] = useState<{ result: PayInvoiceResult; farmName: string } | null>(null);
   const [toast, setToast] = useState<string | null>(null);
+  const [exporting, setExporting] = useState(false);
   const requestId = useRef(0);
 
   const requestKey = JSON.stringify([status, reloadKey]);
@@ -115,6 +96,18 @@ export const BuyerInvoicesPage: React.FC = () => {
   }, [requestKey]);
 
   const reload = () => setReloadKey((k) => k + 1);
+
+  // Server builds the CSV for the current tab (own business only)
+  const handleExport = async () => {
+    setExporting(true);
+    try {
+      await downloadExport('invoices', { status });
+    } catch (err) {
+      showToast(await exportErrorMessage(err, 'Unable to export invoices. Please try again.'));
+    } finally {
+      setExporting(false);
+    }
+  };
 
   const showToast = (message: string) => {
     setToast(message);
@@ -150,12 +143,12 @@ export const BuyerInvoicesPage: React.FC = () => {
 
         <button
           type="button"
-          onClick={() => exportInvoices(rows)}
-          disabled={rows.length === 0}
+          onClick={handleExport}
+          disabled={rows.length === 0 || exporting}
           className="inline-flex items-center gap-2 rounded-[10px] border border-[#DDE5DE] bg-white px-4 py-2.5 text-sm font-semibold text-[#1B2B22] hover:bg-[#F5F8F5] disabled:opacity-60 disabled:cursor-not-allowed cursor-pointer"
         >
           <Download className="w-4 h-4" />
-          Export CSV
+          {exporting ? 'Exporting…' : 'Export CSV'}
         </button>
       </div>
 

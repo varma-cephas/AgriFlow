@@ -14,6 +14,7 @@ import {
   type AdminAuditLogItem,
   type AdminAuditLogParams,
 } from '../../api/adminAuditLogApi';
+import { downloadExport, exportErrorMessage } from '../../api/exportApi';
 
 const PAGE_SIZE = 20;
 const SEARCH_DEBOUNCE_MS = 350;
@@ -132,6 +133,7 @@ export const AdminAuditLogsPage: React.FC = () => {
   const [error, setError] = useState<string | null>(null);
   const [reloadKey, setReloadKey] = useState(0);
   const [toast, setToast] = useState<string | null>(null);
+  const [exporting, setExporting] = useState(false);
 
   const requestId = useRef(0);
 
@@ -205,45 +207,23 @@ export const AdminAuditLogsPage: React.FC = () => {
     });
   };
 
-  const handleExportCsv = () => {
-    if (items.length === 0) return;
-
-    const escapeCsv = (val: string) => `"${val.replace(/"/g, '""')}"`;
-    const headers = [
-      'Timestamp (UTC)',
-      'Done By',
-      'Role',
-      'On Behalf Of',
-      'Entity',
-      'Record ID',
-      'Action',
-      'Details',
-      'Result',
-    ];
-    const rows = items.map((item) => [
-      escapeCsv(toDate(item.at).toISOString()),
-      escapeCsv(item.actorName),
-      escapeCsv(item.actorRole),
-      escapeCsv(item.onBehalfOfFarmName ?? '—'),
-      escapeCsv(item.entity),
-      escapeCsv(item.entityId ?? '—'),
-      escapeCsv(item.action),
-      escapeCsv(item.summary ?? ''),
-      escapeCsv(item.result),
-    ]);
-
-    const csvContent = [headers.join(','), ...rows.map((r) => r.join(','))].join('\n');
-    const blob = new Blob([csvContent], { type: 'text/csv;charset=utf-8;' });
-    const url = URL.createObjectURL(blob);
-
-    const link = document.createElement('a');
-    const stamp = new Date().toISOString().slice(0, 10).replace(/-/g, '');
-    link.href = url;
-    link.download = `agriflow-audit-log-${stamp}.csv`;
-    document.body.appendChild(link);
-    link.click();
-    link.remove();
-    URL.revokeObjectURL(url);
+  // Server builds the CSV of every row matching the filters (not just this page)
+  const handleExportCsv = async () => {
+    setExporting(true);
+    try {
+      await downloadExport('admin/audit-log', {
+        search: filters.search,
+        entity: filters.entity,
+        role: filters.role,
+        result: filters.result,
+        from: filters.from,
+        to: filters.to,
+      });
+    } catch (err) {
+      showToast(await exportErrorMessage(err, 'Unable to export the audit log. Please try again.'));
+    } finally {
+      setExporting(false);
+    }
   };
 
   const page = filters.page ?? 1;
@@ -274,11 +254,11 @@ export const AdminAuditLogsPage: React.FC = () => {
         <button
           type="button"
           onClick={handleExportCsv}
-          disabled={items.length === 0 || loading}
+          disabled={items.length === 0 || loading || exporting}
           className="inline-flex items-center gap-2 rounded-[10px] border border-[#DDE5DE] bg-white px-4 py-2.5 text-sm font-semibold text-[#1B2B22] hover:bg-[#F5F8F5] disabled:opacity-60 cursor-pointer"
         >
           <Download className="w-4 h-4" />
-          Export CSV
+          {exporting ? 'Exporting…' : 'Export CSV'}
         </button>
       </div>
 

@@ -1,4 +1,5 @@
 using backend.Data;
+using backend.Data.Entities;
 using backend.Models.Admin;
 using backend.Services.Interfaces;
 using Microsoft.EntityFrameworkCore;
@@ -17,21 +18,71 @@ namespace backend.Services
         public async Task<AdminOrdersResult<AdminOrdersResponse>> GetOrdersAsync(
             AdminOrdersQuery query, CancellationToken ct = default)
         {
+            var (orders, error) = Filter(query);
+            if (orders is null)
+                return new(AdminOrdersOutcome.BadRequest, error!);
+
+            var page = query.Page < 1 ? 1 : query.Page;
+
+            var totalCount = await orders.CountAsync(ct);
+
+            var rows = await ToRowsAsync(orders
+                .OrderByDescending(o => o.CreatedAt).ThenByDescending(o => o.Id)
+                .Skip((page - 1) * PageSize)
+                .Take(PageSize), ct);
+
+            // ---- KPIs (ignore the filters) ----
+            var now = DateTime.UtcNow;
+            var monthStart = new DateTime(now.Year, now.Month, 1, 0, 0, 0, DateTimeKind.Utc);
+
+            var thisMonth = db.Orders.Where(o => o.CreatedAt >= monthStart);
+            var unpaid = db.Invoices.Where(i => i.Status == "Unpaid");
+
+            var kpis = new AdminOrdersKpis(
+                OrdersThisMonth: await thisMonth.CountAsync(o => o.Status != "Cancelled", ct),
+                OrdersThisMonthValue: await thisMonth.Where(o => o.Status != "Cancelled").SumAsync(o => (decimal?)o.TotalAmount, ct) ?? 0,
+                OpenDisputes: await db.Disputes.CountAsync(d => d.Status == "Open", ct),
+                CancelledThisMonth: await thisMonth.CountAsync(o => o.Status == "Cancelled", ct),
+                UnpaidInvoicesCount: await unpaid.CountAsync(ct),
+                UnpaidInvoicesTotal: await unpaid.SumAsync(i => (decimal?)i.Amount, ct) ?? 0);
+
+            var totalPages = (int)Math.Ceiling(totalCount / (double)PageSize);
+
+            return new(AdminOrdersOutcome.Success, "OK",
+                new AdminOrdersResponse(kpis, page, PageSize, totalCount, totalPages, rows));
+        }
+
+        // =================================================================
+        // GET /api/export/admin/orders  – same filters as the list, every matching order
+        // =================================================================
+        public async Task<AdminOrdersResult<List<AdminOrderRowDto>>> ExportOrdersAsync(
+            AdminOrdersQuery query, CancellationToken ct = default)
+        {
+            var (orders, error) = Filter(query);
+            if (orders is null)
+                return new(AdminOrdersOutcome.BadRequest, error!);
+
+            var rows = await ToRowsAsync(orders
+                .OrderByDescending(o => o.CreatedAt).ThenByDescending(o => o.Id), ct);
+
+            return new(AdminOrdersOutcome.Success, "OK", rows);
+        }
+
+        // Returns (query, null) or (null, error message). Filters run in SQL.
+        private (IQueryable<Order>? Orders, string? Error) Filter(AdminOrdersQuery query)
+        {
             string? status = null;
             if (!string.IsNullOrWhiteSpace(query.Status) &&
                 !query.Status.Trim().Equals("All", StringComparison.OrdinalIgnoreCase))
             {
                 status = OrderStatuses.FirstOrDefault(s => s.Equals(query.Status.Trim(), StringComparison.OrdinalIgnoreCase));
                 if (status is null)
-                    return new(AdminOrdersOutcome.BadRequest, $"Status must be one of: {string.Join(", ", OrderStatuses)}.");
+                    return (null, $"Status must be one of: {string.Join(", ", OrderStatuses)}.");
             }
 
             if (query.From is not null && query.To is not null && query.From > query.To)
-                return new(AdminOrdersOutcome.BadRequest, "'from' must be on or before 'to'.");
+                return (null, "'from' must be on or before 'to'.");
 
-            var page = query.Page < 1 ? 1 : query.Page;
-
-            // ---- filters (run in SQL) ----
             var orders = db.Orders.AsNoTracking();
 
             if (status is not null)
@@ -63,12 +114,13 @@ namespace backend.Services
                     o.BuyerBusiness.Name.Contains(search) ||
                     o.Items.Any(i => i.Listing.Farmer.FarmName.Contains(search)));
 
-            var totalCount = await orders.CountAsync(ct);
+            return (orders, null);
+        }
 
-            var headers = await orders
-                .OrderByDescending(o => o.CreatedAt).ThenByDescending(o => o.Id)
-                .Skip((page - 1) * PageSize)
-                .Take(PageSize)
+        // One row per order, with its farms / crops / quantity summed from the items.
+        private async Task<List<AdminOrderRowDto>> ToRowsAsync(IQueryable<Order> orderedOrders, CancellationToken ct)
+        {
+            var headers = await orderedOrders
                 .Select(o => new
                 {
                     o.Id, o.OrderNumber, o.CreatedAt, o.BuyerBusinessId,
@@ -87,7 +139,7 @@ namespace backend.Services
                 .ToListAsync(ct);
             var itemsByOrder = items.ToLookup(i => i.OrderId);
 
-            var rows = headers.Select(h =>
+            return headers.Select(h =>
             {
                 var all = itemsByOrder[h.Id].ToList();
                 // Show live items; a fully cancelled order still shows what was ordered.
@@ -102,26 +154,6 @@ namespace backend.Services
                     Unit: string.Join(", ", lines.Select(l => l.Unit).Distinct()),
                     h.TotalAmount, h.Status);
             }).ToList();
-
-            // ---- KPIs (ignore the filters) ----
-            var now = DateTime.UtcNow;
-            var monthStart = new DateTime(now.Year, now.Month, 1, 0, 0, 0, DateTimeKind.Utc);
-
-            var thisMonth = db.Orders.Where(o => o.CreatedAt >= monthStart);
-            var unpaid = db.Invoices.Where(i => i.Status == "Unpaid");
-
-            var kpis = new AdminOrdersKpis(
-                OrdersThisMonth: await thisMonth.CountAsync(o => o.Status != "Cancelled", ct),
-                OrdersThisMonthValue: await thisMonth.Where(o => o.Status != "Cancelled").SumAsync(o => (decimal?)o.TotalAmount, ct) ?? 0,
-                OpenDisputes: await db.Disputes.CountAsync(d => d.Status == "Open", ct),
-                CancelledThisMonth: await thisMonth.CountAsync(o => o.Status == "Cancelled", ct),
-                UnpaidInvoicesCount: await unpaid.CountAsync(ct),
-                UnpaidInvoicesTotal: await unpaid.SumAsync(i => (decimal?)i.Amount, ct) ?? 0);
-
-            var totalPages = (int)Math.Ceiling(totalCount / (double)PageSize);
-
-            return new(AdminOrdersOutcome.Success, "OK",
-                new AdminOrdersResponse(kpis, page, PageSize, totalCount, totalPages, rows));
         }
     }
 }

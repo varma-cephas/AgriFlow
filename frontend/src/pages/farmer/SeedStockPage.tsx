@@ -1,9 +1,10 @@
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import type { FormEvent, ReactNode } from 'react';
-import { AlertTriangle, Package, Pencil, Plus, Search, Trash2 } from 'lucide-react';
+import { AlertTriangle, Download, Package, Pencil, Plus, Search, Trash2 } from 'lucide-react';
 import { isAxiosError } from 'axios';
 import { createSeedStock, deleteSeedStock, listCropOptions, listSeedStock, updateSeedStock } from '../../api/seedStockApi';
 import type { CropOption, SeedStockItem, SeedStockPayload } from '../../api/seedStockApi';
+import { downloadExport, exportErrorMessage } from '../../api/exportApi';
 import { useAuth } from '../../context/AuthContext';
 import { Modal } from './farmerUi';
 
@@ -22,6 +23,7 @@ export function SeedStockPage() {
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState('');
   const [notice, setNotice] = useState('');
+  const [exporting, setExporting] = useState(false);
   const [editing, setEditing] = useState<SeedStockItem | null | undefined>(undefined);
   const [deleting, setDeleting] = useState<SeedStockItem | null>(null);
   const [blockedDelete, setBlockedDelete] = useState<{ item: SeedStockItem; message: string } | null>(null);
@@ -88,6 +90,18 @@ export function SeedStockPage() {
     }
   }
 
+  const exportCsv = async () => {
+    setExporting(true);
+    setError('');
+    try {
+      await downloadExport('seed-stock');
+    } catch (failure) {
+      setError(await exportErrorMessage(failure));
+    } finally {
+      setExporting(false);
+    }
+  };
+
   return <section className="space-y-5" aria-labelledby="seed-stock-title">
     <header className="flex flex-wrap items-start justify-between gap-4">
       <div>
@@ -95,9 +109,14 @@ export function SeedStockPage() {
         <h1 id="seed-stock-title" className="mt-1 text-3xl font-bold tracking-tight text-[#163a28]">Seed stock</h1>
         <p className="mt-1 text-sm text-[#526458]">Manage the seeds available for your growing batches.</p>
       </div>
+      <div className="flex flex-wrap gap-2">
+      <button type="button" disabled={exporting || items.length === 0} onClick={exportCsv} className="inline-flex min-h-11 items-center gap-2 rounded-[10px] border border-[#e2e8f0] bg-white px-4 py-2.5 text-sm font-semibold text-[#163a28] hover:bg-[#f5f8f5] disabled:opacity-60">
+        <Download size={17} aria-hidden="true" /> {exporting ? 'Exporting…' : 'Export CSV'}
+      </button>
       <button type="button" onClick={() => setEditing(null)} className="inline-flex min-h-11 items-center gap-2 rounded-[10px] bg-[#1b5e3a] px-4 py-2.5 text-sm font-semibold text-white hover:bg-[#174b31] focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#1b5e3a]">
         <Plus size={17} aria-hidden="true" /> Add seed stock
       </button>
+      </div>
     </header>
 
     <div className="grid gap-3 sm:grid-cols-3" aria-label="Seed stock summary">

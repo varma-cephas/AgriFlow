@@ -9,5 +9,8 @@ namespace backend.Services.Interfaces
 
         Task<IReadOnlyList<AdminAuditLogItemDto>> GetRecentActivityAsync(
             int take = 8, CancellationToken ct = default);
+
+        Task<IReadOnlyList<AdminAuditLogItemDto>> ExportAuditLogsAsync(
+            AdminAuditLogQuery query, CancellationToken ct = default);
     }
 }

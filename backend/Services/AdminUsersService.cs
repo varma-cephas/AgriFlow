@@ -457,20 +457,7 @@ namespace backend.Services
         }
 
         // RFC 4180 quoting + neutralise spreadsheet formulas (=, +, -, @ at the start of a cell).
-        private static string Csv(string? value)
-        {
-            if (string.IsNullOrEmpty(value))
-                return "";
-
-            var v = value;
-            var looksLikePhone = v.Length > 1 && v[0] == '+' && v[1..].All(c => char.IsDigit(c) || c == ' ');
-            if (!looksLikePhone && v[0] is '=' or '+' or '-' or '@' or '\t' or '\r')
-                v = "'" + v;
-
-            return v.IndexOfAny([',', '"', '\n', '\r']) >= 0
-                ? $"\"{v.Replace("\"", "\"\"")}\""
-                : v;
-        }
+        private static string Csv(string? value) => CsvWriter.Escape(value);
 
         private static bool IsValidEmail(string email) =>
             MailAddress.TryCreate(email, out var addr) && addr.Address == email;
