@@ -1,4 +1,5 @@
 using backend.Models.PlantingBatch;
+using backend.Services;
 using backend.Services.Interfaces;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
@@ -135,7 +136,7 @@ namespace backend.Controllers
             if (message.Contains("not found") || message.Contains("not active"))
                 return NotFound(new { message });
 
-            if (message.Contains("Not authorized"))
+            if (message == FarmerAccessService.NotAssignedMessage || message.Contains("Not authorized"))
                 return StatusCode(StatusCodes.Status403Forbidden, new { message });
 
             return BadRequest(new { message });

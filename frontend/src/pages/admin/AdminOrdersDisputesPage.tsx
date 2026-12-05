@@ -1,9 +1,10 @@
 import React, { useCallback, useEffect, useState } from 'react';
-import { ArrowRight, Ban, ChevronDown, ChevronLeft, ChevronRight, Scale, Search, TriangleAlert, Truck, Wallet } from 'lucide-react';
+import { ArrowRight, Ban, ChevronDown, ChevronLeft, ChevronRight, Download, Scale, Search, TriangleAlert, Truck, Wallet } from 'lucide-react';
 import type { LucideIcon } from 'lucide-react';
 import { AdminLayout } from '../../components/admin/AdminLayout';
 import { ResolveDisputeModal } from '../../components/admin/ResolveDisputeModal';
 import { adminOrdersApi } from '../../api/adminOrdersApi';
+import { downloadExport, exportErrorMessage } from '../../api/exportApi';
 import { disputeError, disputesApi } from '../../api/disputesApi';
 import type {
   AdminDisputeRow,
@@ -130,6 +131,7 @@ export const AdminOrdersDisputesPage: React.FC = () => {
   const [orders, setOrders] = useState<AdminOrdersResponse | null>(null);
   const [ordersError, setOrdersError] = useState<string | null>(null);
   const [reloadKey, setReloadKey] = useState(0);
+  const [exporting, setExporting] = useState(false);
 
   // Loading = the last finished request is not the one for the current filters.
   const ordersQuery = {
@@ -142,6 +144,19 @@ export const AdminOrdersDisputesPage: React.FC = () => {
     page,
   };
   const requestKey = JSON.stringify([ordersQuery, reloadKey]);
+
+  // Server builds the CSV of every order matching the filters (all pages)
+  const handleExport = async () => {
+    setExporting(true);
+    try {
+      const { page: _page, ...filters } = ordersQuery;
+      await downloadExport('admin/orders', filters);
+    } catch (err) {
+      showToast(await exportErrorMessage(err, 'Unable to export orders. Please try again.'));
+    } finally {
+      setExporting(false);
+    }
+  };
   const [finishedKey, setFinishedKey] = useState<string | null>(null);
   const ordersLoading = finishedKey !== requestKey;
 
@@ -458,6 +473,15 @@ export const AdminOrdersDisputesPage: React.FC = () => {
               To
               <input type="date" value={to} min={from || undefined} onChange={(e) => changeFilter(setTo)(e.target.value)} className={inputClass} />
             </label>
+            <button
+              type="button"
+              onClick={handleExport}
+              disabled={exporting || !orders?.totalCount}
+              className="inline-flex items-center gap-2 rounded-[10px] border border-[#DDE5DE] bg-white px-4 py-2.5 text-sm font-semibold text-[#1B2B22] hover:bg-[#F5F8F5] disabled:opacity-60 cursor-pointer"
+            >
+              <Download className="w-4 h-4" />
+              {exporting ? 'Exporting…' : 'Export CSV'}
+            </button>
           </div>
 
           {ordersError && (

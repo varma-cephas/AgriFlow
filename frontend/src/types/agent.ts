@@ -162,6 +162,8 @@ export interface RejectFarmVisitPayload {
 export interface RegisterNonDigitalFarmerPayload {
   fullName: string;
   phone?: string;
+  nationalId: string;
+  landUpi: string;
   village: string;
   preferredLanguage: string;
   farmName: string;

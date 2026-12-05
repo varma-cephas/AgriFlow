@@ -11,24 +11,34 @@ namespace backend.Services
         AppDbContext db,
         INationalIdProtector nidProtector,
         ITotpMfaService totpService,
-        ITokenService tokenService) : IAuthService
+        ITokenService tokenService,
+        IAuditLogService audit) : IAuthService
     {
-        public async Task<(bool Success, string Message, LoginChallengeResponse? Challenge)> RegisterFarmerAsync(
+        public async Task<(RegistrationOutcome Outcome, string Message, LoginChallengeResponse? Challenge)> RegisterFarmerAsync(
             RegisterFarmerRequest req, CancellationToken ct = default)
         {
             var email = req.Email.Trim().ToLowerInvariant();
             var cleanUpi = req.LandUpi.Trim();
 
             if (await db.Users.AnyAsync(u => u.Email == email, ct))
-                return (false, "An account with this email already exists.", null);
+                return (RegistrationOutcome.Conflict, "An account with this email already exists.", null);
 
-            var (encrypted, hash, masked) = nidProtector.Protect(req.NationalId);
+            byte[] encrypted, hash;
+            string masked;
+            try
+            {
+                (encrypted, hash, masked) = nidProtector.Protect(req.NationalId);
+            }
+            catch (ArgumentException ex)
+            {
+                return (RegistrationOutcome.Invalid, ex.Message, null);
+            }
 
             if (await db.FarmerProfiles.AnyAsync(f => f.NationalIdHash == hash, ct))
-                return (false, "This National ID is already registered to another farmer.", null);
+                return (RegistrationOutcome.Conflict, "This National ID is already registered to another farmer.", null);
 
             if (await db.FarmerProfiles.AnyAsync(f => f.LandUpi == cleanUpi, ct))
-                return (false, "This Land UPI is already registered.", null);
+                return (RegistrationOutcome.Conflict, "This Land UPI is already registered.", null);
 
             AppUser user;
             await using var tx = await db.Database.BeginTransactionAsync(ct);
@@ -69,15 +79,7 @@ namespace backend.Services
                     VerificationStatus = "Unverified"
                 });
 
-                db.AuditLogs.Add(new AuditLog
-                {
-                    ActorUserId = user.Id,
-                    Entity = "FarmerProfile",
-                    EntityId = user.Id.ToString(),
-                    Action = "Registered farmer account",
-                    Summary = $"{req.FarmName.Trim()} ({req.District.Trim()}, {req.Sector.Trim()})",
-                    Result = "Success"
-                });
+                audit.Add(user.Id, "FarmerProfile", user.Id.ToString(), "Registered farmer account", $"{req.FarmName.Trim()} ({req.District.Trim()}, {req.Sector.Trim()})");
 
                 await db.SaveChangesAsync(ct);
                 await tx.CommitAsync(ct);
@@ -85,7 +87,7 @@ namespace backend.Services
             catch (DbUpdateException ex) when (IsUniqueConstraintViolation(ex))
             {
                 await tx.RollbackAsync(ct);
-                return (false, "Duplicate email, National ID, or Land UPI detected.", null);
+                return (RegistrationOutcome.Conflict, "Duplicate email, National ID, or Land UPI detected.", null);
             }
 
             var setupToken = tokenService.GenerateMfaPreAuthToken(user, isEnrollment: true);
@@ -99,20 +101,20 @@ namespace backend.Services
                 Message: "Registration successful. Set up your authenticator app to finish signing in."
             );
 
-            return (true, "Registration successful.", challenge);
+            return (RegistrationOutcome.Success, "Registration successful.", challenge);
         }
 
-        public async Task<(bool Success, string Message, LoginChallengeResponse? Challenge)> RegisterBuyerAsync(
+        public async Task<(RegistrationOutcome Outcome, string Message, LoginChallengeResponse? Challenge)> RegisterBuyerAsync(
             RegisterBuyerRequest req, CancellationToken ct = default)
         {
             var email = req.Email.Trim().ToLowerInvariant();
             var cleanRdb = req.RdbCompanyCode.Trim().ToUpperInvariant();
 
             if (await db.Users.AnyAsync(u => u.Email == email, ct))
-                return (false, "An account with this email already exists.", null);
+                return (RegistrationOutcome.Conflict, "An account with this email already exists.", null);
 
             if (await db.BuyerBusinesses.AnyAsync(b => b.RdbCompanyCode == cleanRdb, ct))
-                return (false, "This RDB Company Code is already registered.", null);
+                return (RegistrationOutcome.Conflict, "This RDB Company Code is already registered.", null);
 
             AppUser user;
             await using var tx = await db.Database.BeginTransactionAsync(ct);
@@ -148,15 +150,7 @@ namespace backend.Services
                 db.Users.Add(user);
                 await db.SaveChangesAsync(ct);
 
-                db.AuditLogs.Add(new AuditLog
-                {
-                    ActorUserId = user.Id,
-                    Entity = "BuyerBusiness",
-                    EntityId = business.Id.ToString(),
-                    Action = "Registered buyer business",
-                    Summary = $"{business.Name} ({business.BusinessType} · RDB {business.RdbCompanyCode})",
-                    Result = "Success"
-                });
+                audit.Add(user.Id, "BuyerBusiness", business.Id.ToString(), "Registered buyer business", $"{business.Name} ({business.BusinessType} · RDB {business.RdbCompanyCode})");
 
                 await db.SaveChangesAsync(ct);
                 await tx.CommitAsync(ct);
@@ -164,7 +158,7 @@ namespace backend.Services
             catch (DbUpdateException ex) when (IsUniqueConstraintViolation(ex))
             {
                 await tx.RollbackAsync(ct);
-                return (false, "Duplicate email or RDB Company Code detected.", null);
+                return (RegistrationOutcome.Conflict, "Duplicate email or RDB Company Code detected.", null);
             }
 
             var setupToken = tokenService.GenerateMfaPreAuthToken(user, isEnrollment: true);
@@ -178,7 +172,7 @@ namespace backend.Services
                 Message: "Registration successful. Set up your authenticator app to finish signing in."
             );
 
-            return (true, "Registration successful.", challenge);
+            return (RegistrationOutcome.Success, "Registration successful.", challenge);
         }
 
         public async Task<(bool Success, string Message, LoginChallengeResponse? Data)> LoginAsync(
@@ -257,15 +251,7 @@ namespace backend.Services
 
             user.PasswordHash = BCrypt.Net.BCrypt.HashPassword(newPassword);
 
-            db.AuditLogs.Add(new AuditLog
-            {
-                ActorUserId = user.Id,
-                Entity = "AppUser",
-                EntityId = user.Id.ToString(),
-                Action = "ChangedInitialPassword",
-                Summary = $"{user.FullName} replaced their temporary password during first sign-in.",
-                Result = "Success"
-            });
+            audit.Add(user.Id, "AppUser", user.Id.ToString(), "ChangedInitialPassword", $"{user.FullName} replaced their temporary password during first sign-in.");
 
             await db.SaveChangesAsync(ct);
             return (true, "Password updated. Now set up your authenticator app.");
@@ -317,15 +303,7 @@ namespace backend.Services
             user.MfaRecoveryCodesHash = hashedRecoveryJson;
             user.LastLoginAt = DateTime.UtcNow;
 
-            db.AuditLogs.Add(new AuditLog
-            {
-                ActorUserId = user.Id,
-                Entity = "AppUser",
-                EntityId = user.Id.ToString(),
-                Action = "EnabledAuthenticatorMfa",
-                Summary = $"{user.FullName} enrolled in mandatory TOTP authenticator MFA.",
-                Result = "Success"
-            });
+            audit.Add(user.Id, "AppUser", user.Id.ToString(), "EnabledAuthenticatorMfa", $"{user.FullName} enrolled in mandatory TOTP authenticator MFA.");
 
             await db.SaveChangesAsync(ct);
 
@@ -368,15 +346,7 @@ namespace backend.Services
                     return (false, "Invalid authenticator or recovery code.", null);
 
                 user.MfaRecoveryCodesHash = updatedHashes;
-                db.AuditLogs.Add(new AuditLog
-                {
-                    ActorUserId = user.Id,
-                    Entity = "AppUser",
-                    EntityId = user.Id.ToString(),
-                    Action = "UsedMfaRecoveryCode",
-                    Summary = $"{user.FullName} signed in using a one-time MFA recovery code.",
-                    Result = "Success"
-                });
+                audit.Add(user.Id, "AppUser", user.Id.ToString(), "UsedMfaRecoveryCode", $"{user.FullName} signed in using a one-time MFA recovery code.");
             }
 
             user.LastLoginAt = DateTime.UtcNow;
@@ -421,15 +391,7 @@ namespace backend.Services
 
             user.PasswordHash = BCrypt.Net.BCrypt.HashPassword(req.NewPassword);
 
-            db.AuditLogs.Add(new AuditLog
-            {
-                ActorUserId = user.Id,
-                Entity = "AppUser",
-                EntityId = user.Id.ToString(),
-                Action = "ResetPassword",
-                Summary = $"{user.FullName} reset their password using authenticator MFA.",
-                Result = "Success"
-            });
+            audit.Add(user.Id, "AppUser", user.Id.ToString(), "ResetPassword", $"{user.FullName} reset their password using authenticator MFA.");
 
             await db.SaveChangesAsync(ct);
             return (true, "Your password has been reset. You can now sign in.");

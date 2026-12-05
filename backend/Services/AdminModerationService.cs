@@ -6,7 +6,7 @@ using Microsoft.EntityFrameworkCore;
 
 namespace backend.Services
 {
-    public class AdminModerationService(AppDbContext db) : IAdminModerationService
+    public class AdminModerationService(AppDbContext db, IAuditLogService audit) : IAdminModerationService
     {
         private const int PageSize = 20;
         private const int MaxTextLength = 500;
@@ -159,7 +159,7 @@ namespace backend.Services
                 r.ReviewedAt = now;
             }
 
-            AddAudit(adminUserId, "Listing", listing.Id.ToString(), "Hidden listing",
+            audit.Add(adminUserId, "Listing", listing.Id.ToString(), "Hidden listing",
                 $"{listing.ListingCode}: {previousStatus} → Hidden; {reports.Count} open report(s) closed. Reason: {reason}");
 
             try
@@ -206,7 +206,7 @@ namespace backend.Services
                 .Select(l => l.ListingCode)
                 .FirstOrDefaultAsync(ct) ?? report.ListingId.ToString();
 
-            AddAudit(adminUserId, "ListingReport", report.Id.ToString(), "Kept listing",
+            audit.Add(adminUserId, "ListingReport", report.Id.ToString(), "Kept listing",
                 note is null
                     ? $"Report #{report.Id} on {listingCode} reviewed: listing kept."
                     : $"Report #{report.Id} on {listingCode} reviewed: listing kept. Note: {note}");
@@ -218,17 +218,5 @@ namespace backend.Services
                     "Report reviewed; listing kept."));
         }
 
-        private void AddAudit(int actorUserId, string entity, string entityId, string action, string summary)
-        {
-            db.AuditLogs.Add(new AuditLog
-            {
-                ActorUserId = actorUserId,
-                Entity = entity,
-                EntityId = entityId,
-                Action = action,
-                Summary = summary.Length > 500 ? summary[..500] : summary,
-                Result = "Success"
-            });
-        }
     }
 }

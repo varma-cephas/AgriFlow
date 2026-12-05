@@ -1,7 +1,8 @@
 import { useEffect, useState } from 'react';
-import { ArrowRight, Info, Plus, Sprout } from 'lucide-react';
+import { ArrowRight, Download, Info, Plus, Sprout } from 'lucide-react';
 import { isAxiosError } from 'axios';
 import { Link } from 'react-router-dom';
+import { downloadExport, exportErrorMessage } from '../../api/exportApi';
 import { listPlantings } from '../../api/plantingBatchApi';
 import type { PlantingBatch, PlantingCounts, PlantingStatusFilter } from '../../api/plantingBatchApi';
 import { RecordHarvestModal } from '../../components/farmer/RecordHarvestModal';
@@ -37,6 +38,7 @@ export function PlantingBatchesPage() {
   const [error, setError] = useState('');
   const [notice, setNotice] = useState('');
   const [reload, setReload] = useState(0);
+  const [exporting, setExporting] = useState(false);
 
   useEffect(() => {
     const controller = new AbortController();
@@ -59,6 +61,18 @@ export function PlantingBatchesPage() {
   const harvestHeader = filter === 'Harvested' ? 'Harvested' : filter === 'All' ? 'Harvest' : 'Expected harvest';
   const headers = ['Batch', 'Field', 'Planted', 'Seed used', harvestHeader, 'Reserved', 'Status', 'Action'];
 
+  const exportCsv = async () => {
+    setExporting(true);
+    setError('');
+    try {
+      await downloadExport('plantings');
+    } catch (failure) {
+      setError(await exportErrorMessage(failure));
+    } finally {
+      setExporting(false);
+    }
+  };
+
   return <section className="space-y-6" aria-labelledby="planting-batches-title">
     <header className="flex flex-wrap items-start justify-between gap-4">
       <div className="flex items-start gap-4">
@@ -68,7 +82,10 @@ export function PlantingBatchesPage() {
           <p className="mt-1 text-sm text-[#526458]">Every planting, from seed to harvest. Each batch creates an upcoming listing buyers can reserve.</p>
         </div>
       </div>
+      <div className="flex flex-wrap gap-2">
+      <button type="button" disabled={exporting} onClick={exportCsv} className="inline-flex min-h-11 items-center gap-2 rounded-[10px] border border-[#e2e8f0] bg-white px-4 py-2.5 text-sm font-semibold text-[#163a28] hover:bg-[#f5f8f5] disabled:opacity-60"><Download size={17} aria-hidden="true" />{exporting ? 'Exporting…' : 'Export CSV'}</button>
       <Link to="/farmer/planting-batches/new" className="inline-flex min-h-11 items-center gap-2 rounded-[10px] bg-[#1b5e3a] px-4 py-2.5 text-sm font-semibold text-white hover:bg-[#174b31] focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#1b5e3a]"><Plus size={17} aria-hidden="true" />Record planting</Link>
+      </div>
     </header>
     {notice && <p role="status" className="rounded-[10px] border border-[#b8d5c2] bg-[#eaf4ed] px-3 py-2 text-sm text-[#174b31]">{notice}</p>}
     {error && <div role="alert" className="rounded-xl border border-[#e4b7b2] bg-[#fbeeed] p-4 text-sm text-[#8b2822]">{error}<button type="button" className="ml-3 font-semibold underline" onClick={() => setReload(value => value + 1)}>Retry</button></div>}

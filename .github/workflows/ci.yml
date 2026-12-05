@@ -19,6 +19,10 @@ jobs:
       run:
         working-directory: backend
 
+    env:
+      # The SQL Server tests (Testcontainers) must run on CI, never be skipped
+      AGRIFLOW_REQUIRE_DOCKER: 'true'
+
     steps:
       - name: Checkout repository
         uses: actions/checkout@v4
@@ -28,14 +32,61 @@ jobs:
         with:
           dotnet-version: '10.0.x'
 
+      # backend/ holds both backend.csproj and backend.slnx, so name the solution
+      # (it also contains the tests/ project)
       - name: Restore dependencies
-        run: dotnet restore
+        run: dotnet restore backend.slnx
 
       - name: Build solution
-        run: dotnet build --no-restore --configuration Release
+        run: dotnet build backend.slnx --no-restore --configuration Release
 
-      - name: Run xUnit tests
-        run: dotnet test --no-build --configuration Release --verbosity normal
+      - name: Pull SQL Server image for the integration tests
+        run: docker pull mcr.microsoft.com/mssql/server:2022-latest
+
+      - name: Run xUnit tests (unit, in-memory and SQL Server)
+        run: >
+          dotnet test backend.slnx --no-build --configuration Release
+          --logger "trx;LogFileName=test-results.trx"
+          --logger "console;verbosity=normal"
+          --results-directory ${{ github.workspace }}/TestResults
+
+      - name: Test summary
+        if: always()
+        working-directory: ${{ github.workspace }}
+        run: |
+          python3 - <<'EOF'
+          import glob, os, xml.etree.ElementTree as ET
+          ns = {"t": "http://microsoft.com/schemas/VisualStudio/TeamTest/2010"}
+          files = glob.glob("TestResults/**/*.trx", recursive=True)
+          lines = ["## Backend test results", ""]
+          if not files:
+              lines.append("No test results were produced (the build or test run failed before any test ran).")
+          for path in files:
+              root = ET.parse(path).getroot()
+              c = root.find("t:ResultSummary/t:Counters", ns).attrib
+              skipped = int(c.get("notExecuted", 0))
+              lines += ["| Total | Passed | Failed | Skipped |", "|---|---|---|---|",
+                        f"| {c.get('total')} | {c.get('passed')} | {c.get('failed')} | {skipped} |", ""]
+              failed = [r for r in root.iterfind(".//t:UnitTestResult", ns) if r.get("outcome") == "Failed"]
+              if failed:
+                  lines.append("### Failed tests")
+                  for r in failed:
+                      msg = r.find(".//t:Message", ns)
+                      text = (msg.text or "").strip().splitlines()[0][:300] if msg is not None and msg.text else ""
+                      lines.append(f"- `{r.get('testName')}` {text}")
+          summary = "\n".join(lines)
+          print(summary)
+          with open(os.environ["GITHUB_STEP_SUMMARY"], "a", encoding="utf-8") as f:
+              f.write(summary + "\n")
+          EOF
+
+      - name: Upload test results
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: backend-test-results
+          path: ${{ github.workspace }}/TestResults
+          if-no-files-found: ignore
 
   frontend-tests:
     name: Frontend (Lint, Vitest & Build)
@@ -58,6 +109,9 @@ jobs:
 
       - name: Install dependencies
         run: npm ci
+
+      - name: Lint
+        run: npm run lint
 
       - name: Run Vitest suite
         run: npm run test:run

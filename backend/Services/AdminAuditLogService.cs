@@ -21,48 +21,7 @@ public class AdminAuditLogService(AppDbContext db) : IAdminAuditLogService
         var page = Math.Max(1, query.Page);
         var pageSize = Math.Clamp(query.PageSize, 1, 100);
 
-        var baseQuery = BuildJoinedQuery();
-
-        if (!string.IsNullOrWhiteSpace(query.Entity))
-        {
-            var entity = query.Entity.Trim();
-            baseQuery = baseQuery.Where(x => x.Log.Entity == entity);
-        }
-
-        if (!string.IsNullOrWhiteSpace(query.Role))
-        {
-            var role = query.Role.Trim();
-            baseQuery = baseQuery.Where(x => x.Actor.Role == role);
-        }
-
-        if (!string.IsNullOrWhiteSpace(query.Result))
-        {
-            var result = query.Result.Trim();
-            baseQuery = baseQuery.Where(x => x.Log.Result == result);
-        }
-
-        if (query.From.HasValue)
-        {
-            var fromUtc = DateTime.SpecifyKind(query.From.Value.Date, DateTimeKind.Utc);
-            baseQuery = baseQuery.Where(x => x.Log.At >= fromUtc);
-        }
-
-        if (query.To.HasValue)
-        {
-            var toExclusiveUtc = DateTime.SpecifyKind(query.To.Value.Date.AddDays(1), DateTimeKind.Utc);
-            baseQuery = baseQuery.Where(x => x.Log.At < toExclusiveUtc);
-        }
-
-        if (!string.IsNullOrWhiteSpace(query.Search))
-        {
-            var term = query.Search.Trim().ToLower();
-            baseQuery = baseQuery.Where(x =>
-                x.Log.Action.ToLower().Contains(term) ||
-                (x.Log.Summary != null && x.Log.Summary.ToLower().Contains(term)) ||
-                x.Actor.FullName.ToLower().Contains(term) ||
-                (x.Log.EntityId != null && x.Log.EntityId.ToLower().Contains(term)) ||
-                (x.Farmer != null && x.Farmer.FarmName.ToLower().Contains(term)));
-        }
+        var baseQuery = ApplyFilters(BuildJoinedQuery(), query);
 
         var totalCount = await baseQuery.CountAsync(ct);
 
@@ -114,6 +73,77 @@ public class AdminAuditLogService(AppDbContext db) : IAdminAuditLogService
                 x.Log.Result
             ))
             .ToListAsync(ct);
+    }
+
+    // GET /api/export/admin/audit-log – same filters as the list, every matching row
+    public async Task<IReadOnlyList<AdminAuditLogItemDto>> ExportAuditLogsAsync(
+        AdminAuditLogQuery query, CancellationToken ct = default)
+    {
+        return await ApplyFilters(BuildJoinedQuery(), query)
+            .OrderByDescending(x => x.Log.At)
+            .ThenByDescending(x => x.Log.Id)
+            .Select(x => new AdminAuditLogItemDto(
+                x.Log.Id,
+                x.Log.At,
+                x.Log.ActorUserId,
+                x.Actor.FullName,
+                x.Actor.Role,
+                x.Log.OnBehalfOfFarmerId,
+                x.Farmer != null ? x.Farmer.FarmName : null,
+                x.Log.Entity,
+                x.Log.EntityId,
+                x.Log.Action,
+                x.Log.Summary,
+                x.Log.Result
+            ))
+            .ToListAsync(ct);
+    }
+
+    private static IQueryable<AuditLogJoinedRow> ApplyFilters(
+        IQueryable<AuditLogJoinedRow> baseQuery, AdminAuditLogQuery query)
+    {
+        if (!string.IsNullOrWhiteSpace(query.Entity))
+        {
+            var entity = query.Entity.Trim();
+            baseQuery = baseQuery.Where(x => x.Log.Entity == entity);
+        }
+
+        if (!string.IsNullOrWhiteSpace(query.Role))
+        {
+            var role = query.Role.Trim();
+            baseQuery = baseQuery.Where(x => x.Actor.Role == role);
+        }
+
+        if (!string.IsNullOrWhiteSpace(query.Result))
+        {
+            var result = query.Result.Trim();
+            baseQuery = baseQuery.Where(x => x.Log.Result == result);
+        }
+
+        if (query.From.HasValue)
+        {
+            var fromUtc = DateTime.SpecifyKind(query.From.Value.Date, DateTimeKind.Utc);
+            baseQuery = baseQuery.Where(x => x.Log.At >= fromUtc);
+        }
+
+        if (query.To.HasValue)
+        {
+            var toExclusiveUtc = DateTime.SpecifyKind(query.To.Value.Date.AddDays(1), DateTimeKind.Utc);
+            baseQuery = baseQuery.Where(x => x.Log.At < toExclusiveUtc);
+        }
+
+        if (!string.IsNullOrWhiteSpace(query.Search))
+        {
+            var term = query.Search.Trim().ToLower();
+            baseQuery = baseQuery.Where(x =>
+                x.Log.Action.ToLower().Contains(term) ||
+                (x.Log.Summary != null && x.Log.Summary.ToLower().Contains(term)) ||
+                x.Actor.FullName.ToLower().Contains(term) ||
+                (x.Log.EntityId != null && x.Log.EntityId.ToLower().Contains(term)) ||
+                (x.Farmer != null && x.Farmer.FarmName.ToLower().Contains(term)));
+        }
+
+        return baseQuery;
     }
 
     private IQueryable<AuditLogJoinedRow> BuildJoinedQuery()

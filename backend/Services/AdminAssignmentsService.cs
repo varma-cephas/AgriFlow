@@ -7,7 +7,7 @@ using Microsoft.EntityFrameworkCore;
 
 namespace backend.Services
 {
-    public class AdminAssignmentsService(AppDbContext db) : IAdminAssignmentsService
+    public class AdminAssignmentsService(AppDbContext db, IAuditLogService audit) : IAdminAssignmentsService
     {
         private const int MaxFarmersPerRequest = 200;
         private const string AuditEntity = "AgentFarmerAssignment";
@@ -149,7 +149,7 @@ namespace backend.Services
                             AssignedAt = now
                         });
 
-                        AddAudit(adminUserId, farmerId, "Assigned farmer to agent",
+                        audit.Add(adminUserId, AuditEntity, farmerId.ToString(), "Assigned farmer to agent",
                             $"Farmer {farmerName} ({farmerId}) → agent {agent.FullName} ({agent.Id})");
 
                         results.Add(new(farmerId, farmerName, "New"));
@@ -171,7 +171,7 @@ namespace backend.Services
                         row.ConsentRecordedAt = null;
                         row.ConsentPlace = null;
 
-                        AddAudit(adminUserId, farmerId, "Moved farmer to agent",
+                        audit.Add(adminUserId, AuditEntity, farmerId.ToString(), "Moved farmer to agent",
                             $"Farmer {farmerName} ({farmerId}): agent {previousAgentName} ({previousAgentId}) → {agent.FullName} ({agent.Id})");
 
                         results.Add(new(farmerId, farmerName, "Moved", previousAgentId, previousAgentName));
@@ -212,7 +212,7 @@ namespace backend.Services
             await using var tx = await db.Database.BeginTransactionAsync(ct);
 
             db.AgentFarmerAssignments.Remove(row);
-            AddAudit(adminUserId, farmerId, "Removed farmer assignment",
+            audit.Add(adminUserId, AuditEntity, farmerId.ToString(), "Removed farmer assignment",
                 $"Farmer {row.Farmer.User.FullName} ({farmerId}) removed from agent {row.Agent.FullName} ({previousAgentId})");
 
             await db.SaveChangesAsync(ct);
@@ -238,19 +238,6 @@ namespace backend.Services
 
             var district = jobTitle[(idx + 1)..].Trim();
             return district.Length == 0 ? null : district;
-        }
-
-        private void AddAudit(int actorUserId, int farmerId, string action, string summary)
-        {
-            db.AuditLogs.Add(new AuditLog
-            {
-                ActorUserId = actorUserId,
-                Entity = AuditEntity,
-                EntityId = farmerId.ToString(),
-                Action = action,
-                Summary = summary.Length > 500 ? summary[..500] : summary,
-                Result = "Success"
-            });
         }
 
         private static bool IsUniqueConstraintViolation(DbUpdateException ex) =>

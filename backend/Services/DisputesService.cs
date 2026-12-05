@@ -7,7 +7,7 @@ using System.Data;
 
 namespace backend.Services
 {
-    public class DisputesService(AppDbContext db) : IDisputesService
+    public class DisputesService(AppDbContext db, IAuditLogService audit) : IDisputesService
     {
         private const string AuditEntity = "Dispute";
         private const int StatementMaxLength = 1000;
@@ -68,9 +68,10 @@ namespace backend.Services
             await db.SaveChangesAsync(ct);
 
             var who = role == "Agent" ? "Agent raised dispute on behalf of farmer" : "Farmer raised dispute";
-            AddAudit(userId, role == "Agent" ? farmerId : null, dispute.Id, "Raised dispute",
+            audit.Add(userId, AuditEntity, dispute.Id.ToString(), "Raised dispute",
                 $"{who} on order {item.OrderNumber}, item #{item.Id} ({item.ListingCode}): " +
-                $"{item.QtyRejected:0.##} {item.Unit} rejected. Statement: {statement}");
+                $"{item.QtyRejected:0.##} {item.Unit} rejected. Statement: {statement}",
+                onBehalfOfFarmerId: role == "Agent" ? farmerId : null);
 
             await db.SaveChangesAsync(ct);
             await tx.CommitAsync(ct);
@@ -110,7 +111,7 @@ namespace backend.Services
 
             row.Dispute.BuyerStatement = statement;
 
-            AddAudit(buyerUserId, null, disputeId, "Added buyer statement",
+            audit.Add(buyerUserId, AuditEntity, disputeId.ToString(), "Added buyer statement",
                 $"Buyer statement on dispute #{disputeId} (order {row.OrderNumber}, item #{row.Dispute.OrderItemId}): {statement}");
 
             await db.SaveChangesAsync(ct);
@@ -338,7 +339,7 @@ namespace backend.Services
             if (invoiceUpdated == 0)
                 return new(DisputesOutcome.Conflict, "The invoice changed while resolving. Please refresh and try again.");
 
-            AddAudit(adminUserId, null, disputeId, "Resolved dispute",
+            audit.Add(adminUserId, AuditEntity, disputeId.ToString(), "Resolved dispute",
                 $"Dispute #{disputeId} on order {row.OrderNumber}, item #{row.OrderItemId} resolved as {outcome}: " +
                 $"billed {billedQty:0.##} {row.Unit} × {row.UnitPrice:0.##} RWF. " +
                 $"Invoice {invoice.InvoiceNumber}: {oldAmount:0.##} → {newAmount:0.##} RWF. Note: {note}");
@@ -354,18 +355,6 @@ namespace backend.Services
         // =================================================================
         // Helpers
         // =================================================================
-        private void AddAudit(int actorUserId, int? onBehalfOfFarmerId, int disputeId, string action, string summary) =>
-            db.AuditLogs.Add(new AuditLog
-            {
-                ActorUserId = actorUserId,
-                OnBehalfOfFarmerId = onBehalfOfFarmerId,
-                Entity = AuditEntity,
-                EntityId = disputeId.ToString(),
-                Action = action,
-                Summary = summary.Length > 500 ? summary[..500] : summary,
-                Result = "Success"
-            });
-
         private static DisputeDto ToDto(Dispute d) =>
             new(d.Id, d.OrderItemId, d.Status, d.FarmerStatement, d.BuyerStatement, d.CreatedAt);
 

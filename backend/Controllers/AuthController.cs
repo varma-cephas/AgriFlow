@@ -15,16 +15,25 @@ namespace backend.Controllers
         [HttpPost("register/farmer")]
         public async Task<IActionResult> RegisterFarmer([FromBody] RegisterFarmerRequest request, CancellationToken ct)
         {
-            var (success, message, challenge) = await authService.RegisterFarmerAsync(request, ct);
-            return success ? Ok(challenge) : BadRequest(new { message });
+            var (outcome, message, challenge) = await authService.RegisterFarmerAsync(request, ct);
+            return RegistrationResult(outcome, message, challenge);
         }
 
         [HttpPost("register/buyer")]
         public async Task<IActionResult> RegisterBuyer([FromBody] RegisterBuyerRequest request, CancellationToken ct)
         {
-            var (success, message, challenge) = await authService.RegisterBuyerAsync(request, ct);
-            return success ? Ok(challenge) : BadRequest(new { message });
+            var (outcome, message, challenge) = await authService.RegisterBuyerAsync(request, ct);
+            return RegistrationResult(outcome, message, challenge);
         }
+
+        // Duplicate email / National ID / land UPI / RDB code → 409; other validation failures → 400
+        private IActionResult RegistrationResult(RegistrationOutcome outcome, string message, LoginChallengeResponse? challenge) =>
+            outcome switch
+            {
+                RegistrationOutcome.Success => Ok(challenge),
+                RegistrationOutcome.Conflict => Conflict(new { message }),
+                _ => BadRequest(new { message })
+            };
 
         [HttpPost("login")]
         public async Task<IActionResult> Login([FromBody] LoginRequest request, CancellationToken ct)

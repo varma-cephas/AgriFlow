@@ -6,6 +6,7 @@ using backend.Services.Interfaces;
 using Microsoft.AspNetCore.Authentication.JwtBearer;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.DataProtection;
+using Microsoft.AspNetCore.Diagnostics;
 using Microsoft.AspNetCore.RateLimiting;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.IdentityModel.Tokens;
@@ -17,7 +18,19 @@ builder.Services.AddDbContext<AppDbContext>(options =>
     options.UseSqlServer(builder.Configuration.GetConnectionString("DefaultConnection")));
 
 // 2. Data Protection (National IDs + TOTP Secrets) & Core Services
-var keysDirectory = new DirectoryInfo(Path.Combine(builder.Environment.ContentRootPath, "App_Data", "keys"));
+// Keys folder is configurable (DataProtection:KeysPath); relative paths are resolved from the content root.
+var keysPath = builder.Configuration["DataProtection:KeysPath"];
+if (string.IsNullOrWhiteSpace(keysPath))
+    keysPath = Path.Combine("App_Data", "keys");
+var keysDirectory = new DirectoryInfo(Path.IsPathRooted(keysPath)
+    ? keysPath
+    : Path.Combine(builder.Environment.ContentRootPath, keysPath));
+
+// National IDs are hashed with their own key, never with the JWT signing key.
+if (string.IsNullOrWhiteSpace(builder.Configuration["NationalId:HmacKey"]))
+    throw new InvalidOperationException(
+        "NationalId:HmacKey is not configured. Set it with: dotnet user-secrets set \"NationalId:HmacKey\" \"<random 64-character key>\" --project backend");
+
 builder.Services.AddDataProtection()
     .SetApplicationName("AgriFlow")
     .PersistKeysToFileSystem(keysDirectory);
@@ -32,6 +45,9 @@ builder.Services.AddScoped<IListingDetailService, ListingDetailService>();
 builder.Services.AddScoped<IOrderService, OrderService>();
 builder.Services.AddScoped<IReservationService, ReservationService>();
 
+builder.Services.AddScoped<IAuditLogService, AuditLogService>();
+builder.Services.AddHttpContextAccessor();
+builder.Services.AddScoped<IFarmerAccessService, FarmerAccessService>();
 builder.Services.AddScoped<IAgentService, AgentService>();
 builder.Services.AddScoped<IListingReportService, ListingReportService>();
 builder.Services.AddScoped<IBuyerDashboardService, BuyerDashboardService>();
@@ -41,6 +57,8 @@ builder.Services.AddScoped<IAdminUsersService, AdminUsersService>();
 builder.Services.AddScoped<IAdminAssignmentsService, AdminAssignmentsService>();
 builder.Services.AddScoped<IBuyerOrdersService, BuyerOrdersService>();
 builder.Services.AddScoped<ISeedStockService, SeedStockService>();
+builder.Services.AddScoped<IPlantingBatchService, PlantingBatchService>();
+builder.Services.AddScoped<IHarvestService, HarvestService>();
 builder.Services.AddScoped<IInvoicesService, InvoicesService>();
 builder.Services.AddScoped<IDisputesService, DisputesService>();
 builder.Services.AddScoped<IAdminOrdersService, AdminOrdersService>();
@@ -62,6 +80,9 @@ builder.Services.AddRateLimiter(options =>
     });
 });
 
+
+// 4. Health checks (GET /health, anonymous)
+builder.Services.AddHealthChecks();
 
 // 5. Controllers & Swagger
 builder.Services.AddControllers();
@@ -133,6 +154,24 @@ builder.Services.AddAuthorization(options =>
 
 var app = builder.Build();
 
+// Global error handler: log the exception, never send its details to the client (all environments)
+app.UseExceptionHandler(errorApp => errorApp.Run(async context =>
+{
+    var error = context.Features.Get<IExceptionHandlerFeature>()?.Error;
+    if (error is not null)
+    {
+        context.RequestServices.GetRequiredService<ILoggerFactory>()
+            .CreateLogger("GlobalExceptionHandler")
+            .LogError(error, "Unhandled exception for {Method} {Path}", context.Request.Method, context.Request.Path);
+    }
+
+    context.Response.StatusCode = StatusCodes.Status500InternalServerError;
+    await context.Response.WriteAsJsonAsync(new { message = "Something went wrong. Please try again." });
+}));
+
+if (!app.Environment.IsDevelopment())
+    app.UseHsts();
+
 if (app.Environment.IsDevelopment() || app.Environment.IsStaging())
 {
     app.UseSwagger();
@@ -154,6 +193,7 @@ app.UseAuthentication();
 app.UseAuthorization();
 
 app.MapControllers();
+app.MapHealthChecks("/health").AllowAnonymous();
 app.Run();
 
 public partial class Program { }

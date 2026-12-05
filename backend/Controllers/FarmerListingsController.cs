@@ -1,6 +1,7 @@
 using backend.Data;
 using backend.Data.Entities;
 using backend.Models.Farmer;
+using backend.Services.Interfaces;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.EntityFrameworkCore;
@@ -10,14 +11,13 @@ namespace backend.Controllers;
 
 [ApiController]
 [Authorize(Roles = "Farmer,Agent")]
-public class FarmerListingsController(AppDbContext db) : ControllerBase
+public class FarmerListingsController(AppDbContext db, IFarmerAccessService farmerAccess, IAuditLogService audit) : ControllerBase
 {
     [HttpGet("api/farmer/listings")]
     public async Task<IActionResult> List([FromQuery] string status = "All", [FromQuery] int? farmerId = null, CancellationToken ct = default)
     {
-        var ownerId = await ResolveFarmerId(farmerId, ct);
-        if (ownerId is null) return Unauthorized();
-        if (!await CanManageFarmer(ownerId.Value, ct)) return Forbid();
+        var (ownerId, accessError) = await this.ResolveFarmerAsync(farmerAccess, farmerId, ct);
+        if (accessError is not null) return accessError;
 
         var validStatuses = new[] { "Upcoming", "Available", "SoldOut", "Hidden", "All" };
         if (!validStatuses.Contains(status, StringComparer.OrdinalIgnoreCase))
@@ -25,7 +25,7 @@ public class FarmerListingsController(AppDbContext db) : ControllerBase
         status = validStatuses.First(value => value.Equals(status, StringComparison.OrdinalIgnoreCase));
 
         var query = db.Listings.AsNoTracking()
-            .Where(l => l.FarmerId == ownerId.Value)
+            .Where(l => l.FarmerId == ownerId)
             .Join(db.PlantingBatches.AsNoTracking(), l => l.BatchId, b => b.Id, (l, b) => new { l, b })
             .Join(db.Crops.AsNoTracking(), x => x.l.CropId, c => c.Id, (x, c) => new { x.l, x.b, c });
 
@@ -65,7 +65,7 @@ public class FarmerListingsController(AppDbContext db) : ControllerBase
         }).ToList();
 
         var allForCounts = await db.Listings.AsNoTracking()
-            .Where(l => l.FarmerId == ownerId.Value)
+            .Where(l => l.FarmerId == ownerId)
             .GroupBy(l => l.Status)
             .Select(g => new { Status = g.Key, Count = g.Count() })
             .ToListAsync(ct);
@@ -87,13 +87,12 @@ public class FarmerListingsController(AppDbContext db) : ControllerBase
     [HttpPut("api/listings/{id:int}/terms")]
     public async Task<IActionResult> UpdateTerms(int id, [FromBody] UpdateListingTermsRequest request, [FromQuery] int? farmerId = null, CancellationToken ct = default)
     {
-        var ownerId = await ResolveFarmerId(farmerId, ct);
-        if (ownerId is null) return Unauthorized();
-        if (!await CanManageFarmer(ownerId.Value, ct)) return Forbid();
+        var (ownerId, accessError) = await this.ResolveFarmerAsync(farmerAccess, farmerId, ct);
+        if (accessError is not null) return accessError;
         if (!ModelState.IsValid) return ValidationProblem(ModelState);
 
-        var listing = await db.Listings.FirstOrDefaultAsync(l => l.Id == id && l.FarmerId == ownerId.Value, ct);
-        if (listing is null) return NotFound();
+        var listing = await db.Listings.FirstOrDefaultAsync(l => l.Id == id && l.FarmerId == ownerId, ct);
+        if (listing is null) return NotFound(new { message = "Listing not found." });
 
         var oldPrice = listing.PricePerUnit;
         var oldMinimum = listing.MinOrderQty;
@@ -105,16 +104,7 @@ public class FarmerListingsController(AppDbContext db) : ControllerBase
         listing.Grade = request.Grade.Trim().ToUpperInvariant();
         listing.UpdatedAt = DateTime.UtcNow;
 
-        db.AuditLogs.Add(new AuditLog
-        {
-            ActorUserId = CurrentUserId()!.Value,
-            OnBehalfOfFarmerId = ownerId.Value,
-            Entity = "Listing",
-            EntityId = id.ToString(),
-            Action = "Updated listing terms",
-            Summary = $"Price {oldPrice} -> {listing.PricePerUnit}; minimum {oldMinimum} -> {listing.MinOrderQty}; unit {oldUnit} -> {listing.Unit}; grade {oldGrade} -> {listing.Grade}.",
-            Result = "Success"
-        });
+        audit.Add(CurrentUserId()!.Value, "Listing", id.ToString(), "Updated listing terms", $"Price {oldPrice} -> {listing.PricePerUnit}; minimum {oldMinimum} -> {listing.MinOrderQty}; unit {oldUnit} -> {listing.Unit}; grade {oldGrade} -> {listing.Grade}.", onBehalfOfFarmerId: OnBehalfOf(ownerId));
 
         try
         {
@@ -136,36 +126,58 @@ public class FarmerListingsController(AppDbContext db) : ControllerBase
 
     private async Task<IActionResult> ChangeVisibility(int id, bool publish, int? farmerId, CancellationToken ct)
     {
-        var ownerId = await ResolveFarmerId(farmerId, ct);
-        if (ownerId is null) return Unauthorized();
-        if (!await CanManageFarmer(ownerId.Value, ct)) return Forbid();
+        var (ownerId, accessError) = await this.ResolveFarmerAsync(farmerAccess, farmerId, ct);
+        if (accessError is not null) return accessError;
 
-        var listing = await db.Listings.FirstOrDefaultAsync(l => l.Id == id && l.FarmerId == ownerId.Value, ct);
-        if (listing is null) return NotFound();
+        var listing = await db.Listings.FirstOrDefaultAsync(l => l.Id == id && l.FarmerId == ownerId, ct);
+        if (listing is null) return NotFound(new { message = "Listing not found." });
         if (publish && listing.HiddenBy == "Admin")
             return Conflict(new { message = "This listing was hidden by an administrator and cannot be published by the farmer." });
         if (!publish && listing.HiddenBy == "Admin")
             return Conflict(new { message = "This listing is already hidden by an administrator." });
 
         var previousStatus = listing.Status;
-        listing.Status = publish
-            ? (listing.AvailableQty > 0 ? "Available" : "Upcoming")
-            : "Hidden";
-        listing.OpenForReservation = publish;
-        listing.HiddenBy = publish ? null : "Farmer";
-        listing.HiddenReason = publish ? null : "Hidden by farmer";
+        if (publish)
+        {
+            // BR-14: listings of unverified farms are never shown to buyers
+            var farmVerified = await db.FarmerProfiles.AsNoTracking()
+                .AnyAsync(f => f.UserId == ownerId && f.VerificationStatus == "Verified", ct);
+            if (!farmVerified)
+                return BadRequest(new { message = "Your farm must be verified before listings are shown to buyers" });
+
+            // The status comes from the planting batch, not from the quantity alone
+            var batchStatus = await db.PlantingBatches.AsNoTracking()
+                .Where(b => b.Id == listing.BatchId)
+                .Select(b => b.Status)
+                .FirstOrDefaultAsync(ct);
+
+            switch (batchStatus)
+            {
+                case "Harvested":
+                    listing.Status = listing.AvailableQty > 0 ? "Available" : "SoldOut";
+                    listing.OpenForReservation = false;
+                    break;
+                case "Active":
+                    listing.Status = "Upcoming";
+                    listing.OpenForReservation = true;
+                    break;
+                default:
+                    return Conflict(new { message = "This listing's planting batch failed, so the listing can't be published." });
+            }
+
+            listing.HiddenBy = null;
+            listing.HiddenReason = null;
+        }
+        else
+        {
+            listing.Status = "Hidden";
+            listing.OpenForReservation = false;
+            listing.HiddenBy = "Farmer";
+            listing.HiddenReason = "Hidden by farmer";
+        }
         listing.UpdatedAt = DateTime.UtcNow;
 
-        db.AuditLogs.Add(new AuditLog
-        {
-            ActorUserId = CurrentUserId()!.Value,
-            OnBehalfOfFarmerId = ownerId.Value,
-            Entity = "Listing",
-            EntityId = id.ToString(),
-            Action = publish ? "Published listing" : "Hid listing",
-            Summary = $"Status {previousStatus} -> {listing.Status}.",
-            Result = "Success"
-        });
+        audit.Add(CurrentUserId()!.Value, "Listing", id.ToString(), publish ? "Published listing" : "Hid listing", $"Status {previousStatus} -> {listing.Status}.", onBehalfOfFarmerId: OnBehalfOf(ownerId));
 
         try
         {
@@ -179,21 +191,8 @@ public class FarmerListingsController(AppDbContext db) : ControllerBase
         return Ok(new { id = listing.Id, status = listing.Status, openForReservation = listing.OpenForReservation });
     }
 
-    private async Task<int?> ResolveFarmerId(int? requestedFarmerId, CancellationToken ct)
-    {
-        var currentId = CurrentUserId();
-        if (currentId is null) return null;
-        if (User.IsInRole("Farmer")) return currentId;
-        return requestedFarmerId;
-    }
-
-    private async Task<bool> CanManageFarmer(int farmerId, CancellationToken ct)
-    {
-        var currentId = CurrentUserId();
-        if (currentId is null) return false;
-        if (User.IsInRole("Farmer")) return currentId.Value == farmerId;
-        return await db.AgentFarmerAssignments.AnyAsync(a => a.AgentId == currentId.Value && a.FarmerId == farmerId, ct);
-    }
-
     private int? CurrentUserId() => int.TryParse(User.FindFirstValue(ClaimTypes.NameIdentifier), out var id) ? id : null;
+
+    // audit_log.OnBehalfOfFarmerId is only for agent proxy actions; null when the farmer acts
+    private int? OnBehalfOf(int farmerId) => User.IsInRole("Agent") ? farmerId : null;
 }

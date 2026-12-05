@@ -4,10 +4,11 @@ using backend.Models.PlantingBatch;
 using backend.Services.Interfaces;
 using Microsoft.Data.SqlClient;
 using Microsoft.EntityFrameworkCore;
+using Microsoft.EntityFrameworkCore.Storage;
 
 namespace backend.Services
 {
-    public class PlantingBatchService(AppDbContext db, IConfiguration config, ILogger<PlantingBatchService> logger) : IPlantingBatchService
+    public class PlantingBatchService(AppDbContext db, ILogger<PlantingBatchService> logger, IFarmerAccessService farmerAccess) : IPlantingBatchService
     {
         private const decimal LowStockThreshold = 10m;
         private const int MaxCodeAttempts = 100;
@@ -44,19 +45,11 @@ namespace backend.Services
                 if (farmerId is null)
                     return (false, "Farmer ID is required for agent access.", null, null);
 
-                var farmerProfile = await db.FarmerProfiles
-                    .AsNoTracking()
-                    .FirstOrDefaultAsync(f => f.UserId == farmerId, ct);
-
-                if (farmerProfile is null)
+                var access = await farmerAccess.CheckAgentAccessAsync(user.Id, farmerId.Value, ct);
+                if (access.Status == FarmerAccessStatus.FarmerNotFound)
                     return (false, "Farmer not found.", null, null);
-
-                var assignment = await db.AgentFarmerAssignments
-                    .AsNoTracking()
-                    .FirstOrDefaultAsync(a => a.AgentId == userId && a.FarmerId == farmerId, ct);
-
-                if (assignment is null)
-                    return (false, "Not authorized to access this farmer.", null, null);
+                if (access.Status == FarmerAccessStatus.NotAssigned)
+                    return (false, FarmerAccessService.NotAssignedMessage, null, null);
 
                 var context = new AppActorContext(user.Id, user.FullName, user.Role, farmerId.Value);
                 return (true, string.Empty, farmerId, context);
@@ -205,17 +198,11 @@ namespace backend.Services
             if (request.ExpectedYield <= 0)
                 return (false, null, null, "Expected harvest must be greater than 0.");
 
-            var connectionString = config.GetConnectionString("DefaultConnection");
-            if (string.IsNullOrWhiteSpace(connectionString))
-            {
-                logger.LogError("DefaultConnection connection string is not configured.");
-                return (false, null, null, "Planting could not be recorded. Please try again.");
-            }
-
-            using var connection = new SqlConnection(connectionString);
-            await connection.OpenAsync(ct);
-
-            using var transaction = connection.BeginTransaction();
+            // Uses AppDbContext's own connection and transaction, so the raw SQL below and the
+            // EF queries in this method all run against the same database in one transaction.
+            await using var dbTransaction = await db.Database.BeginTransactionAsync(ct);
+            var connection = (SqlConnection)db.Database.GetDbConnection();
+            var transaction = (SqlTransaction)dbTransaction.GetDbTransaction();
             try
             {
                 var seedStockCropQuery = @"
@@ -239,7 +226,7 @@ namespace backend.Services
                     if (!await reader.ReadAsync(ct))
                     {
                         reader.Close();
-                        transaction.Rollback();
+                        dbTransaction.Rollback();
                         return (false, null, null, "Seed stock not found or does not belong to this farmer.");
                     }
 
@@ -268,7 +255,7 @@ namespace backend.Services
 
                 if (deducted == 0)
                 {
-                    transaction.Rollback();
+                    dbTransaction.Rollback();
                     return (false, null, BuildInsufficientSeed(cropName, variety, newQuantity, request.QuantityPlanted), null);
                 }
 
@@ -363,7 +350,7 @@ namespace backend.Services
                     await auditCmd.ExecuteNonQueryAsync(ct);
                 }
 
-                transaction.Commit();
+                dbTransaction.Commit();
 
                 var result = new RecordPlantingResponse
                 {
@@ -392,13 +379,13 @@ namespace backend.Services
             }
             catch (SqlException ex) when (ex.Number == 547)
             {
-                transaction.Rollback();
+                dbTransaction.Rollback();
                 logger.LogError(ex, "Foreign key error while recording planting for farmer {FarmerId}", farmerId);
                 return (false, null, null, "Planting could not be recorded because a linked record is missing.");
             }
             catch (Exception ex)
             {
-                transaction.Rollback();
+                dbTransaction.Rollback();
                 logger.LogError(ex, "Failed to record planting for farmer {FarmerId}", farmerId);
                 return (false, null, null, "Planting could not be recorded. Please try again.");
             }
