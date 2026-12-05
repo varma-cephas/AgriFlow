@@ -39,6 +39,10 @@ namespace tests.Infrastructure
             }
             catch (Exception ex) when (IsDockerUnavailable(ex))
             {
+                // CI sets AGRIFLOW_REQUIRE_DOCKER=true so these tests fail there instead of being skipped
+                if (string.Equals(Environment.GetEnvironmentVariable("AGRIFLOW_REQUIRE_DOCKER"), "true", StringComparison.OrdinalIgnoreCase))
+                    throw new InvalidOperationException("Docker is required (AGRIFLOW_REQUIRE_DOCKER=true) but is not available.", ex);
+
                 DockerAvailable = false;
                 return;
             }
