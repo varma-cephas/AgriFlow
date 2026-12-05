@@ -1,4 +1,4 @@
-﻿using System.Data;
+using System.Data;
 using backend.Data;
 using backend.Data.Entities;
 using backend.Models.ListingReports;
@@ -9,7 +9,7 @@ using Microsoft.EntityFrameworkCore;
 
 namespace backend.Services;
 
-public class ListingReportService(AppDbContext db) : IListingReportService
+public class ListingReportService(AppDbContext db, IAuditLogService audit) : IListingReportService
 {
     public async Task<ReportListingResult> ReportAsync(
         int userId, int businessId, ReportListingRequest req, CancellationToken ct = default)
@@ -67,15 +67,7 @@ public class ListingReportService(AppDbContext db) : IListingReportService
             db.ListingReports.Add(report);
             await db.SaveChangesAsync(ct);
 
-            db.AuditLogs.Add(new AuditLog
-            {
-                ActorUserId = userId,
-                Entity = "ListingReport",
-                EntityId = report.Id.ToString(),
-                Action = "Reported listing",
-                Summary = $"{listing.ListingCode}: {reason}",
-                Result = "Success"
-            });
+            audit.Add(userId, "ListingReport", report.Id.ToString(), "Reported listing", $"{listing.ListingCode}: {reason}");
             await db.SaveChangesAsync(ct);
 
             await tx.CommitAsync(ct);

@@ -7,7 +7,7 @@ using System.Text.RegularExpressions;
 
 namespace backend.Services
 {
-    public partial class AdminVerificationService(AppDbContext db) : IAdminVerificationService
+    public partial class AdminVerificationService(AppDbContext db, IAuditLogService audit) : IAdminVerificationService
     {
         private const int MaxReasonLength = 500;
         private const int MaxNoteLength = 500;
@@ -128,7 +128,7 @@ namespace backend.Services
             business.VerifiedAt = DateTime.UtcNow;
             business.RejectionReason = null;
 
-            AddAudit(adminUserId, "BuyerBusiness", business.Id.ToString(), "ApproveBusiness",
+            audit.Add(adminUserId, "BuyerBusiness", business.Id.ToString(), "ApproveBusiness",
                 $"Approved business \"{business.Name}\" (RDB {business.RdbCompanyCode})");
 
             await db.SaveChangesAsync(ct);
@@ -159,7 +159,7 @@ namespace backend.Services
             business.VerifiedByUserId = adminUserId;
             business.VerifiedAt = DateTime.UtcNow;
 
-            AddAudit(adminUserId, "BuyerBusiness", business.Id.ToString(), "RejectBusiness",
+            audit.Add(adminUserId, "BuyerBusiness", business.Id.ToString(), "RejectBusiness",
                 $"Rejected business \"{business.Name}\" (RDB {business.RdbCompanyCode}). Reason: {trimmedReason}");
 
             await db.SaveChangesAsync(ct);
@@ -274,7 +274,7 @@ namespace backend.Services
             farm.VerifiedAt = DateTime.UtcNow;
             farm.RejectionReason = null;
 
-            AddAudit(adminUserId, "FarmerProfile", farm.UserId.ToString(), "ApproveFarm",
+            audit.Add(adminUserId, "FarmerProfile", farm.UserId.ToString(), "ApproveFarm",
                 $"Approved farm \"{farm.FarmName}\" of {farm.User.FullName}");
 
             await db.SaveChangesAsync(ct);
@@ -305,7 +305,7 @@ namespace backend.Services
             farm.VerifiedByUserId = adminUserId;
             farm.VerifiedAt = DateTime.UtcNow;
 
-            AddAudit(adminUserId, "FarmerProfile", farm.UserId.ToString(), "RejectFarm",
+            audit.Add(adminUserId, "FarmerProfile", farm.UserId.ToString(), "RejectFarm",
                 $"Rejected farm \"{farm.FarmName}\" of {farm.User.FullName}. Reason: {trimmedReason}");
 
             await db.SaveChangesAsync(ct);
@@ -373,7 +373,7 @@ namespace backend.Services
             await using var tx = await db.Database.BeginTransactionAsync(ct);
             await db.SaveChangesAsync(ct);
 
-            AddAudit(adminUserId, "FarmVisitRequest", visit.Id.ToString(), "RequestFarmVisit",
+            audit.Add(adminUserId, "FarmVisitRequest", visit.Id.ToString(), "RequestFarmVisit",
                 $"Asked agent {agent.FullName} to visit \"{farm.FarmName}\" of {farm.User.FullName} by {visit.VisitBy:yyyy-MM-dd}");
 
             await db.SaveChangesAsync(ct);
@@ -421,19 +421,6 @@ namespace backend.Services
                 return $"Reason must be {MaxReasonLength} characters or fewer.";
 
             return null;
-        }
-
-        private void AddAudit(int actorUserId, string entity, string entityId, string action, string summary)
-        {
-            db.AuditLogs.Add(new AuditLog
-            {
-                ActorUserId = actorUserId,
-                Entity = entity,
-                EntityId = entityId,
-                Action = action,
-                Summary = summary.Length > 500 ? summary[..500] : summary,
-                Result = "Success"
-            });
         }
 
         private static VerificationDecisionResponse ToDecision(

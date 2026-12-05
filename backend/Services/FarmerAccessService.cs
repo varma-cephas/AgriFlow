@@ -5,7 +5,7 @@ using Microsoft.EntityFrameworkCore;
 
 namespace backend.Services
 {
-    public class FarmerAccessService(AppDbContext db, IHttpContextAccessor httpContextAccessor) : IFarmerAccessService
+    public class FarmerAccessService(AppDbContext db, IHttpContextAccessor httpContextAccessor, IAuditLogService audit) : IFarmerAccessService
     {
         public const string NotAssignedMessage = "This farmer isn't assigned to you.";
         public const string FarmerNotFoundMessage = "Farmer not found.";
@@ -28,16 +28,7 @@ namespace backend.Services
             if (isAssigned)
                 return new FarmerAccessResult(FarmerAccessStatus.Allowed, farmerName);
 
-            db.AuditLogs.Add(new AuditLog
-            {
-                ActorUserId = agentUserId,
-                OnBehalfOfFarmerId = farmerId,
-                Entity = "Farmer",
-                EntityId = farmerId.ToString(),
-                Action = AttemptedAction(),
-                Summary = $"Blocked: {farmerName} is not assigned to this agent.",
-                Result = "Blocked"
-            });
+            audit.Add(agentUserId, "Farmer", farmerId.ToString(), AttemptedAction(), $"Blocked: {farmerName} is not assigned to this agent.", result: "Blocked", onBehalfOfFarmerId: farmerId);
             await db.SaveChangesAsync(ct);
 
             return new FarmerAccessResult(FarmerAccessStatus.NotAssigned, farmerName);

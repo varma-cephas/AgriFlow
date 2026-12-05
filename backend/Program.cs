@@ -45,6 +45,7 @@ builder.Services.AddScoped<IListingDetailService, ListingDetailService>();
 builder.Services.AddScoped<IOrderService, OrderService>();
 builder.Services.AddScoped<IReservationService, ReservationService>();
 
+builder.Services.AddScoped<IAuditLogService, AuditLogService>();
 builder.Services.AddHttpContextAccessor();
 builder.Services.AddScoped<IFarmerAccessService, FarmerAccessService>();
 builder.Services.AddScoped<IAgentService, AgentService>();

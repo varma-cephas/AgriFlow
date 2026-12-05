@@ -12,7 +12,7 @@ namespace backend.Controllers;
 [ApiController]
 [Authorize(Roles = "Farmer,Agent")]
 [Route("api/farmer/orders")]
-public class FarmerOrdersController(AppDbContext db, IFarmerAccessService farmerAccess) : ControllerBase
+public class FarmerOrdersController(AppDbContext db, IFarmerAccessService farmerAccess, IAuditLogService audit) : ControllerBase
 {
     private static readonly string[] OrderStatuses = ["Reserved", "Placed", "Confirmed", "Dispatched", "Delivered", "Cancelled"];
 
@@ -121,7 +121,7 @@ public class FarmerOrdersController(AppDbContext db, IFarmerAccessService farmer
         order.DeliveryDate = DateOnly.FromDateTime(request.DeliveryDate.Value);
         order.TotalAmount = await RecalculateOrderTotal(order.Id, ct);
         order.Status = "Confirmed";
-        AddAudit(GetUserId()!.Value, actor, itemId, "FarmerOrderConfirmed", $"Confirmed {request.QuantityToSupply} of {item.QtyRequested}; returned {returned} to listing.");
+        audit.Add(GetUserId()!.Value, "OrderItem", itemId.ToString(), "FarmerOrderConfirmed", $"Confirmed {request.QuantityToSupply} of {item.QtyRequested}; returned {returned} to listing.", onBehalfOfFarmerId: actor);
         await db.SaveChangesAsync(ct);
         await tx.CommitAsync(ct);
         return Ok(new { itemId, status = item.Status, qtyConfirmed = item.QtyConfirmed, deliveryDate = order.DeliveryDate, orderTotalRwf = order.TotalAmount });
@@ -147,7 +147,7 @@ public class FarmerOrdersController(AppDbContext db, IFarmerAccessService farmer
         item.DispatchedAt = DateTime.UtcNow;
         order.Status = "Dispatched";
         order.UpdatedAt = DateTime.UtcNow;
-        AddAudit(GetUserId()!.Value, actor, itemId, "FarmerOrderDispatched", "Order item dispatched.");
+        audit.Add(GetUserId()!.Value, "OrderItem", itemId.ToString(), "FarmerOrderDispatched", "Order item dispatched.", onBehalfOfFarmerId: actor);
         await db.SaveChangesAsync(ct);
         await tx.CommitAsync(ct);
         return Ok(new { itemId, status = item.Status, qtyDispatched = item.QtyDispatched, dispatchedAt = item.DispatchedAt, vehicleInfo = item.VehicleInfo });
@@ -177,7 +177,7 @@ public class FarmerOrdersController(AppDbContext db, IFarmerAccessService farmer
         order.CancelReason = request.Reason.Trim();
         order.CancelledByUserId = GetUserId();
         order.TotalAmount = await RecalculateOrderTotal(order.Id, ct);
-        AddAudit(GetUserId()!.Value, actor, itemId, "FarmerOrderCancelled", request.Reason.Trim());
+        audit.Add(GetUserId()!.Value, "OrderItem", itemId.ToString(), "FarmerOrderCancelled", request.Reason.Trim(), onBehalfOfFarmerId: actor);
         await db.SaveChangesAsync(ct);
         await tx.CommitAsync(ct);
         return Ok(new { itemId, status = item.Status, returnedQty = quantityToReturn });
@@ -186,11 +186,6 @@ public class FarmerOrdersController(AppDbContext db, IFarmerAccessService farmer
     private async Task<decimal> RecalculateOrderTotal(int orderId, CancellationToken ct) =>
         await db.OrderItems.Where(i => i.OrderId == orderId && i.Status != "Cancelled")
             .SumAsync(i => (i.QtyConfirmed ?? i.QtyRequested) * i.UnitPrice, ct);
-
-    private void AddAudit(int actorUserId, int farmerId, int itemId, string action, string summary) => db.AuditLogs.Add(new AuditLog
-    {
-        ActorUserId = actorUserId, OnBehalfOfFarmerId = farmerId, Entity = "OrderItem", EntityId = itemId.ToString(), Action = action, Summary = summary, Result = "Success"
-    });
 
     private int? GetUserId() => int.TryParse(User.FindFirstValue(ClaimTypes.NameIdentifier), out var id) ? id : null;
 }

@@ -9,7 +9,7 @@ using System.Text;
 
 namespace backend.Services
 {
-    public class BuyerOrdersService(AppDbContext db) : IBuyerOrdersService
+    public class BuyerOrdersService(AppDbContext db, IAuditLogService audit) : IBuyerOrdersService
     {
         private const int PageSize = 10;
         private const string AuditEntity = "Order";
@@ -242,15 +242,7 @@ namespace backend.Services
             order.UpdatedAt = now;
 
             var summary = $"Buyer cancelled order {order.OrderNumber}. Reason: {reason}. Restored {string.Join("; ", restored)}.";
-            db.AuditLogs.Add(new AuditLog
-            {
-                ActorUserId = buyerUserId,
-                Entity = AuditEntity,
-                EntityId = order.Id.ToString(),
-                Action = "Cancelled order",
-                Summary = summary.Length > 500 ? summary[..500] : summary,
-                Result = "Success"
-            });
+            audit.Add(buyerUserId, AuditEntity, order.Id.ToString(), "Cancelled order", summary);
 
             try
             {
@@ -438,15 +430,7 @@ namespace backend.Services
 
             var summary = $"Delivery checked for order {order.OrderNumber}: {string.Join("; ", summaryParts)}. " +
                           $"Invoice {invoice.InvoiceNumber} for {invoice.Amount:0.##} RWF.";
-            db.AuditLogs.Add(new AuditLog
-            {
-                ActorUserId = buyerUserId,
-                Entity = AuditEntity,
-                EntityId = order.Id.ToString(),
-                Action = "Delivery checked",
-                Summary = summary.Length > 500 ? summary[..500] : summary,
-                Result = "Success"
-            });
+            audit.Add(buyerUserId, AuditEntity, order.Id.ToString(), "Delivery checked", summary);
 
             try
             {

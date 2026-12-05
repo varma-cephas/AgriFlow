@@ -1,4 +1,4 @@
-﻿using System.Globalization;
+using System.Globalization;
 using backend.Data;
 using backend.Data.Entities;
 using backend.Models.Orders;
@@ -8,7 +8,7 @@ using Microsoft.EntityFrameworkCore;
 
 namespace backend.Services;
 
-public class OrderService(AppDbContext db) : IOrderService
+public class OrderService(AppDbContext db, IAuditLogService audit) : IOrderService
 {
     public async Task<PlaceOrderResult> PlaceOrderAsync(
         int userId, int businessId, PlaceOrderRequest req, CancellationToken ct = default)
@@ -114,15 +114,7 @@ public class OrderService(AppDbContext db) : IOrderService
             order.OrderNumber = $"AF-{order.Id:00000}";
 
             // Rule 5: audit log, inside the same transaction
-            db.AuditLogs.Add(new AuditLog
-            {
-                ActorUserId = userId,
-                Entity = "Order",
-                EntityId = order.Id.ToString(),
-                Action = "Placed order",
-                Summary = $"{order.OrderNumber}: {Fmt(qty)} {listing.Unit} of {listing.CropName} ({listing.ListingCode})",
-                Result = "Success"
-            });
+            audit.Add(userId, "Order", order.Id.ToString(), "Placed order", $"{order.OrderNumber}: {Fmt(qty)} {listing.Unit} of {listing.CropName} ({listing.ListingCode})");
             await db.SaveChangesAsync(ct);
 
             await tx.CommitAsync(ct);

@@ -1,4 +1,4 @@
-﻿using System.Globalization;
+using System.Globalization;
 using backend.Data;
 using backend.Data.Entities;
 using backend.Models.Orders;
@@ -9,7 +9,7 @@ using Microsoft.EntityFrameworkCore;
 
 namespace backend.Services;
 
-public class ReservationService(AppDbContext db) : IReservationService
+public class ReservationService(AppDbContext db, IAuditLogService audit) : IReservationService
 {
     public async Task<ReserveResult> ReserveAsync(
         int userId, int businessId, ReserveRequest req, CancellationToken ct = default)
@@ -133,15 +133,7 @@ public class ReservationService(AppDbContext db) : IReservationService
             order.OrderNumber = $"AF-{order.Id:00000}";
 
             // Rule 6: audit log, inside the same transaction
-            db.AuditLogs.Add(new AuditLog
-            {
-                ActorUserId = userId,
-                Entity = "Order",
-                EntityId = order.Id.ToString(),
-                Action = "Reserved upcoming supply",
-                Summary = $"{order.OrderNumber}: {Fmt(qty)} {listing.Unit} of {listing.CropName} ({listing.ListingCode})",
-                Result = "Success"
-            });
+            audit.Add(userId, "Order", order.Id.ToString(), "Reserved upcoming supply", $"{order.OrderNumber}: {Fmt(qty)} {listing.Unit} of {listing.CropName} ({listing.ListingCode})");
             await db.SaveChangesAsync(ct);
 
             await tx.CommitAsync(ct);

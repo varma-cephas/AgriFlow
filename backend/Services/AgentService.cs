@@ -1,4 +1,4 @@
-﻿using backend.Data;
+using backend.Data;
 using backend.Models.Agent;
 using backend.Models.Auth;
 using backend.Services.Interfaces;
@@ -8,7 +8,7 @@ using System.Security.Cryptography;
 
 namespace backend.Services
 {
-    public class AgentService(AppDbContext db, IFarmerAccessService farmerAccess, INationalIdProtector nidProtector) : IAgentService
+    public class AgentService(AppDbContext db, IFarmerAccessService farmerAccess, INationalIdProtector nidProtector, IAuditLogService audit) : IAgentService
     {
         private const decimal LowSeedThreshold = 10m;
 
@@ -519,16 +519,7 @@ namespace backend.Services
             db.SeedStocks.Add(entity);
             await db.SaveChangesAsync(ct);
 
-            db.AuditLogs.Add(new Data.Entities.AuditLog
-            {
-                ActorUserId = agentUserId,
-                OnBehalfOfFarmerId = farmerId,
-                Entity = "SeedStock",
-                EntityId = entity.Id.ToString(),
-                Action = "CreateSeedStock",
-                Summary = $"Added {entity.Quantity:0.##} {entity.Unit} of {crop.Name} ({entity.Variety})",
-                Result = "Success"
-            });
+            audit.Add(agentUserId, "SeedStock", entity.Id.ToString(), "CreateSeedStock", $"Added {entity.Quantity:0.##} {entity.Unit} of {crop.Name} ({entity.Variety})", onBehalfOfFarmerId: farmerId);
             await db.SaveChangesAsync(ct);
 
             var dto = new SeedStockItemDto(
@@ -583,16 +574,7 @@ namespace backend.Services
 
             var agent = await db.Users.AsNoTracking().FirstAsync(u => u.Id == agentUserId, ct);
 
-            db.AuditLogs.Add(new Data.Entities.AuditLog
-            {
-                ActorUserId = agentUserId,
-                OnBehalfOfFarmerId = farmerId,
-                Entity = "SeedStock",
-                EntityId = entity.Id.ToString(),
-                Action = "UpdateSeedStock",
-                Summary = $"Updated {crop.Name} ({entity.Variety}) to {entity.Quantity:0.##} {entity.Unit}",
-                Result = "Success"
-            });
+            audit.Add(agentUserId, "SeedStock", entity.Id.ToString(), "UpdateSeedStock", $"Updated {crop.Name} ({entity.Variety}) to {entity.Quantity:0.##} {entity.Unit}", onBehalfOfFarmerId: farmerId);
 
             await db.SaveChangesAsync(ct);
 
@@ -636,16 +618,7 @@ namespace backend.Services
 
             db.SeedStocks.Remove(entity);
 
-            db.AuditLogs.Add(new Data.Entities.AuditLog
-            {
-                ActorUserId = agentUserId,
-                OnBehalfOfFarmerId = farmerId,
-                Entity = "SeedStock",
-                EntityId = seedStockId.ToString(),
-                Action = "DeleteSeedStock",
-                Summary = $"Deleted {entity.Crop.Name} ({entity.Variety}) seed stock",
-                Result = "Success"
-            });
+            audit.Add(agentUserId, "SeedStock", seedStockId.ToString(), "DeleteSeedStock", $"Deleted {entity.Crop.Name} ({entity.Variety}) seed stock", onBehalfOfFarmerId: farmerId);
 
             await db.SaveChangesAsync(ct);
             return (access, true, "Seed stock deleted.");
@@ -662,16 +635,7 @@ namespace backend.Services
             if (farmer is null)
                 return (false, "Farmer profile not found.");
 
-            db.AuditLogs.Add(new Data.Entities.AuditLog
-            {
-                ActorUserId = agentUserId,
-                OnBehalfOfFarmerId = farmerId,
-                Entity = "AgentFarmerAssignment",
-                EntityId = farmerId.ToString(),
-                Action = "RequestAssignment",
-                Summary = $"Agent requested assignment to act for {farmer.User.FullName} ({farmer.FarmName})",
-                Result = "Success"
-            });
+            audit.Add(agentUserId, "AgentFarmerAssignment", farmerId.ToString(), "RequestAssignment", $"Agent requested assignment to act for {farmer.User.FullName} ({farmer.FarmName})", onBehalfOfFarmerId: farmerId);
 
             await db.SaveChangesAsync(ct);
             return (true, $"Assignment request for {farmer.User.FullName} has been logged for an administrator.");
@@ -769,16 +733,7 @@ namespace backend.Services
             visit.Farmer.VerifiedByUserId = agentUserId;
             visit.Farmer.VerifiedAt = DateTime.UtcNow;
 
-            db.AuditLogs.Add(new Data.Entities.AuditLog
-            {
-                ActorUserId = agentUserId,
-                OnBehalfOfFarmerId = visit.FarmerId,
-                Entity = "FarmVisitRequest",
-                EntityId = visit.Id.ToString(),
-                Action = "ConfirmFarmVisit",
-                Summary = $"Verified {visit.Farmer.FarmName} ({visit.Farmer.User.FullName}) on {req.VisitDate:yyyy-MM-dd}: {findings}",
-                Result = "Success"
-            });
+            audit.Add(agentUserId, "FarmVisitRequest", visit.Id.ToString(), "ConfirmFarmVisit", $"Verified {visit.Farmer.FarmName} ({visit.Farmer.User.FullName}) on {req.VisitDate:yyyy-MM-dd}: {findings}", onBehalfOfFarmerId: visit.FarmerId);
 
             await db.SaveChangesAsync(ct);
             return (true, $"{visit.Farmer.FarmName} has been verified.");
@@ -808,16 +763,7 @@ namespace backend.Services
             visit.Farmer.VerifiedByUserId = null;
             visit.Farmer.VerifiedAt = null;
 
-            db.AuditLogs.Add(new Data.Entities.AuditLog
-            {
-                ActorUserId = agentUserId,
-                OnBehalfOfFarmerId = visit.FarmerId,
-                Entity = "FarmVisitRequest",
-                EntityId = visit.Id.ToString(),
-                Action = "RejectFarmVisit",
-                Summary = $"Rejected verification for {visit.Farmer.FarmName} ({visit.Farmer.User.FullName}): {reason}",
-                Result = "Failed"
-            });
+            audit.Add(agentUserId, "FarmVisitRequest", visit.Id.ToString(), "RejectFarmVisit", $"Rejected verification for {visit.Farmer.FarmName} ({visit.Farmer.User.FullName}): {reason}", onBehalfOfFarmerId: visit.FarmerId);
 
             await db.SaveChangesAsync(ct);
             return (true, $"Verification rejected for {visit.Farmer.FarmName} and sent back to admin.");
@@ -926,16 +872,7 @@ namespace backend.Services
                     ConsentPlace = $"{village}, {district}"
                 });
 
-                db.AuditLogs.Add(new Data.Entities.AuditLog
-                {
-                    ActorUserId = agentUserId,
-                    OnBehalfOfFarmerId = user.Id,
-                    Entity = "FarmerProfile",
-                    EntityId = user.Id.ToString(),
-                    Action = "RegisterNonDigitalFarmer",
-                    Summary = $"Registered non-digital farmer {fullName} ({farmName}, {district} · {village}) with in-person consent.",
-                    Result = "Success"
-                });
+                audit.Add(agentUserId, "FarmerProfile", user.Id.ToString(), "RegisterNonDigitalFarmer", $"Registered non-digital farmer {fullName} ({farmName}, {district} · {village}) with in-person consent.", onBehalfOfFarmerId: user.Id);
 
                 await db.SaveChangesAsync(ct);
                 await tx.CommitAsync(ct);

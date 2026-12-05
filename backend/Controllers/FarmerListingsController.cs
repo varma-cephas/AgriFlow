@@ -11,7 +11,7 @@ namespace backend.Controllers;
 
 [ApiController]
 [Authorize(Roles = "Farmer,Agent")]
-public class FarmerListingsController(AppDbContext db, IFarmerAccessService farmerAccess) : ControllerBase
+public class FarmerListingsController(AppDbContext db, IFarmerAccessService farmerAccess, IAuditLogService audit) : ControllerBase
 {
     [HttpGet("api/farmer/listings")]
     public async Task<IActionResult> List([FromQuery] string status = "All", [FromQuery] int? farmerId = null, CancellationToken ct = default)
@@ -104,16 +104,7 @@ public class FarmerListingsController(AppDbContext db, IFarmerAccessService farm
         listing.Grade = request.Grade.Trim().ToUpperInvariant();
         listing.UpdatedAt = DateTime.UtcNow;
 
-        db.AuditLogs.Add(new AuditLog
-        {
-            ActorUserId = CurrentUserId()!.Value,
-            OnBehalfOfFarmerId = ownerId,
-            Entity = "Listing",
-            EntityId = id.ToString(),
-            Action = "Updated listing terms",
-            Summary = $"Price {oldPrice} -> {listing.PricePerUnit}; minimum {oldMinimum} -> {listing.MinOrderQty}; unit {oldUnit} -> {listing.Unit}; grade {oldGrade} -> {listing.Grade}.",
-            Result = "Success"
-        });
+        audit.Add(CurrentUserId()!.Value, "Listing", id.ToString(), "Updated listing terms", $"Price {oldPrice} -> {listing.PricePerUnit}; minimum {oldMinimum} -> {listing.MinOrderQty}; unit {oldUnit} -> {listing.Unit}; grade {oldGrade} -> {listing.Grade}.", onBehalfOfFarmerId: ownerId);
 
         try
         {
@@ -154,16 +145,7 @@ public class FarmerListingsController(AppDbContext db, IFarmerAccessService farm
         listing.HiddenReason = publish ? null : "Hidden by farmer";
         listing.UpdatedAt = DateTime.UtcNow;
 
-        db.AuditLogs.Add(new AuditLog
-        {
-            ActorUserId = CurrentUserId()!.Value,
-            OnBehalfOfFarmerId = ownerId,
-            Entity = "Listing",
-            EntityId = id.ToString(),
-            Action = publish ? "Published listing" : "Hid listing",
-            Summary = $"Status {previousStatus} -> {listing.Status}.",
-            Result = "Success"
-        });
+        audit.Add(CurrentUserId()!.Value, "Listing", id.ToString(), publish ? "Published listing" : "Hid listing", $"Status {previousStatus} -> {listing.Status}.", onBehalfOfFarmerId: ownerId);
 
         try
         {

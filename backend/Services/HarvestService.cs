@@ -8,7 +8,7 @@ using Microsoft.EntityFrameworkCore;
 
 namespace backend.Services;
 
-public sealed class HarvestService(AppDbContext db, ILogger<HarvestService> logger, IFarmerAccessService farmerAccess) : IHarvestService
+public sealed class HarvestService(AppDbContext db, ILogger<HarvestService> logger, IFarmerAccessService farmerAccess, IAuditLogService audit) : IHarvestService
 {
     // Rwanda is UTC+2 all year (no daylight saving).
     private static DateOnly KigaliToday() => DateOnly.FromDateTime(DateTime.UtcNow.AddHours(2));
@@ -333,17 +333,8 @@ public sealed class HarvestService(AppDbContext db, ILogger<HarvestService> logg
                           $"yield {Format(request.ActualYield)} {unit}; filled {filledCount}, partly {partlyCount}, " +
                           $"cancelled {cancelledCount}; listing {listingStatus}";
 
-            db.AuditLogs.Add(new AuditLog
-            {
-                At = DateTime.UtcNow,
-                ActorUserId = actorUserId,
-                OnBehalfOfFarmerId = actorRole == "Agent" ? farmerId : null,
-                Entity = "PlantingBatch",
-                EntityId = batchId.ToString(CultureInfo.InvariantCulture),
-                Action = "Recorded harvest",
-                Summary = summary,
-                Result = "Success"
-            });
+            audit.Add(actorUserId, "PlantingBatch", batchId.ToString(CultureInfo.InvariantCulture), "Recorded harvest", summary,
+                onBehalfOfFarmerId: actorRole == "Agent" ? farmerId : null);
             await db.SaveChangesAsync(ct);
 
             await transaction.CommitAsync(ct);

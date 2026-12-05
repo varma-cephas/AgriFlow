@@ -11,7 +11,7 @@ using System.Text;
 
 namespace backend.Services
 {
-    public class AdminUsersService(AppDbContext db) : IAdminUsersService
+    public class AdminUsersService(AppDbContext db, IAuditLogService audit) : IAdminUsersService
     {
         private const int MaxPageSize = 100;
         private const string AgentTitlePrefix = "Field agent";
@@ -277,7 +277,7 @@ namespace backend.Services
                 db.Users.Add(user);
                 await db.SaveChangesAsync(ct);
 
-                AddAudit(adminUserId, user.Id, "CreateUser",
+                audit.Add(adminUserId, "AppUser", user.Id.ToString(), "CreateUser",
                     $"Created {role} account for {user.FullName} ({user.Email})"
                     + (district is null ? "" : $" · district {district}"));
 
@@ -342,7 +342,7 @@ namespace backend.Services
             if (newRole == "Agent")
                 summary += $" · district {newDistrict}";
 
-            AddAudit(adminUserId, user.Id, "ChangeUserRole", summary);
+            audit.Add(adminUserId, "AppUser", user.Id.ToString(), "ChangeUserRole", summary);
 
             await db.SaveChangesAsync(ct);
 
@@ -481,19 +481,6 @@ namespace backend.Services
                 return defaultValue;
 
             return allowed.FirstOrDefault(a => a.Equals(value.Trim(), StringComparison.OrdinalIgnoreCase));
-        }
-
-        private void AddAudit(int actorUserId, int targetUserId, string action, string summary)
-        {
-            db.AuditLogs.Add(new AuditLog
-            {
-                ActorUserId = actorUserId,
-                Entity = "AppUser",
-                EntityId = targetUserId.ToString(),
-                Action = action,
-                Summary = summary.Length > 500 ? summary[..500] : summary,
-                Result = "Success"
-            });
         }
 
         private static bool IsUniqueConstraintViolation(DbUpdateException ex) =>
