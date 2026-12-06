@@ -1,0 +1,7 @@
+.farmer-invoices .aw-metrics { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+.farmer-invoices .fw-invoice-table .aw-table { min-width: 860px; }
+.farmer-invoices .fw-invoice-table .aw-text-link { cursor: pointer; }
+
+@media (max-width: 900px) {
+  .farmer-invoices .aw-metrics { grid-template-columns: minmax(0, 1fr); }
+}

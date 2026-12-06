@@ -1,0 +1,46 @@
+# Runs on the EC2 server (see deploy/README.md). deploy.sh starts it with:
+#   docker compose -p agriflow -f /opt/agriflow/current/compose.yaml --env-file /opt/agriflow/compose.env up -d
+name: agriflow
+
+services:
+  api:
+    image: ${API_IMAGE:?API_IMAGE is not set}
+    restart: unless-stopped
+    env_file:
+      # Written by render-env.py from Parameter Store and Secrets Manager (root only, chmod 600)
+      - path: /opt/agriflow/app.env
+        format: raw
+    environment:
+      ASPNETCORE_ENVIRONMENT: Production
+      # Trust Caddy's X-Forwarded-Proto/For headers, so the API knows the request came in over HTTPS
+      ASPNETCORE_FORWARDEDHEADERS_ENABLED: "true"
+      DataProtection__KeysPath: /app/keys
+    volumes:
+      # Data Protection keys (encrypt National IDs and authenticator secrets) – must survive restarts
+      - /opt/agriflow/keys:/app/keys
+    expose:
+      - "8080"
+
+  caddy:
+    image: caddy:2
+    restart: unless-stopped
+    depends_on:
+      - api
+    ports:
+      - "80:80"
+      - "443:443"
+      - "443:443/udp"
+    environment:
+      SITE_DOMAIN: ${SITE_DOMAIN:?SITE_DOMAIN is not set}
+      API_DOMAIN: ${API_DOMAIN:?API_DOMAIN is not set}
+    volumes:
+      - /opt/agriflow/caddy:/etc/caddy:ro
+      # The website (built frontend), copied here by deploy.sh
+      - /opt/agriflow/web:/srv:ro
+      # HTTPS certificates from Let's Encrypt
+      - caddy_data:/data
+      - caddy_config:/config
+
+volumes:
+  caddy_data:
+  caddy_config:

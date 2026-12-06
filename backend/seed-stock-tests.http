@@ -1,0 +1,243 @@
+@backend_host = http://localhost:5158
+
+# These endpoints need a signed-in Farmer or Agent.
+# Sign in with POST /api/auth/login, then POST /api/auth/verify-otp
+# (in local dev the 6-digit code is printed in the API console), and paste the tokens here.
+@farmerToken = paste-farmer-jwt-here
+@agentToken = paste-agent-jwt-here
+# A farmer user ID assigned to the agent above (agents must pass ?farmerId=)
+@assignedFarmerId = 7
+
+### Test: Get Seed Stock List (Farmer) - 200
+GET {{backend_host}}/api/seed-stock
+Authorization: Bearer {{farmerToken}}
+Accept: application/json
+
+###
+
+### Test: Get Seed Stock by ID (Farmer) - 200, or 404 if it isn't yours
+GET {{backend_host}}/api/seed-stock/1
+Authorization: Bearer {{farmerToken}}
+Accept: application/json
+
+###
+
+### Test: Create Seed Stock (Farmer) - By Crop ID - 201
+POST {{backend_host}}/api/seed-stock
+Authorization: Bearer {{farmerToken}}
+Content-Type: application/json
+
+{
+  "cropId": 1,
+  "variety": "Basmati Gold",
+  "quantity": 50.00,
+  "unit": "kg",
+  "supplier": "Local Seed Store"
+}
+
+###
+
+### Test: Create Seed Stock (Farmer) - By Crop Name - 201
+POST {{backend_host}}/api/seed-stock
+Authorization: Bearer {{farmerToken}}
+Content-Type: application/json
+
+{
+  "cropName": "Rice",
+  "variety": "Jasmine",
+  "quantity": 25.50,
+  "unit": "kg",
+  "supplier": "Regional Supplier"
+}
+
+###
+
+### Test: Update Seed Stock - 200
+PUT {{backend_host}}/api/seed-stock/1
+Authorization: Bearer {{farmerToken}}
+Content-Type: application/json
+
+{
+  "cropId": 1,
+  "variety": "Basmati Gold",
+  "quantity": 75.00,
+  "unit": "kg",
+  "supplier": "Updated Supplier"
+}
+
+###
+
+### Test: Get Seed Stock List (Agent for assigned farmer) - 200
+GET {{backend_host}}/api/seed-stock?farmerId={{assignedFarmerId}}
+Authorization: Bearer {{agentToken}}
+Accept: application/json
+
+###
+
+### Test: Create Seed Stock (Agent on behalf of assigned farmer) - 201
+POST {{backend_host}}/api/seed-stock?farmerId={{assignedFarmerId}}
+Authorization: Bearer {{agentToken}}
+Content-Type: application/json
+
+{
+  "cropId": 2,
+  "variety": "Maize Hybrid",
+  "quantity": 100.00,
+  "unit": "kg",
+  "supplier": "Agro Supplies"
+}
+
+###
+
+### Test: Error - No token - 401
+GET {{backend_host}}/api/seed-stock
+Accept: application/json
+
+###
+
+### Test: Error - Agent without farmerId - 400
+GET {{backend_host}}/api/seed-stock
+Authorization: Bearer {{agentToken}}
+Accept: application/json
+
+###
+
+### Test: Error - Agent Not Assigned to Farmer - 403 (use a real farmer ID not assigned to this agent)
+GET {{backend_host}}/api/seed-stock?farmerId=5
+Authorization: Bearer {{agentToken}}
+Accept: application/json
+
+###
+
+### Test: Error - Farmer Not Found (Agent) - 404
+GET {{backend_host}}/api/seed-stock?farmerId=99999
+Authorization: Bearer {{agentToken}}
+Accept: application/json
+
+###
+
+### Test: Error - Invalid Quantity (Negative) - 400
+POST {{backend_host}}/api/seed-stock
+Authorization: Bearer {{farmerToken}}
+Content-Type: application/json
+
+{
+  "cropId": 1,
+  "variety": "Invalid Test",
+  "quantity": -10.00,
+  "unit": "kg"
+}
+
+###
+
+### Test: Error - Unit longer than 10 characters - 400
+POST {{backend_host}}/api/seed-stock
+Authorization: Bearer {{farmerToken}}
+Content-Type: application/json
+
+{
+  "cropId": 1,
+  "variety": "Long Unit Test",
+  "quantity": 10.00,
+  "unit": "kilograms!!"
+}
+
+###
+
+### Test: Error - Variety longer than 80 characters - 400
+POST {{backend_host}}/api/seed-stock
+Authorization: Bearer {{farmerToken}}
+Content-Type: application/json
+
+{
+  "cropId": 1,
+  "variety": "This variety name is deliberately far too long to fit in the eighty character column",
+  "quantity": 10.00,
+  "unit": "kg"
+}
+
+###
+
+### Test: Error - Crop Not Found - 404
+POST {{backend_host}}/api/seed-stock
+Authorization: Bearer {{farmerToken}}
+Content-Type: application/json
+
+{
+  "cropId": 99999,
+  "variety": "Test Variety",
+  "quantity": 10.00
+}
+
+###
+
+### Test: Error - Duplicate Seed Stock - 409
+POST {{backend_host}}/api/seed-stock
+Authorization: Bearer {{farmerToken}}
+Content-Type: application/json
+
+{
+  "cropId": 1,
+  "variety": "Basmati Gold",
+  "quantity": 50.00
+}
+
+###
+
+### Test: Delete Seed Stock (Farmer) - Success - 204 No Content
+DELETE {{backend_host}}/api/seed-stock/1
+Authorization: Bearer {{farmerToken}}
+
+###
+
+### Test: Delete Seed Stock (Farmer) - Not Found - 404
+DELETE {{backend_host}}/api/seed-stock/99999
+Authorization: Bearer {{farmerToken}}
+
+###
+
+### Test: Delete Seed Stock (Farmer) - Used by Batches - 409
+DELETE {{backend_host}}/api/seed-stock/2
+Authorization: Bearer {{farmerToken}}
+
+###
+
+### Test: Delete Seed Stock (Agent on behalf of assigned farmer) - 204
+DELETE {{backend_host}}/api/seed-stock/3?farmerId={{assignedFarmerId}}
+Authorization: Bearer {{agentToken}}
+
+###
+
+### Test: Delete Error - Agent Not Assigned to Farmer - 403
+DELETE {{backend_host}}/api/seed-stock/1?farmerId=5
+Authorization: Bearer {{agentToken}}
+
+###
+
+### Test: Get Low Stock Summary (Farmer) - 200
+GET {{backend_host}}/api/seed-stock/low-stock-summary
+Authorization: Bearer {{farmerToken}}
+Accept: application/json
+
+###
+
+### Test: Get Low Stock Summary (Agent for assigned farmer) - 200
+GET {{backend_host}}/api/seed-stock/low-stock-summary?farmerId={{assignedFarmerId}}
+Authorization: Bearer {{agentToken}}
+Accept: application/json
+
+###
+
+### Test: Create Low Stock Item (Quantity <= 10) - 201, lowStock true
+POST {{backend_host}}/api/seed-stock
+Authorization: Bearer {{farmerToken}}
+Content-Type: application/json
+
+{
+  "cropId": 1,
+  "variety": "Critical Stock",
+  "quantity": 8.50,
+  "unit": "kg"
+}
+
+###
