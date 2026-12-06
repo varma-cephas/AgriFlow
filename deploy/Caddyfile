@@ -1,0 +1,44 @@
+# Website and API on the same address. Caddy gets and renews the Let's Encrypt certificates by itself.
+#   https://SITE_DOMAIN/api/...  -> the API
+#   https://SITE_DOMAIN/...      -> the website (unknown paths load index.html, so page refreshes work)
+
+(app) {
+	encode zstd gzip
+
+	handle /api/* {
+		reverse_proxy api:8080
+	}
+
+	handle /health {
+		reverse_proxy api:8080
+	}
+
+	# Built files have a hash in their name, so browsers can keep them. A missing one is a real 404
+	# (an old page asking for a file from an earlier release must not get index.html instead).
+	handle /assets/* {
+		root * /srv
+		header Cache-Control "public, max-age=31536000, immutable"
+		file_server
+	}
+
+	# Everything else is the app; index.html is always re-checked so a new release shows up
+	handle {
+		root * /srv
+		header Cache-Control "no-cache"
+		try_files {path} /index.html
+		file_server
+	}
+}
+
+{$SITE_DOMAIN} {
+	import app
+}
+
+www.{$SITE_DOMAIN} {
+	redir https://{$SITE_DOMAIN}{uri} permanent
+}
+
+# Backup address that works without the domain (the server's Elastic IP)
+{$API_DOMAIN} {
+	import app
+}
