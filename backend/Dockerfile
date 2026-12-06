@@ -1,6 +1,6 @@
 # AgriFlow API image.
 # Also builds the website (frontend), which Caddy serves on the server.
-# Build from the repository root (so the frontend, deploy files and SQL scripts can be included):
+# Build from the repository root (so the frontend and deploy files can be included):
 #   docker build -f backend/Dockerfile -t agriflow-api .
 
 # 1. Build and publish the API
@@ -31,12 +31,9 @@ FROM mcr.microsoft.com/dotnet/aspnet:10.0
 COPY --from=rds-ca /rds-ca/ /usr/local/share/ca-certificates/
 RUN update-ca-certificates
 
-# Server files (compose, Caddy, scripts, SQL, website) – unpacked on the EC2 server by the deploy workflow
+# Server files (compose, Caddy, scripts, website) – unpacked on the EC2 server by the deploy workflow
 COPY deploy/ /deploy/
 COPY --from=web /web/dist /deploy/web
-COPY --from=rds-ca /rds-ca.pem /deploy/rds-ca.pem
-COPY backend/docs/agriFlow_schema.sql /deploy/sql/
-COPY backend/docs/sql/0*.sql backend/docs/sql/seed.sql /deploy/sql/
 
 WORKDIR /app
 COPY --from=build /app/publish ./
