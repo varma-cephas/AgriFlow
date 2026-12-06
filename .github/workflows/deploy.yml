@@ -110,16 +110,25 @@ jobs:
             exit 1
           fi
 
-      - name: Check the API over HTTPS
+      - name: Check the API and the website over HTTPS
         run: |
           . deploy/deploy.conf
+          healthy=false
           for _ in $(seq 1 12); do
-            if curl -fsS --max-time 10 "https://$API_DOMAIN/health"; then
-              echo
-              echo "Deployed ${COMMIT::7} – https://$API_DOMAIN is healthy" >> "$GITHUB_STEP_SUMMARY"
-              exit 0
-            fi
+            if curl -fsS --max-time 10 "https://$API_DOMAIN/health"; then healthy=true; break; fi
             sleep 5
           done
-          echo "::error::https://$API_DOMAIN/health did not answer"
-          exit 1
+          if [ "$healthy" != true ]; then
+            echo "::error::https://$API_DOMAIN/health did not answer"
+            exit 1
+          fi
+          echo
+          echo "Deployed ${COMMIT::7} – API healthy on https://$API_DOMAIN" >> "$GITHUB_STEP_SUMMARY"
+
+          # The website on the domain (only a warning: DNS or the certificate may still be pending)
+          if curl -fsS --max-time 10 -o /dev/null "https://$SITE_DOMAIN/" && curl -fsS --max-time 10 "https://$SITE_DOMAIN/health"; then
+            echo
+            echo "Website and API up on https://$SITE_DOMAIN" >> "$GITHUB_STEP_SUMMARY"
+          else
+            echo "::warning::https://$SITE_DOMAIN did not answer yet (DNS or certificate pending?)"
+          fi

@@ -31,9 +31,12 @@ services:
       - "443:443"
       - "443:443/udp"
     environment:
+      SITE_DOMAIN: ${SITE_DOMAIN:?SITE_DOMAIN is not set}
       API_DOMAIN: ${API_DOMAIN:?API_DOMAIN is not set}
     volumes:
       - /opt/agriflow/caddy:/etc/caddy:ro
+      # The website (built frontend), copied here by deploy.sh
+      - /opt/agriflow/web:/srv:ro
       # HTTPS certificates from Let's Encrypt
       - caddy_data:/data
       - caddy_config:/config

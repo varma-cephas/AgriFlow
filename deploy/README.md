@@ -1,18 +1,20 @@
-# Deploying the AgriFlow API (EC2 + Docker)
+# Deploying AgriFlow (EC2 + Docker)
 
-The API runs in Docker on one EC2 server, behind **Caddy** (HTTPS with a free Let's Encrypt
-certificate). The database is **Amazon RDS for SQL Server**. Passwords and keys stay in AWS
+The website and the API run on one EC2 server, behind **Caddy** (HTTPS with free Let's Encrypt
+certificates): **https://agriflowapp.tech** is the website and **https://agriflowapp.tech/api** the API,
+so there are no cross-site (CORS) calls. `https://108-132-188-156.sslip.io` is a backup address for the
+same server. The database is **Amazon RDS for SQL Server**. Passwords and keys stay in AWS
 (Parameter Store `/agriflow/prod/` and the Secrets Manager secret `agriflow/rds-master`); nothing
 secret is in this repository or in the image.
 
 | File | What it does |
 |---|---|
-| `../backend/Dockerfile` | Builds the API image (also carries this folder and the SQL scripts to the server) |
+| `../backend/Dockerfile` | Builds the API image and the website (also carries this folder, the website files and the SQL scripts to the server) |
 | `compose.yaml` | Runs `api` and `caddy` on the server |
-| `Caddyfile` | HTTPS for `API_DOMAIN`, forwards to the API on port 8080 |
-| `deploy.conf` | Region, API domain, RDS address, secret names (no secrets) |
+| `Caddyfile` | HTTPS for `SITE_DOMAIN` (+ `www` redirect) and `API_DOMAIN`: `/api` and `/health` go to the API, everything else is the website |
+| `deploy.conf` | Region, domains, RDS address, secret names (no secrets) |
 | `render-env.py` | Builds `/opt/agriflow/app.env` (root only) from Parameter Store and Secrets Manager |
-| `deploy.sh` | Starts or updates the containers and waits until `https://API_DOMAIN/health` answers |
+| `deploy.sh` | Copies the website files, starts or updates the containers and waits until `/health` answers |
 | `init-db.py` | One-time database setup: creates `AgriFlowDb`, runs the schema, `0xx` scripts and `seed.sql` |
 | `../.github/workflows/deploy.yml` | Builds the image, pushes it to ECR and runs the deploy on the server |
 
@@ -22,7 +24,7 @@ secret is in this repository or in the image.
 2. **AgriFlow CI** runs (build, all tests, lint). If it fails, nothing is deployed.
 3. **Deploy backend** signs in to AWS with OIDC (no stored AWS keys), builds the image, pushes it
    to ECR as `agriflow-api:<commit>`, and tells the server (through SSM) to pull it and run `deploy.sh`.
-4. The workflow checks `https://<API_DOMAIN>/health`.
+4. The workflow checks `https://<API_DOMAIN>/health` (must pass) and the website on `https://<SITE_DOMAIN>` (warning only).
 
 A deploy can also be started by hand: **Actions → Deploy backend → Run workflow** (branch `main`).
 The AWS role only trusts `main`, so other branches can't deploy.
@@ -31,11 +33,7 @@ The AWS role only trusts `main`, so other branches can't deploy.
 
 1. **Repository variables** (repo admin): *Settings → Secrets and variables → Actions → Variables*:
    `AWS_REGION`, `AWS_DEPLOY_ROLE_ARN`, `ECR_REPOSITORY`, `EC2_INSTANCE_ID`.
-2. **Frontend address for CORS** (once the Vercel URL exists):
-   ```
-   aws ssm put-parameter --region eu-west-1 --name /agriflow/prod/Cors__AllowedOrigins__0 --type String --overwrite --value https://YOUR-APP.vercel.app
-   ```
-   Then run the deploy again so the API picks it up.
+2. **DNS** at the domain registrar: A records for `@` and `www` pointing to the Elastic IP `108.132.188.156`.
 3. **First deploy**: merge to `main` (or run the workflow by hand).
 4. **Create the database** (once, after the first deploy). Open a terminal on the server and run:
    ```
@@ -63,5 +61,5 @@ The AWS role only trusts `main`, so other branches can't deploy.
 - **Database backups:** turn on automatic backups for `agriflow-db` in the RDS console if your plan allows it.
 - **If `init-db.py` can't verify the RDS certificate**, run it with `--trust-server-certificate`
   (the connection is still encrypted).
-- **Changing the API domain:** edit `API_DOMAIN` in `deploy.conf`, point the new name at the Elastic
-  IP, deploy, and update `VITE_API_BASE_URL` in Vercel.
+- **Changing the domain:** point the new name at the Elastic IP (A records for `@` and `www`), change
+  `SITE_DOMAIN` in `deploy.conf` and deploy. The website calls `/api` on its own address, so nothing else changes.

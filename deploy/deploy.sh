@@ -24,20 +24,36 @@ chmod 700 "$ROOT/keys"
 mkdir -p "$ROOT/caddy"
 cp "$HERE/Caddyfile" "$ROOT/caddy/Caddyfile"
 
-# 4. Values compose needs: which image to run and the API domain
-printf 'API_IMAGE=%s\nAPI_DOMAIN=%s\n' "$IMAGE" "$API_DOMAIN" > "$ROOT/compose.env"
+# 4. Website files. Copied into the existing folder (Caddy's mount keeps pointing at it),
+#    removing files from older releases
+mkdir -p "$ROOT/web"
+if command -v rsync >/dev/null 2>&1; then
+  rsync -a --delete "$HERE/web/" "$ROOT/web/"
+else
+  find "$ROOT/web" -mindepth 1 -delete
+  cp -a "$HERE/web/." "$ROOT/web/"
+fi
+
+# 5. Values compose needs: which image to run and the domains
+printf 'API_IMAGE=%s\nSITE_DOMAIN=%s\nAPI_DOMAIN=%s\n' "$IMAGE" "$SITE_DOMAIN" "$API_DOMAIN" > "$ROOT/compose.env"
 
 compose() { docker compose -p agriflow -f "$HERE/compose.yaml" --env-file "$ROOT/compose.env" "$@"; }
 
-# 5. Start / update the containers, then reload Caddy in case the Caddyfile changed
+# 6. Start / update the containers, then reload Caddy in case the Caddyfile changed
 compose up -d --remove-orphans
 compose exec -T caddy caddy reload --config /etc/caddy/Caddyfile >/dev/null 2>&1 || true
 
-# 6. Wait until the API answers through Caddy over HTTPS (the first run also gets the certificate)
+# 7. Wait until the API answers through Caddy over HTTPS (the first run also gets the certificate).
+#    Checked on the backup address, which works even before the domain's DNS is set up.
 echo "Waiting for https://$API_DOMAIN/health …"
 for i in $(seq 1 30); do
   if curl -fsS --max-time 5 --resolve "$API_DOMAIN:443:127.0.0.1" "https://$API_DOMAIN/health" >/dev/null 2>&1; then
     echo "Healthy after $((i * 5)) s."
+    if curl -fsS --max-time 10 --resolve "$SITE_DOMAIN:443:127.0.0.1" "https://$SITE_DOMAIN/" >/dev/null 2>&1; then
+      echo "Website is up on https://$SITE_DOMAIN"
+    else
+      echo "WARNING: https://$SITE_DOMAIN did not answer yet (DNS or certificate still pending?)"
+    fi
     echo "$(date -u +%Y-%m-%dT%H:%M:%SZ) $IMAGE" >> "$ROOT/deployed-images.log"
     # Remove images not used for 3 days (older releases can be pulled again from ECR)
     docker image prune -af --filter "until=72h" >/dev/null || true
