@@ -12,7 +12,7 @@ backend/App_Data/
 backend/*.user
 backend/**/appsettings.*.json
 backend/**/*.http
-backend/docs/sql/agriflow_test_*.sql
+backend/docs/
 frontend/node_modules/
 frontend/dist/
 frontend/.env*
