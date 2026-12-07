@@ -17,6 +17,7 @@ namespace backend.Services
         private const string AgentTitlePrefix = "Field agent";
         private const string DistrictSeparator = " · ";
         private const string AdminTitle = "Administrator";
+        private const int MaxSuspendReasonLength = 300;
 
         private static readonly string[] ListRoles = ["All", "Farmer", "Buyer", "Agent", "Admin"];
         private static readonly string[] StaffRoles = ["Agent", "Admin"];
@@ -214,6 +215,7 @@ namespace backend.Services
                     u.JobTitle,
                     u.CreatedAt,
                     u.LastLoginAt,
+                    u.SuspendedReason,
                     u.BuyerBusiness != null ? u.BuyerBusiness.Name : null,
                     u.BuyerBusiness != null ? u.BuyerBusiness.City : null,
                     u.BuyerBusiness != null ? u.BuyerBusiness.VerificationStatus : null,
@@ -291,7 +293,7 @@ namespace backend.Services
             }
 
             var dto = ToDto(new UserRow(user.Id, user.FullName, user.Email, user.Phone, user.Role, user.IsActive,
-                user.JobTitle, user.CreatedAt, user.LastLoginAt, null, null, null, null, null, null, 0));
+                user.JobTitle, user.CreatedAt, user.LastLoginAt, null, null, null, null, null, null, null, 0));
 
             return new(AdminUsersOutcome.Success, "User created.",
                 new CreatedAdminUserResponse(dto, temporaryPassword,
@@ -351,15 +353,79 @@ namespace backend.Services
                 : 0;
 
             var dto = ToDto(new UserRow(user.Id, user.FullName, user.Email, user.Phone, user.Role, user.IsActive,
-                user.JobTitle, user.CreatedAt, user.LastLoginAt, null, null, null, null, null, null, assigned));
+                user.JobTitle, user.CreatedAt, user.LastLoginAt, null, null, null, null, null, null, null, assigned));
 
             return new(AdminUsersOutcome.Success, "Role updated.",
                 new ChangeUserRoleResponse(dto, previousRole, $"Role changed from {previousRole} to {newRole}."));
         }
 
         // =================================================================
+        // Deactivate / reactivate
+        // =================================================================
+
+        public async Task<AdminUsersResult<UserAccountActionResponse>> DeactivateUserAsync(
+            int adminUserId, int userId, DeactivateUserRequest req, CancellationToken ct = default)
+        {
+            var reason = req.Reason?.Trim();
+            if (string.IsNullOrWhiteSpace(reason))
+                return new(AdminUsersOutcome.BadRequest, "A reason is required to deactivate an account.");
+            if (reason.Length > MaxSuspendReasonLength)
+                return new(AdminUsersOutcome.BadRequest, $"Reason must be {MaxSuspendReasonLength} characters or fewer.");
+
+            var user = await db.Users.FirstOrDefaultAsync(u => u.Id == userId, ct);
+            if (user is null)
+                return new(AdminUsersOutcome.NotFound, "User not found.");
+
+            if (user.Id == adminUserId)
+                return new(AdminUsersOutcome.BadRequest, "You can't deactivate your own account.");
+
+            if (!user.IsActive)
+                return new(AdminUsersOutcome.BadRequest, "This account is already deactivated.");
+
+            if (user.Role == "Admin" &&
+                !await db.Users.AnyAsync(u => u.Role == "Admin" && u.IsActive && u.Id != user.Id, ct))
+                return new(AdminUsersOutcome.BadRequest, "You can't deactivate the last active admin.");
+
+            user.IsActive = false;
+            user.SuspendedReason = reason;
+
+            audit.Add(adminUserId, "AppUser", user.Id.ToString(), "DeactivateUser",
+                $"Deactivated {user.Role} {user.FullName} ({user.Email}). Reason: {reason}");
+
+            await db.SaveChangesAsync(ct);
+
+            return new(AdminUsersOutcome.Success, "Account deactivated.",
+                new UserAccountActionResponse(await LoadDtoAsync(user.Id, ct), $"{user.FullName}'s account is deactivated."));
+        }
+
+        public async Task<AdminUsersResult<UserAccountActionResponse>> ReactivateUserAsync(
+            int adminUserId, int userId, CancellationToken ct = default)
+        {
+            var user = await db.Users.FirstOrDefaultAsync(u => u.Id == userId, ct);
+            if (user is null)
+                return new(AdminUsersOutcome.NotFound, "User not found.");
+
+            if (user.IsActive)
+                return new(AdminUsersOutcome.BadRequest, "This account is already active.");
+
+            user.IsActive = true;
+            user.SuspendedReason = null;
+
+            audit.Add(adminUserId, "AppUser", user.Id.ToString(), "ReactivateUser",
+                $"Reactivated {user.Role} {user.FullName} ({user.Email})");
+
+            await db.SaveChangesAsync(ct);
+
+            return new(AdminUsersOutcome.Success, "Account reactivated.",
+                new UserAccountActionResponse(await LoadDtoAsync(user.Id, ct), $"{user.FullName}'s account is active again."));
+        }
+
+        // =================================================================
         // Helpers
         // =================================================================
+
+        private async Task<AdminUserItemDto> LoadDtoAsync(int userId, CancellationToken ct) =>
+            ToDto(await ProjectRows(db.Users.AsNoTracking().Where(u => u.Id == userId)).SingleAsync(ct));
 
         private sealed record UserRow(
             int Id,
@@ -371,6 +437,7 @@ namespace backend.Services
             string? JobTitle,
             DateTime CreatedAt,
             DateTime? LastLoginAt,
+            string? SuspendedReason,
             string? BusinessName,
             string? BusinessCity,
             string? BusinessStatus,
@@ -414,7 +481,7 @@ namespace backend.Services
                 : "Pending";   // business "Pending" / farm "Unverified"
 
             return new AdminUserItemDto(r.Id, r.FullName, r.Email, r.Phone, r.Role, organisation, district,
-                assigned, status, r.CreatedAt, r.LastLoginAt);
+                assigned, status, r.CreatedAt, r.LastLoginAt, r.IsActive ? null : r.SuspendedReason);
         }
 
         private static string BuildJobTitle(string role, string? district) =>

@@ -154,6 +154,8 @@ export interface AdminUserItem {
   status: UserStatus;
   createdAt: string;
   lastLoginAt: string | null;
+  /** Only set while the account is deactivated. */
+  suspendedReason: string | null;
 }
 
 export interface UserRoleCounts {
@@ -215,6 +217,12 @@ export interface ChangeUserRoleResponse {
   previousRole: string;
   message: string;
 }
+
+export interface UserAccountActionResponse {
+  user: AdminUserItem;
+  message: string;
+}
+
 
 // ---------- Agent assignments (D4) ----------
 

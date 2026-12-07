@@ -134,6 +134,9 @@ builder.Services.AddAuthentication(JwtBearerDefaults.AuthenticationScheme)
             IssuerSigningKey = new SymmetricSecurityKey(Encoding.UTF8.GetBytes(jwtKey)),
             ClockSkew = TimeSpan.FromSeconds(15)
         };
+
+        // Deactivated accounts are signed out on their next request
+        options.Events = new JwtBearerEvents { OnTokenValidated = ActiveAccountCheck.OnTokenValidated };
     });
 
 builder.Services.AddAuthorization(options =>

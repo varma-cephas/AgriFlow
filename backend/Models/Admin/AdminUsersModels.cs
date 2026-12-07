@@ -17,6 +17,11 @@ namespace backend.Models.Admin
         public string? District { get; set; }  // required when the new role is Agent
     }
 
+    public class DeactivateUserRequest
+    {
+        public string? Reason { get; set; }    // required, shown to the user when they try to sign in
+    }
+
     // ---------- Responses ----------
 
     public record AdminUserItemDto(
@@ -30,7 +35,8 @@ namespace backend.Models.Admin
         int? AssignedFarmers,      // agents only
         string Status,             // Active | Pending | Rejected | Suspended
         DateTime CreatedAt,
-        DateTime? LastLoginAt
+        DateTime? LastLoginAt,
+        string? SuspendedReason = null   // only set while the account is deactivated
     );
 
     public record UserRoleCountsDto(int All, int Farmer, int Buyer, int Agent, int Admin);
@@ -64,6 +70,11 @@ namespace backend.Models.Admin
     public record ChangeUserRoleResponse(
         AdminUserItemDto User,
         string PreviousRole,
+        string Message
+    );
+
+    public record UserAccountActionResponse(
+        AdminUserItemDto User,
         string Message
     );
 

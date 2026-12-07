@@ -16,5 +16,11 @@ namespace backend.Services.Interfaces
 
         Task<AdminUsersResult<ChangeUserRoleResponse>> ChangeRoleAsync(
             int adminUserId, int userId, ChangeUserRoleRequest req, CancellationToken ct = default);
+
+        Task<AdminUsersResult<UserAccountActionResponse>> DeactivateUserAsync(
+            int adminUserId, int userId, DeactivateUserRequest req, CancellationToken ct = default);
+
+        Task<AdminUsersResult<UserAccountActionResponse>> ReactivateUserAsync(
+            int adminUserId, int userId, CancellationToken ct = default);
     }
 }

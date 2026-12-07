@@ -69,5 +69,15 @@ namespace backend.Controllers
         [HttpPut("{id:int}/role")]
         public async Task<IActionResult> ChangeRole(int id, [FromBody] ChangeUserRoleRequest req, CancellationToken ct) =>
             ToActionResult(await usersService.ChangeRoleAsync(GetCurrentUserId(), id, req, ct));
+
+        // POST /api/admin/users/{id}/deactivate  – blocks sign-in and ends current sessions
+        [HttpPost("{id:int}/deactivate")]
+        public async Task<IActionResult> Deactivate(int id, [FromBody] DeactivateUserRequest req, CancellationToken ct) =>
+            ToActionResult(await usersService.DeactivateUserAsync(GetCurrentUserId(), id, req, ct));
+
+        // POST /api/admin/users/{id}/reactivate
+        [HttpPost("{id:int}/reactivate")]
+        public async Task<IActionResult> Reactivate(int id, CancellationToken ct) =>
+            ToActionResult(await usersService.ReactivateUserAsync(GetCurrentUserId(), id, ct));
     }
 }

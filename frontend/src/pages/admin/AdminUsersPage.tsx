@@ -14,6 +14,8 @@ import type { LucideIcon } from 'lucide-react';
 import { AdminLayout } from '../../components/admin/AdminLayout';
 import { CreateUserModal } from '../../components/admin/CreateUserModal';
 import { ChangeRoleModal } from '../../components/admin/ChangeRoleModal';
+import { ConfirmApproveModal } from '../../components/admin/ConfirmApproveModal';
+import { DeactivateUserModal } from '../../components/admin/DeactivateUserModal';
 import { adminUsersApi } from '../../api/adminUsersApi';
 import { RWANDA_DISTRICTS } from '../../data/rwandaDistricts';
 import { useAuth } from '../../context/AuthContext';
@@ -144,7 +146,13 @@ const StatusCell: React.FC<{ user: AdminUserItem }> = ({ user }) => {
   const tone = STATUS_TONES[user.status] ?? STATUS_TONES.Pending;
   const thing = user.role === 'Buyer' ? 'Business' : 'Farm';
   const note =
-    user.status === 'Pending' ? `${thing} not verified` : user.status === 'Rejected' ? `${thing} rejected` : null;
+    user.status === 'Pending'
+      ? `${thing} not verified`
+      : user.status === 'Rejected'
+        ? `${thing} rejected`
+        : user.status === 'Suspended'
+          ? user.suspendedReason
+          : null;
 
   return (
     <div>
@@ -202,6 +210,8 @@ const REGION_OPTIONS = [{ value: '', label: 'All' }, ...RWANDA_DISTRICTS.map((d)
 
 const actionLinkClass =
   'text-sm font-semibold text-[#1E6B45] hover:text-[#185A3A] hover:underline cursor-pointer whitespace-nowrap';
+const dangerLinkClass =
+  'text-sm font-semibold text-[#B3392F] hover:text-[#962E26] hover:underline cursor-pointer whitespace-nowrap';
 
 // ---------- Page ----------
 
@@ -222,6 +232,8 @@ export const AdminUsersPage: React.FC = () => {
 
   const [showCreate, setShowCreate] = useState(false);
   const [roleTarget, setRoleTarget] = useState<AdminUserItem | null>(null);
+  const [deactivateTarget, setDeactivateTarget] = useState<AdminUserItem | null>(null);
+  const [reactivateTarget, setReactivateTarget] = useState<AdminUserItem | null>(null);
   const [toast, setToast] = useState<string | null>(null);
   const [reloadKey, setReloadKey] = useState(0);
 
@@ -304,26 +316,38 @@ export const AdminUsersPage: React.FC = () => {
   const lastRow = Math.min(page * PAGE_SIZE, totalItems);
 
   const renderAction = (u: AdminUserItem) => {
-    if (u.role === 'Agent' || u.role === 'Admin') {
-      if (u.id === currentUser?.userId) return <span className="text-sm text-[#637169]">You</span>;
+    if (u.id === currentUser?.userId) return <span className="text-sm text-[#637169]">You</span>;
+
+    if (u.status === 'Suspended') {
       return (
-        <button type="button" onClick={() => setRoleTarget(u)} className={actionLinkClass}>
-          Change role
+        <button type="button" onClick={() => setReactivateTarget(u)} className={actionLinkClass}>
+          Reactivate
         </button>
       );
     }
-    if (u.status === 'Pending' || u.status === 'Rejected') {
-      return u.role === 'Buyer' ? (
-        <Link to="/admin/verification/businesses" className={actionLinkClass}>
-          Review business
-        </Link>
-      ) : (
-        <Link to="/admin/verification/farms" className={actionLinkClass}>
-          Review farm
-        </Link>
-      );
-    }
-    return <span className="text-sm text-[#637169]">—</span>;
+
+    return (
+      <div className="flex flex-wrap gap-x-3 gap-y-1">
+        {(u.role === 'Agent' || u.role === 'Admin') && (
+          <button type="button" onClick={() => setRoleTarget(u)} className={actionLinkClass}>
+            Change role
+          </button>
+        )}
+        {(u.status === 'Pending' || u.status === 'Rejected') &&
+          (u.role === 'Buyer' ? (
+            <Link to="/admin/verification/businesses" className={actionLinkClass}>
+              Review business
+            </Link>
+          ) : (
+            <Link to="/admin/verification/farms" className={actionLinkClass}>
+              Review farm
+            </Link>
+          ))}
+        <button type="button" onClick={() => setDeactivateTarget(u)} className={dangerLinkClass}>
+          Deactivate
+        </button>
+      </div>
+    );
   };
 
   return (
@@ -535,6 +559,36 @@ export const AdminUsersPage: React.FC = () => {
             reload();
           }}
           onClose={() => setRoleTarget(null)}
+        />
+      )}
+
+      {deactivateTarget && (
+        <DeactivateUserModal
+          user={deactivateTarget}
+          onDeactivated={(result) => {
+            setDeactivateTarget(null);
+            showToast(result.message);
+            reload();
+          }}
+          onClose={() => setDeactivateTarget(null)}
+        />
+      )}
+
+      {reactivateTarget && (
+        <ConfirmApproveModal
+          isOpen
+          title={`Reactivate ${reactivateTarget.fullName}?`}
+          description={
+            'They can sign in again with their current password. The change is recorded in the audit log.'
+          }
+          confirmLabel="Reactivate account"
+          onConfirm={async () => {
+            const result = await adminUsersApi.reactivate(reactivateTarget.id);
+            setReactivateTarget(null);
+            showToast(result.message);
+            reload();
+          }}
+          onClose={() => setReactivateTarget(null)}
         />
       )}
 
