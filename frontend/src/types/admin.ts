@@ -87,6 +87,22 @@ export interface FarmVerificationItem {
   checks: FarmChecks;
   /** Previous rejections; the maxRejections-th one deactivates the account. */
   rejectionCount: number;
+  /** Agent visits for this farm, newest first. */
+  visits: FarmVisitHistoryItem[];
+}
+
+/**
+ * note is the admin's note while Requested, the agent's findings once Done,
+ * or the agent's reason once Cancelled (couldn't verify).
+ */
+export interface FarmVisitHistoryItem {
+  id: number;
+  agentName: string;
+  visitBy: string; // yyyy-MM-dd
+  status: 'Requested' | 'Done' | 'Cancelled';
+  note: string | null;
+  requestedAt: string;
+  completedAt: string | null;
 }
 
 /** verifiedTotal / verifiedByAgents include agent-registered farms; counts only cover the self-registered queue. */

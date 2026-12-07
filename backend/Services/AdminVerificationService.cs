@@ -240,7 +240,19 @@ namespace backend.Services
                         // Compares the keyed hash only – the real/encrypted ID never leaves the database.
                         db.FarmerProfiles.Any(o => o.UserId != f.UserId && o.NationalIdHash == f.NationalIdHash),
                         db.FarmerProfiles.Any(o => o.UserId != f.UserId && o.LandUpi == f.LandUpi)),
-                    f.RejectionCount
+                    f.RejectionCount,
+                    db.FarmVisitRequests
+                        .Where(v => v.FarmerId == f.UserId)
+                        .OrderByDescending(v => v.CreatedAt)
+                        .Select(v => new FarmVisitHistoryDto(
+                            v.Id,
+                            db.Users.Where(u => u.Id == v.AgentId).Select(u => u.FullName).FirstOrDefault() ?? "Unknown agent",
+                            v.VisitBy,
+                            v.Status,
+                            v.Note,
+                            v.CreatedAt,
+                            v.CompletedAt))
+                        .ToList()
                 ))
                 .ToListAsync(ct);
 

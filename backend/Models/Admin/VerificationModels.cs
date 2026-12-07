@@ -79,7 +79,20 @@ namespace backend.Models.Admin
         string? RejectionReason,
         int OpenVisitRequests,
         FarmChecksDto Checks,
-        int RejectionCount          // previous rejections; the MaxRejections-th one bans the account
+        int RejectionCount,         // previous rejections; the MaxRejections-th one bans the account
+        List<FarmVisitHistoryDto> Visits   // newest first
+    );
+
+    // One agent visit for a farm. Note is the admin's note while Requested,
+    // the agent's findings once Done, or the agent's reason once Cancelled (couldn't verify).
+    public record FarmVisitHistoryDto(
+        int Id,
+        string AgentName,
+        DateOnly VisitBy,
+        string Status,              // Requested | Done | Cancelled
+        string? Note,
+        DateTime RequestedAt,
+        DateTime? CompletedAt
     );
 
     // Extra numbers for the KPI card subtitles (D2b).

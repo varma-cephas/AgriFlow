@@ -13,6 +13,7 @@ import {
   Users,
 } from 'lucide-react';
 import type { LucideIcon } from 'lucide-react';
+import type { FarmVisitHistoryItem } from '../../types/admin';
 import { AdminLayout } from '../../components/admin/AdminLayout';
 import { ConfirmApproveModal } from '../../components/admin/ConfirmApproveModal';
 import { RejectModal } from '../../components/admin/RejectModal';
@@ -67,6 +68,48 @@ function shortDate(iso: string): string {
     month: 'short',
   });
 }
+
+// For DateOnly values such as "2026-12-10"
+function shortDay(day: string): string {
+  return new Date(`${day}T00:00:00Z`).toLocaleDateString('en-GB', { day: 'numeric', month: 'short', timeZone: 'UTC' });
+}
+
+const VISIT_STATUS: Record<FarmVisitHistoryItem['status'], { label: string; pill: string; noteLabel: string }> = {
+  Requested: { label: 'Waiting for visit', pill: 'bg-[#FFF3D6] text-[#9A6B12]', noteLabel: 'Admin note' },
+  Done: { label: 'Verified by agent', pill: 'bg-[#E3F1E7] text-[#1E6B45]', noteLabel: 'Findings' },
+  Cancelled: { label: "Couldn't verify", pill: 'bg-[#FBE6E3] text-[#B3392F]', noteLabel: 'Reason' },
+};
+
+// Agent visits for one farm, newest first
+const VisitHistory: React.FC<{ visits: FarmVisitHistoryItem[] }> = ({ visits }) =>
+  visits.length === 0 ? null : (
+    <>
+      <p className="mt-5 mb-3 text-[11px] font-semibold uppercase tracking-wider text-[#1E6B45]">Agent visits</p>
+      <ul className="space-y-2.5">
+        {visits.map((v) => {
+          const tone = VISIT_STATUS[v.status] ?? VISIT_STATUS.Requested;
+          const note = v.status === 'Cancelled' ? v.note?.replace(/^Couldn't verify:\s*/, '') : v.note;
+          return (
+            <li key={v.id} className="rounded-xl border border-[#DDE5DE] px-3.5 py-3 text-sm">
+              <div className="flex items-center justify-between gap-3">
+                <span className="font-semibold text-[#1B2B22]">{v.agentName}</span>
+                <span className={`rounded-full px-2.5 py-0.5 text-xs font-semibold ${tone.pill}`}>{tone.label}</span>
+              </div>
+              <p className="mt-1 text-xs text-[#637169]">
+                Asked {shortDate(v.requestedAt)} · visit by {shortDay(v.visitBy)}
+                {v.completedAt && ` · done ${shortDate(v.completedAt)}`}
+              </p>
+              {note && (
+                <p className="mt-1.5 text-xs text-[#1B2B22] leading-relaxed">
+                  <span className="font-semibold">{tone.noteLabel}:</span> {note}
+                </p>
+              )}
+            </li>
+          );
+        })}
+      </ul>
+    </>
+  );
 
 function ageLabel(iso: string): string {
   const d = daysAgo(iso);
@@ -656,6 +699,8 @@ export const AdminVerificationPage: React.FC = () => {
             />
           )}
         </ul>
+
+        <VisitHistory visits={f.visits} />
 
         {decisionInfo(f)}
 
