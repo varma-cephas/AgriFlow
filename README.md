@@ -8,6 +8,7 @@ AgriFlow is a farm-to-business supply platform for Rwanda. Farmers record their 
 
 - [Features](#features)
 - [Tech stack](#tech-stack)
+- [Architecture](#architecture)
 - [Repository structure](#repository-structure)
 - [Getting started](#getting-started)
 - [Test accounts](#test-accounts)
@@ -48,6 +49,43 @@ Every important action (create, approve, reject, hide, cancel, pay, resolve) is 
 **Hosting**
 - AWS: EC2 (Docker and Caddy), RDS for SQL Server, ECR
 - GitHub Actions for CI and deployment
+
+## Architecture
+
+```mermaid
+graph TB
+    users["Farmers, buyers,<br/>agents and admins<br/>(web browser)"]
+
+    subgraph aws["AWS"]
+        subgraph ec2["EC2 server (Docker Compose)"]
+            caddy["Caddy<br/>HTTPS, Let's Encrypt"]
+            web["React website<br/>(static files)"]
+            api["ASP.NET Core 10 API"]
+            keys[("Data Protection<br/>keys")]
+        end
+        rds[("Amazon RDS<br/>SQL Server")]
+        ssm["SSM Parameter Store<br/>and Secrets Manager"]
+        ecr["Amazon ECR"]
+    end
+
+    subgraph cicd["GitHub"]
+        repo["main branch"]
+        ci["CI<br/>build, tests, lint"]
+        deploy["Deploy workflow"]
+    end
+
+    users -->|"https://agriflowapp.tech"| caddy
+    caddy -->|"pages and assets"| web
+    caddy -->|"/api/* and /health"| api
+    api --- keys
+    api -->|"encrypted connection"| rds
+
+    repo --> ci
+    ci -->|"on success"| deploy
+    deploy -.->|"push image (OIDC)"| ecr
+    deploy -.->|"SSM: pull image and restart"| ec2
+    ssm -.->|"settings at deploy time"| ec2
+```
 
 ## Repository structure
 
