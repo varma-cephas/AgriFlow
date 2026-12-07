@@ -9,13 +9,12 @@ secret is in this repository or in the image.
 
 | File | What it does |
 |---|---|
-| `../backend/Dockerfile` | Builds the API image and the website (also carries this folder, the website files and the SQL scripts to the server) |
+| `../backend/Dockerfile` | Builds the API image and the website (also carries this folder and the website files to the server) |
 | `compose.yaml` | Runs `api` and `caddy` on the server |
 | `Caddyfile` | HTTPS for `SITE_DOMAIN` (+ `www` redirect) and `API_DOMAIN`: `/api` and `/health` go to the API, everything else is the website |
 | `deploy.conf` | Region, domains, RDS address, secret names (no secrets) |
 | `render-env.py` | Builds `/opt/agriflow/app.env` (root only) from Parameter Store and Secrets Manager |
 | `deploy.sh` | Copies the website files, starts or updates the containers and waits until `/health` answers |
-| `init-db.py` | One-time database setup: creates `AgriFlowDb`, runs the schema, `0xx` scripts and `seed.sql` |
 | `../.github/workflows/deploy.yml` | Builds the image, pushes it to ECR and runs the deploy on the server |
 
 ## How a deploy happens
@@ -35,14 +34,6 @@ The AWS role only trusts `main`, so other branches can't deploy.
    `AWS_REGION`, `AWS_DEPLOY_ROLE_ARN`, `ECR_REPOSITORY`, `EC2_INSTANCE_ID`.
 2. **DNS** at the domain registrar: A records for `@` and `www` pointing to the Elastic IP `108.132.188.156`.
 3. **First deploy**: merge to `main` (or run the workflow by hand).
-4. **Create the database** (once, after the first deploy). Open a terminal on the server and run:
-   ```
-   aws ssm start-session --region eu-west-1 --target <EC2_INSTANCE_ID>
-   sudo python3 /opt/agriflow/current/init-db.py
-   ```
-   The first run downloads the SQL Server image for `sqlcmd` (about 2 GB). It stops without changing
-   anything if the database already exists. The test users (`farmer@agriflow.test` etc.) use the
-   password `Test@1234`.
 
 ## Everyday tasks (on the server, after `aws ssm start-session …` and `sudo -i`)
 
@@ -58,8 +49,7 @@ The AWS role only trusts `main`, so other branches can't deploy.
 - **`/opt/agriflow/keys` must never be deleted.** It holds the Data Protection keys that encrypt
   National IDs and authenticator secrets. Without them, every user has to set up MFA again and
   stored National IDs can't be read.
-- **Database backups:** turn on automatic backups for `agriflow-db` in the RDS console if your plan allows it.
-- **If `init-db.py` can't verify the RDS certificate**, run it with `--trust-server-certificate`
-  (the connection is still encrypted).
+- **Database:** `AgriFlowDb` on RDS was created once with `backend/docs/agriFlow_schema.sql`, the `docs/sql/0xx`
+  scripts and `seed.sql`. Automatic backups are on (1 day); take a manual snapshot before risky changes.
 - **Changing the domain:** point the new name at the Elastic IP (A records for `@` and `www`), change
   `SITE_DOMAIN` in `deploy.conf` and deploy. The website calls `/api` on its own address, so nothing else changes.

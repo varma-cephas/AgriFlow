@@ -32,16 +32,17 @@ namespace tests.Infrastructure
         }
 
         public static Task<HttpResponseMessage> PlantAsync(HttpClient farmer, int seedStockId, decimal seedUsed, decimal expectedYield,
-            decimal price = 1000m, bool openForReservation = true) =>
+            decimal price = 1000m, bool openForReservation = true, decimal minOrderQty = 1m) =>
             farmer.PostAsJsonAsync("/api/plantings", new RecordPlantingRequest(
                 seedStockId, seedUsed, KigaliToday.AddDays(-30), "Test field", 0.5m,
-                "kg", "A", price, 1m, openForReservation, expectedYield));
+                "kg", "A", price, minOrderQty, openForReservation, expectedYield));
 
         /// <summary>Seed stock + planting: an Upcoming listing buyers can reserve.</summary>
-        public static async Task<RecordPlantingResponse> CreateUpcomingListingAsync(HttpClient farmer, decimal expectedYield, decimal price = 1000m)
+        public static async Task<RecordPlantingResponse> CreateUpcomingListingAsync(HttpClient farmer, decimal expectedYield, decimal price = 1000m,
+            bool openForReservation = true, decimal minOrderQty = 1m)
         {
             var seedId = await CreateSeedStockAsync(farmer, 10m);
-            var response = await PlantAsync(farmer, seedId, 2m, expectedYield, price);
+            var response = await PlantAsync(farmer, seedId, 2m, expectedYield, price, openForReservation, minOrderQty);
             await ExpectAsync(response, HttpStatusCode.Created);
             return (await response.Content.ReadFromJsonAsync<RecordPlantingResponse>())!;
         }
