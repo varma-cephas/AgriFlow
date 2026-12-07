@@ -6,7 +6,6 @@ import {
   Users,
   MapPinCheck,
   UserPlus,
-  Store,
   Search,
   Bell,
   LogOut,
@@ -40,7 +39,6 @@ export const AgentLayout: React.FC<AgentLayoutProps> = ({
   pendingVisitsCount,
   searchQuery = '',
   onSearchChange,
-  onComingSoon,
   children,
 }) => {
   const navigate = useNavigate();
