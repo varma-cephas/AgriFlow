@@ -5,6 +5,10 @@
 (app) {
 	encode zstd gzip
 
+	# HSTS: browsers only use HTTPS for this site for a year. "?" adds it only where the response
+	# doesn't have it yet (the API sends its own).
+	header ?Strict-Transport-Security "max-age=31536000"
+
 	handle /api/* {
 		reverse_proxy api:8080
 	}
