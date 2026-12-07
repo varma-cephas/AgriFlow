@@ -184,14 +184,14 @@ export const AgentLayout: React.FC<AgentLayoutProps> = ({
                 <span>Register farmer</span>
               </NavLink>
 
-              <button
+              {/* <button
                 type="button"
                 onClick={() => onComingSoon?.('Produce marketplace')}
                 className="w-full flex items-center gap-3 px-3 py-2.5 rounded-lg text-xs font-medium text-emerald-100/75 hover:bg-white/6 hover:text-white transition cursor-pointer"
               >
                 <Store className="w-4 h-4 shrink-0" />
                 <span>Marketplace</span>
-              </button>
+              </button> */}
 
               <NavLink
                 to="/agent/audit-log"

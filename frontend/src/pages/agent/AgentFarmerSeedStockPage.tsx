@@ -21,11 +21,11 @@ const CROP_BADGE_COLORS = [
 ];
 
 const FARMER_TABS = [
-  { id: 'overview', label: 'Overview', active: false },
+  // { id: 'overview', label: 'Overview', active: false },
   { id: 'seed-stock', label: 'Seed stock', active: true },
-  { id: 'batches', label: 'Planting batches', active: false },
-  { id: 'listings', label: 'Listings', active: false },
-  { id: 'orders', label: 'Sales & orders', active: false },
+  // { id: 'batches', label: 'Planting batches', active: false },
+  // { id: 'listings', label: 'Listings', active: false },
+  // { id: 'orders', label: 'Sales & orders', active: false },
 ];
 
 export const AgentFarmerSeedStockPage: React.FC = () => {
