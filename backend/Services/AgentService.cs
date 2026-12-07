@@ -757,16 +757,27 @@ namespace backend.Services
             visit.Note = $"Couldn't verify: {reason}";
             visit.CompletedAt = DateTime.UtcNow;
 
-            // Set farmer_profile status to Rejected and store the rejection reason
+            // Set farmer_profile status to Rejected and store the rejection reason.
+            // A failed visit counts towards the rejection limit like an admin rejection.
             visit.Farmer.VerificationStatus = "Rejected";
             visit.Farmer.RejectionReason = reason;
             visit.Farmer.VerifiedByUserId = null;
             visit.Farmer.VerifiedAt = null;
+            visit.Farmer.RejectionCount++;
 
-            audit.Add(agentUserId, "FarmVisitRequest", visit.Id.ToString(), "RejectFarmVisit", $"Rejected verification for {visit.Farmer.FarmName} ({visit.Farmer.User.FullName}): {reason}", onBehalfOfFarmerId: visit.FarmerId);
+            audit.Add(agentUserId, "FarmVisitRequest", visit.Id.ToString(), "RejectFarmVisit",
+                $"Rejected verification for {visit.Farmer.FarmName} ({visit.Farmer.User.FullName}), "
+                + $"rejection {visit.Farmer.RejectionCount} of {AccountRules.MaxVerificationRejections}: {reason}",
+                onBehalfOfFarmerId: visit.FarmerId);
+
+            var banned = visit.Farmer.RejectionCount >= AccountRules.MaxVerificationRejections && visit.Farmer.User.IsActive;
+            if (banned)
+                AccountRules.BanAfterRejections(visit.Farmer.User, audit, agentUserId);
 
             await db.SaveChangesAsync(ct);
-            return (true, $"Verification rejected for {visit.Farmer.FarmName} and sent back to admin.");
+            return (true, banned
+                ? $"Verification rejected for {visit.Farmer.FarmName}. It was rejected {AccountRules.MaxVerificationRejections} times, so the account is now deactivated."
+                : $"Verification rejected for {visit.Farmer.FarmName} and sent back to admin.");
         }
 
 

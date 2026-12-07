@@ -173,7 +173,7 @@ namespace backend.Services
                     .Where(u => u.BuyerBusinessId == business.Id && u.Role == "Buyer" && u.IsActive)
                     .ToListAsync(ct);
                 foreach (var buyer in buyers)
-                    BanAfterRejections(adminUserId, buyer);
+                    AccountRules.BanAfterRejections(buyer, audit, adminUserId);
                 banned = buyers.Count > 0;
             }
 
@@ -343,7 +343,7 @@ namespace backend.Services
 
             var banned = farm.RejectionCount >= AccountRules.MaxVerificationRejections && farm.User.IsActive;
             if (banned)
-                BanAfterRejections(adminUserId, farm.User);
+                AccountRules.BanAfterRejections(farm.User, audit, adminUserId);
 
             await db.SaveChangesAsync(ct);
 
@@ -467,13 +467,5 @@ namespace backend.Services
             int id, string status, int? verifiedBy, DateTime? verifiedAt, string? reason, string message,
             bool accountBanned = false) =>
             new(id, status, verifiedBy, verifiedAt, reason, message, accountBanned);
-
-        private void BanAfterRejections(int adminUserId, AppUser user)
-        {
-            user.IsActive = false;
-            user.SuspendedReason = AccountRules.RejectionBanReason;
-            audit.Add(adminUserId, "AppUser", user.Id.ToString(), "BanAfterRejections",
-                $"Deactivated {user.FullName} ({user.Email}) after {AccountRules.MaxVerificationRejections} rejected verifications");
-        }
     }
 }
