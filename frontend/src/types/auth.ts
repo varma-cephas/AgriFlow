@@ -45,6 +45,34 @@ export interface RegisterBuyerRequest {
   city: string;
 }
 
+// Corrected details sent after a rejection
+export interface ResubmitFarmRequest {
+  farmName: string;
+  /** Leave empty to keep the National ID already on file. */
+  nationalId?: string | null;
+  landUpi: string;
+  province: string;
+  district: string;
+  sector: string;
+  cell: string;
+  village: string;
+  mainCrops: string;
+  farmSizeHa?: number | null;
+}
+
+export interface ResubmitBusinessRequest {
+  businessName: string;
+  businessType: BusinessType;
+  rdbCompanyCode: string;
+  address: string;
+  city: string;
+}
+
+export interface ResubmitVerificationResponse {
+  verificationStatus: VerificationStatus;
+  message: string;
+}
+
 export interface LoginRequest {
   email: string;
   password: string;

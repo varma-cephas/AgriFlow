@@ -1,12 +1,13 @@
 import React from 'react';
 import { useNavigate } from 'react-router-dom';
-import { Clock, Check, Info } from 'lucide-react';
+import { Clock, Check, Info, CircleX } from 'lucide-react';
 import { AuthSplitLayout } from '../../components/AuthSplitLayout';
+import { ResubmitVerificationForm } from '../../components/ResubmitVerificationForm';
 import { useAuth } from '../../context/AuthContext';
 
 export const PendingVerificationPage: React.FC = () => {
   const navigate = useNavigate();
-  const { user, profile } = useAuth();
+  const { user, profile, refreshProfile } = useAuth();
 
   const isBuyer = user?.role === 'Buyer';
   const firstName = (user?.fullName ?? 'there').split(' ')[0];
@@ -41,6 +42,38 @@ export const PendingVerificationPage: React.FC = () => {
   const fourthStepDetail = isBuyer
     ? 'Unlocks automatically once approved'
     : 'Your farm gets the Verified farm badge';
+
+  const reviewed = isBuyer ? profile?.buyerBusiness : profile?.farmerProfile;
+
+  if (profile && reviewed?.verificationStatus === 'Rejected') {
+    return (
+      <AuthSplitLayout
+        headline={isBuyer ? 'Reliable bulk supply, direct from verified farms.' : 'Sell your harvest before you harvest it.'}
+        thirdBulletText={isBuyer ? 'Every buyer business is checked before it can order.' : 'Every farm and every buyer business is checked.'}
+      >
+        <div className="max-w-[520px] mx-auto">
+          <div className="w-11 h-11 rounded-full bg-red-50 border border-red-200/80 flex items-center justify-center text-red-700 mb-5">
+            <CircleX className="w-5 h-5" />
+          </div>
+          <h2 className="text-2xl font-bold text-slate-900 tracking-tight">
+            {isBuyer ? 'Your business was not approved' : 'Your farm was not approved'}
+          </h2>
+          <p className="text-sm text-slate-500 mt-1.5 leading-relaxed">
+            Fix the details below and send them back. An administrator will check them again.
+          </p>
+
+          {reviewed.rejectionReason && (
+            <div className="mt-5 rounded-xl border border-red-200 bg-red-50 p-3.5 text-xs leading-relaxed">
+              <p className="font-semibold text-red-900">Reason from the administrator</p>
+              <p className="text-red-800 mt-0.5">{reviewed.rejectionReason}</p>
+            </div>
+          )}
+
+          <ResubmitVerificationForm profile={profile} onResubmitted={() => void refreshProfile()} />
+        </div>
+      </AuthSplitLayout>
+    );
+  }
 
   return (
     <AuthSplitLayout

@@ -39,6 +39,7 @@ builder.Services.AddScoped<INationalIdProtector, NationalIdProtector>();
 builder.Services.AddScoped<ITotpMfaService, TotpMfaService>();
 builder.Services.AddScoped<ITokenService, JwtTokenService>();
 builder.Services.AddScoped<IAuthService, AuthService>();
+builder.Services.AddScoped<IVerificationResubmitService, VerificationResubmitService>();
 
 builder.Services.AddScoped<IMarketplaceService, MarketplaceService>();
 builder.Services.AddScoped<IListingDetailService, ListingDetailService>();

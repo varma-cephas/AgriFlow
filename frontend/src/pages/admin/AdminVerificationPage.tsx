@@ -686,7 +686,7 @@ export const AdminVerificationPage: React.FC = () => {
       : selectedFarm
         ? {
             title: `Reject ${selectedFarm.farmName}?`,
-            description: `${selectedFarm.farmerName} can't sell on AgriFlow until the details are corrected. They will see your reason.`,
+            description: `${selectedFarm.farmerName} can't sell on AgriFlow until the details are corrected. They will see your reason and can resubmit.`,
             reasonLabel: 'Reason (shared with the farmer)',
             confirmLabel: 'Reject farm',
           }
