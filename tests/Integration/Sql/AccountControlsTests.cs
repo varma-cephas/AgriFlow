@@ -98,6 +98,80 @@ namespace tests.Integration.Sql
                 HttpStatusCode.BadRequest);
         }
 
+        // ---------------- Edit ----------------
+
+        [SkippableFact]
+        public async Task EditingAFarmer_SavesTheirDetails_ButNotTheirEmailOrLandUpi_WithAnAuditRow()
+        {
+            fx.SkipIfNoDocker();
+            var admin = await fx.SignIn.ClientForAsync(FarmScenario.Admin);
+            var farmerId = await AdminScenario.CreateFarmAsync(fx, "Verified");
+
+            var detail = await admin.GetFromJsonAsync<AdminUserDetailDto>($"/api/admin/users/{farmerId}");
+            Assert.NotNull(detail!.Farm);
+
+            var response = await admin.PutAsJsonAsync($"/api/admin/users/{farmerId}", new UpdateAdminUserRequest
+            {
+                FullName = "Renamed Farmer",
+                Phone = "0788000111",
+                Farm = new UpdateFarmDetails
+                {
+                    FarmName = "Renamed Farm",
+                    Province = detail.Farm!.Province,
+                    District = detail.Farm.District,
+                    Sector = detail.Farm.Sector,
+                    Cell = detail.Farm.Cell,
+                    Village = "Nyagatare Village",
+                    MainCrops = "Beans",
+                    FarmSizeHa = 3.5m
+                }
+            });
+            await FarmScenario.ExpectAsync(response, HttpStatusCode.OK);
+
+            await using var db = fx.CreateDbContext();
+            var user = await db.Users.Include(u => u.FarmerProfile).AsNoTracking().SingleAsync(u => u.Id == farmerId);
+            Assert.Equal("Renamed Farmer", user.FullName);
+            Assert.Equal("0788000111", user.Phone);
+            Assert.Equal("Renamed Farm", user.FarmerProfile!.FarmName);
+            Assert.Equal("Beans", user.FarmerProfile.MainCrops);
+            Assert.Equal(detail.Email, user.Email);
+            Assert.Equal(detail.Farm.LandUpi, user.FarmerProfile.LandUpi);
+            Assert.True(await db.AuditLogs.AnyAsync(a => a.EntityId == farmerId.ToString() && a.Action == "EditUser"));
+        }
+
+        [SkippableFact]
+        public async Task EditingABusiness_WithAnRdbCodeUsedByAnotherBusiness_Returns409()
+        {
+            fx.SkipIfNoDocker();
+            var admin = await fx.SignIn.ClientForAsync(FarmScenario.Admin);
+            var otherBusinessId = await AdminScenario.CreatePendingBusinessAsync(fx);
+            var businessId = await AdminScenario.CreatePendingBusinessAsync(fx);
+
+            int buyerId;
+            string takenRdb;
+            await using (var db = fx.CreateDbContext())
+            {
+                buyerId = await db.Users.Where(u => u.BuyerBusinessId == businessId).Select(u => u.Id).SingleAsync();
+                takenRdb = await db.BuyerBusinesses.Where(b => b.Id == otherBusinessId).Select(b => b.RdbCompanyCode).SingleAsync();
+            }
+
+            var detail = await admin.GetFromJsonAsync<AdminUserDetailDto>($"/api/admin/users/{buyerId}");
+            var response = await admin.PutAsJsonAsync($"/api/admin/users/{buyerId}", new UpdateAdminUserRequest
+            {
+                FullName = detail!.FullName,
+                Business = new UpdateBusinessDetails
+                {
+                    Name = detail.Business!.Name,
+                    BusinessType = detail.Business.BusinessType,
+                    RdbCompanyCode = takenRdb,
+                    Address = detail.Business.Address,
+                    City = detail.Business.City
+                }
+            });
+
+            await FarmScenario.ExpectAsync(response, HttpStatusCode.Conflict);
+        }
+
         // ---------------- Resubmit and the rejection limit ----------------
 
         [SkippableFact]

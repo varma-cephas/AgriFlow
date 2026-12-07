@@ -226,6 +226,51 @@ export interface ChangeUserRoleResponse {
   message: string;
 }
 
+// ---------- Edit user (email, National ID and land UPI are read-only) ----------
+
+export interface FarmDetails {
+  farmName: string;
+  nationalIdMasked: string; // read-only
+  landUpi: string; // read-only
+  province: string;
+  district: string;
+  sector: string;
+  cell: string;
+  village: string;
+  mainCrops: string;
+  farmSizeHa: number | null;
+  cooperativeName: string | null;
+  cooperativeMemberNo: string | null;
+}
+
+export interface BusinessDetails {
+  name: string;
+  businessType: string;
+  rdbCompanyCode: string;
+  address: string;
+  city: string;
+  phone: string | null;
+}
+
+export interface AdminUserDetail {
+  id: number;
+  fullName: string;
+  email: string | null; // read-only
+  phone: string | null;
+  role: AdminUserItem['role'];
+  district: string | null; // agents only
+  farm: FarmDetails | null;
+  business: BusinessDetails | null;
+}
+
+export interface UpdateAdminUserPayload {
+  fullName: string;
+  phone: string | null;
+  district?: string | null;
+  farm?: Omit<FarmDetails, 'nationalIdMasked' | 'landUpi'> | null;
+  business?: BusinessDetails | null;
+}
+
 export interface UserAccountActionResponse {
   user: AdminUserItem;
   message: string;

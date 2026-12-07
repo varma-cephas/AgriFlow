@@ -22,6 +22,8 @@ namespace backend.Services
         private static readonly string[] ListRoles = ["All", "Farmer", "Buyer", "Agent", "Admin"];
         private static readonly string[] StaffRoles = ["Agent", "Admin"];
         private static readonly string[] ListStatuses = ["All", "Active", "Pending", "Rejected", "Suspended"];
+        private static readonly string[] BusinessTypes =
+            ["Supermarket", "Hotel", "Restaurant", "School", "Hospital", "Processor", "Exporter", "Other"];
 
         // =================================================================
         // List
@@ -357,6 +359,180 @@ namespace backend.Services
 
             return new(AdminUsersOutcome.Success, "Role updated.",
                 new ChangeUserRoleResponse(dto, previousRole, $"Role changed from {previousRole} to {newRole}."));
+        }
+
+        // =================================================================
+        // Edit (email, National ID and land UPI are not editable)
+        // =================================================================
+
+        public async Task<AdminUsersResult<AdminUserDetailDto>> GetUserAsync(int userId, CancellationToken ct = default)
+        {
+            var user = await db.Users
+                .AsNoTracking()
+                .Include(u => u.FarmerProfile)
+                .Include(u => u.BuyerBusiness)
+                .FirstOrDefaultAsync(u => u.Id == userId, ct);
+            if (user is null)
+                return new(AdminUsersOutcome.NotFound, "User not found.");
+
+            var f = user.Role == "Farmer" ? user.FarmerProfile : null;
+            var b = user.Role == "Buyer" ? user.BuyerBusiness : null;
+
+            return new(AdminUsersOutcome.Success, "OK", new AdminUserDetailDto(
+                user.Id, user.FullName, user.Email, user.Phone, user.Role,
+                user.Role == "Agent" ? ExtractDistrict(user.JobTitle) : null,
+                f is null ? null : new FarmDetailsDto(f.FarmName, f.NationalIdMasked, f.LandUpi, f.Province, f.District,
+                    f.Sector, f.Cell, f.Village, f.MainCrops, f.FarmSizeHa, f.CooperativeName, f.CooperativeMemberNo),
+                b is null ? null : new BusinessDetailsDto(b.Name, b.BusinessType, b.RdbCompanyCode, b.Address, b.City, b.Phone)));
+        }
+
+        public async Task<AdminUsersResult<UserAccountActionResponse>> UpdateUserAsync(
+            int adminUserId, int userId, UpdateAdminUserRequest req, CancellationToken ct = default)
+        {
+            var user = await db.Users
+                .Include(u => u.FarmerProfile)
+                .Include(u => u.BuyerBusiness)
+                .FirstOrDefaultAsync(u => u.Id == userId, ct);
+            if (user is null)
+                return new(AdminUsersOutcome.NotFound, "User not found.");
+
+            if (user.Id == adminUserId)
+                return new(AdminUsersOutcome.BadRequest, "You can't edit your own account here.");
+
+            var errors = new List<string>();
+            var changes = new List<string>();
+
+            var fullName = Required(req.FullName, "fullName", 150, errors);
+            var phone = Optional(req.Phone, "phone", 20, errors);
+
+            string? agentDistrict = null;
+            if (user.Role == "Agent")
+                agentDistrict = Required(req.District, "district", 60, errors);
+
+            var farm = user.Role == "Farmer" ? user.FarmerProfile : null;
+            var business = user.Role == "Buyer" ? user.BuyerBusiness : null;
+
+            if (farm is not null && req.Farm is null)
+                errors.Add("farm details are required for farmers.");
+            if (business is not null && req.Business is null)
+                errors.Add("business details are required for buyers.");
+
+            // Farm (National ID and land UPI are left as they are)
+            string? farmName = null, province = null, farmDistrict = null, sector = null, cell = null,
+                village = null, mainCrops = null, coopName = null, coopNo = null;
+            if (farm is not null && req.Farm is { } fr)
+            {
+                farmName = Required(fr.FarmName, "farm.farmName", 150, errors);
+                province = Required(fr.Province, "farm.province", 40, errors);
+                farmDistrict = Required(fr.District, "farm.district", 60, errors);
+                sector = Required(fr.Sector, "farm.sector", 60, errors);
+                cell = Required(fr.Cell, "farm.cell", 60, errors);
+                village = Required(fr.Village, "farm.village", 60, errors);
+                mainCrops = Required(fr.MainCrops, "farm.mainCrops", 200, errors);
+                coopName = Optional(fr.CooperativeName, "farm.cooperativeName", 150, errors);
+                coopNo = Optional(fr.CooperativeMemberNo, "farm.cooperativeMemberNo", 50, errors);
+                if (fr.FarmSizeHa is <= 0 or > 100000)
+                    errors.Add("farm.farmSizeHa must be between 0.01 and 100000.");
+            }
+
+            // Business (shared by every buyer user of that business)
+            string? businessName = null, businessType = null, rdb = null, address = null, city = null, businessPhone = null;
+            if (business is not null && req.Business is { } br)
+            {
+                businessName = Required(br.Name, "business.name", 150, errors);
+                businessType = Normalize(br.BusinessType, null, BusinessTypes);
+                if (businessType is null)
+                    errors.Add($"business.businessType must be one of: {string.Join(", ", BusinessTypes)}.");
+                rdb = Required(br.RdbCompanyCode, "business.rdbCompanyCode", 20, errors)?.ToUpperInvariant();
+                address = Required(br.Address, "business.address", 250, errors);
+                city = Required(br.City, "business.city", 80, errors);
+                businessPhone = Optional(br.Phone, "business.phone", 20, errors);
+            }
+
+            if (errors.Count > 0)
+                return new(AdminUsersOutcome.BadRequest, string.Join(" ", errors));
+
+            if (business is not null && rdb != business.RdbCompanyCode &&
+                await db.BuyerBusinesses.AnyAsync(x => x.Id != business.Id && x.RdbCompanyCode == rdb, ct))
+                return new(AdminUsersOutcome.Conflict, "This RDB Company Code is already registered.");
+
+            user.FullName = Track(changes, "name", user.FullName, fullName!);
+            user.Phone = Track(changes, "phone", user.Phone, phone);
+            if (user.Role == "Agent")
+                user.JobTitle = Track(changes, "job title", user.JobTitle, BuildJobTitle("Agent", agentDistrict));
+
+            if (farm is not null)
+            {
+                farm.FarmName = Track(changes, "farm name", farm.FarmName, farmName!);
+                farm.Province = Track(changes, "province", farm.Province, province!);
+                farm.District = Track(changes, "district", farm.District, farmDistrict!);
+                farm.Sector = Track(changes, "sector", farm.Sector, sector!);
+                farm.Cell = Track(changes, "cell", farm.Cell, cell!);
+                farm.Village = Track(changes, "village", farm.Village, village!);
+                farm.MainCrops = Track(changes, "main crops", farm.MainCrops, mainCrops!);
+                farm.FarmSizeHa = Track(changes, "farm size (ha)", farm.FarmSizeHa, req.Farm!.FarmSizeHa);
+                farm.CooperativeName = Track(changes, "cooperative", farm.CooperativeName, coopName);
+                farm.CooperativeMemberNo = Track(changes, "cooperative member no.", farm.CooperativeMemberNo, coopNo);
+            }
+
+            if (business is not null)
+            {
+                business.Name = Track(changes, "business name", business.Name, businessName!);
+                business.BusinessType = Track(changes, "business type", business.BusinessType, businessType!);
+                business.RdbCompanyCode = Track(changes, "RDB code", business.RdbCompanyCode, rdb!);
+                business.Address = Track(changes, "address", business.Address, address!);
+                business.City = Track(changes, "city", business.City, city!);
+                business.Phone = Track(changes, "business phone", business.Phone, businessPhone);
+            }
+
+            if (changes.Count == 0)
+                return new(AdminUsersOutcome.BadRequest, "Nothing was changed.");
+
+            audit.Add(adminUserId, "AppUser", user.Id.ToString(), "EditUser",
+                $"Edited {user.Role} {user.FullName} ({user.Email}): {string.Join("; ", changes)}");
+
+            try
+            {
+                await db.SaveChangesAsync(ct);
+            }
+            catch (DbUpdateException ex) when (IsUniqueConstraintViolation(ex))
+            {
+                return new(AdminUsersOutcome.Conflict, "This RDB Company Code is already registered.");
+            }
+
+            return new(AdminUsersOutcome.Success, "User updated.",
+                new UserAccountActionResponse(await LoadDtoAsync(user.Id, ct), $"{user.FullName}'s details were updated."));
+        }
+
+        // Trimmed value, or null with an error added when it is missing or too long
+        private static string? Required(string? value, string field, int maxLength, List<string> errors)
+        {
+            var v = value?.Trim();
+            if (string.IsNullOrWhiteSpace(v))
+            {
+                errors.Add($"{field} is required.");
+                return null;
+            }
+            if (v.Length > maxLength)
+                errors.Add($"{field} must be {maxLength} characters or fewer.");
+            return v;
+        }
+
+        // Trimmed value or null when empty; adds an error when too long
+        private static string? Optional(string? value, string field, int maxLength, List<string> errors)
+        {
+            var v = string.IsNullOrWhiteSpace(value) ? null : value.Trim();
+            if (v is { Length: var len } && len > maxLength)
+                errors.Add($"{field} must be {maxLength} characters or fewer.");
+            return v;
+        }
+
+        // Returns the new value and records "label: old → new" when it differs
+        private static T Track<T>(List<string> changes, string label, T oldValue, T newValue)
+        {
+            if (!EqualityComparer<T>.Default.Equals(oldValue, newValue))
+                changes.Add($"{label}: {(oldValue?.ToString() is { Length: > 0 } o ? o : "—")} → {(newValue?.ToString() is { Length: > 0 } n ? n : "—")}");
+            return newValue;
         }
 
         // =================================================================

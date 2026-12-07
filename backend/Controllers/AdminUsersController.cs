@@ -70,6 +70,16 @@ namespace backend.Controllers
         public async Task<IActionResult> ChangeRole(int id, [FromBody] ChangeUserRoleRequest req, CancellationToken ct) =>
             ToActionResult(await usersService.ChangeRoleAsync(GetCurrentUserId(), id, req, ct));
 
+        // GET /api/admin/users/{id}  – details for the Edit pop-up
+        [HttpGet("{id:int}")]
+        public async Task<IActionResult> GetUser(int id, CancellationToken ct) =>
+            ToActionResult(await usersService.GetUserAsync(id, ct));
+
+        // PUT /api/admin/users/{id}  – email, National ID and land UPI can't be changed
+        [HttpPut("{id:int}")]
+        public async Task<IActionResult> UpdateUser(int id, [FromBody] UpdateAdminUserRequest req, CancellationToken ct) =>
+            ToActionResult(await usersService.UpdateUserAsync(GetCurrentUserId(), id, req, ct));
+
         // POST /api/admin/users/{id}/deactivate  – blocks sign-in and ends current sessions
         [HttpPost("{id:int}/deactivate")]
         public async Task<IActionResult> Deactivate(int id, [FromBody] DeactivateUserRequest req, CancellationToken ct) =>

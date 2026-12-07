@@ -22,6 +22,40 @@ namespace backend.Models.Admin
         public string? Reason { get; set; }    // required, shown to the user when they try to sign in
     }
 
+    // Edit a user. Email, National ID and land UPI can't be changed here.
+    public class UpdateAdminUserRequest
+    {
+        public string? FullName { get; set; }
+        public string? Phone { get; set; }
+        public string? District { get; set; }          // agents only, required for them
+        public UpdateFarmDetails? Farm { get; set; }    // farmers only
+        public UpdateBusinessDetails? Business { get; set; }  // buyers only
+    }
+
+    public class UpdateFarmDetails
+    {
+        public string? FarmName { get; set; }
+        public string? Province { get; set; }
+        public string? District { get; set; }
+        public string? Sector { get; set; }
+        public string? Cell { get; set; }
+        public string? Village { get; set; }
+        public string? MainCrops { get; set; }
+        public decimal? FarmSizeHa { get; set; }
+        public string? CooperativeName { get; set; }
+        public string? CooperativeMemberNo { get; set; }
+    }
+
+    public class UpdateBusinessDetails
+    {
+        public string? Name { get; set; }
+        public string? BusinessType { get; set; }
+        public string? RdbCompanyCode { get; set; }
+        public string? Address { get; set; }
+        public string? City { get; set; }
+        public string? Phone { get; set; }
+    }
+
     // ---------- Responses ----------
 
     public record AdminUserItemDto(
@@ -71,6 +105,42 @@ namespace backend.Models.Admin
         AdminUserItemDto User,
         string PreviousRole,
         string Message
+    );
+
+    // Everything the Edit pop-up shows. Email, National ID and land UPI are read-only.
+    public record AdminUserDetailDto(
+        int Id,
+        string FullName,
+        string? Email,
+        string? Phone,
+        string Role,
+        string? District,          // agents only
+        FarmDetailsDto? Farm,
+        BusinessDetailsDto? Business
+    );
+
+    public record FarmDetailsDto(
+        string FarmName,
+        string NationalIdMasked,
+        string LandUpi,
+        string Province,
+        string District,
+        string Sector,
+        string Cell,
+        string Village,
+        string MainCrops,
+        decimal? FarmSizeHa,
+        string? CooperativeName,
+        string? CooperativeMemberNo
+    );
+
+    public record BusinessDetailsDto(
+        string Name,
+        string BusinessType,
+        string RdbCompanyCode,
+        string Address,
+        string City,
+        string? Phone
     );
 
     public record UserAccountActionResponse(

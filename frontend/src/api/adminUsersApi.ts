@@ -1,11 +1,13 @@
 import axiosClient from './axiosClient';
 import type {
+  AdminUserDetail,
   AdminUserFilters,
   AdminUserListResponse,
   ChangeUserRolePayload,
   ChangeUserRoleResponse,
   CreateAdminUserPayload,
   CreatedAdminUserResponse,
+  UpdateAdminUserPayload,
   UserAccountActionResponse,
 } from '../types/admin';
 
@@ -36,6 +38,16 @@ export const adminUsersApi = {
 
   changeRole: async (userId: number, payload: ChangeUserRolePayload) => {
     const { data } = await axiosClient.put<ChangeUserRoleResponse>(`${BASE}/${userId}/role`, payload);
+    return data;
+  },
+
+  getUser: async (userId: number) => {
+    const { data } = await axiosClient.get<AdminUserDetail>(`${BASE}/${userId}`);
+    return data;
+  },
+
+  updateUser: async (userId: number, payload: UpdateAdminUserPayload) => {
+    const { data } = await axiosClient.put<UserAccountActionResponse>(`${BASE}/${userId}`, payload);
     return data;
   },
 

@@ -16,6 +16,7 @@ import { CreateUserModal } from '../../components/admin/CreateUserModal';
 import { ChangeRoleModal } from '../../components/admin/ChangeRoleModal';
 import { ConfirmApproveModal } from '../../components/admin/ConfirmApproveModal';
 import { DeactivateUserModal } from '../../components/admin/DeactivateUserModal';
+import { EditUserModal } from '../../components/admin/EditUserModal';
 import { adminUsersApi } from '../../api/adminUsersApi';
 import { RWANDA_DISTRICTS } from '../../data/rwandaDistricts';
 import { useAuth } from '../../context/AuthContext';
@@ -232,6 +233,7 @@ export const AdminUsersPage: React.FC = () => {
 
   const [showCreate, setShowCreate] = useState(false);
   const [roleTarget, setRoleTarget] = useState<AdminUserItem | null>(null);
+  const [editTarget, setEditTarget] = useState<AdminUserItem | null>(null);
   const [deactivateTarget, setDeactivateTarget] = useState<AdminUserItem | null>(null);
   const [reactivateTarget, setReactivateTarget] = useState<AdminUserItem | null>(null);
   const [toast, setToast] = useState<string | null>(null);
@@ -328,6 +330,9 @@ export const AdminUsersPage: React.FC = () => {
 
     return (
       <div className="flex flex-wrap gap-x-3 gap-y-1">
+        <button type="button" onClick={() => setEditTarget(u)} className={actionLinkClass}>
+          Edit
+        </button>
         {(u.role === 'Agent' || u.role === 'Admin') && (
           <button type="button" onClick={() => setRoleTarget(u)} className={actionLinkClass}>
             Change role
@@ -559,6 +564,18 @@ export const AdminUsersPage: React.FC = () => {
             reload();
           }}
           onClose={() => setRoleTarget(null)}
+        />
+      )}
+
+      {editTarget && (
+        <EditUserModal
+          user={editTarget}
+          onSaved={(result) => {
+            setEditTarget(null);
+            showToast(result.message);
+            reload();
+          }}
+          onClose={() => setEditTarget(null)}
         />
       )}
 
