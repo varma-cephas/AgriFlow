@@ -1,3 +1,5 @@
+import type { VerificationDocument } from './verificationDocuments';
+
 // Types for the Admin Verification API (AGRI-36) – /api/admin/verification/*
 
 export type BusinessVerificationStatus = 'Pending' | 'Verified' | 'Rejected';
@@ -34,6 +36,8 @@ export interface BusinessVerificationItem {
   checks: BusinessChecks;
   /** Previous rejections; the maxRejections-th one deactivates the account. */
   rejectionCount: number;
+  /** RDB certificate, if uploaded. */
+  documents: VerificationDocument[];
 }
 
 export interface BusinessStats {
@@ -87,6 +91,8 @@ export interface FarmVerificationItem {
   checks: FarmChecks;
   /** Previous rejections; the maxRejections-th one deactivates the account. */
   rejectionCount: number;
+  /** Land title / ID photo, if uploaded. */
+  documents: VerificationDocument[];
   /** Agent visits for this farm, newest first. */
   visits: FarmVisitHistoryItem[];
 }

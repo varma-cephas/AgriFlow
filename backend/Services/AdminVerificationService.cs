@@ -1,6 +1,7 @@
 using backend.Data;
 using backend.Data.Entities;
 using backend.Models.Admin;
+using backend.Models.Auth;
 using backend.Services.Interfaces;
 using Microsoft.EntityFrameworkCore;
 using System.Text.RegularExpressions;
@@ -63,6 +64,11 @@ namespace backend.Services
                     b.VerifiedAt,
                     b.RejectionReason,
                     b.RejectionCount,
+                    Documents = db.VerificationDocuments
+                        .Where(d => d.BuyerBusinessId == b.Id)
+                        .OrderBy(d => d.Type)
+                        .Select(d => new VerificationDocumentDto(d.Id, d.Type, d.FileName, d.ContentType, d.SizeBytes, d.UploadedAt))
+                        .ToList(),
                     Contact = b.Users
                         .Where(u => u.Role == "Buyer")
                         .OrderBy(u => u.Id)
@@ -89,7 +95,8 @@ namespace backend.Services
                 new BusinessChecksDto(
                     RdbCodeRegex().IsMatch(r.RdbCompanyCode.Trim()),
                     duplicateNames.Contains(r.Name.Trim().ToLower())),
-                r.RejectionCount
+                r.RejectionCount,
+                r.Documents
             )).ToList();
 
             var counts = new BusinessStatusCountsDto(
@@ -245,6 +252,11 @@ namespace backend.Services
                         db.FarmerProfiles.Any(o => o.UserId != f.UserId && o.NationalIdHash == f.NationalIdHash),
                         db.FarmerProfiles.Any(o => o.UserId != f.UserId && o.LandUpi == f.LandUpi)),
                     f.RejectionCount,
+                    db.VerificationDocuments
+                        .Where(d => d.FarmerUserId == f.UserId)
+                        .OrderBy(d => d.Type)
+                        .Select(d => new VerificationDocumentDto(d.Id, d.Type, d.FileName, d.ContentType, d.SizeBytes, d.UploadedAt))
+                        .ToList(),
                     db.FarmVisitRequests
                         .Where(v => v.FarmerId == f.UserId)
                         .OrderByDescending(v => v.CreatedAt)

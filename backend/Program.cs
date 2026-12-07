@@ -3,6 +3,7 @@ using System.Threading.RateLimiting;
 using backend.Data;
 using backend.Services;
 using backend.Services.Interfaces;
+using backend.Services.Storage;
 using Microsoft.AspNetCore.Authentication.JwtBearer;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.DataProtection;
@@ -49,6 +50,25 @@ builder.Services.AddScoped<IReservationService, ReservationService>();
 builder.Services.AddScoped<IAuditLogService, AuditLogService>();
 builder.Services.AddScoped<INotificationService, NotificationService>();
 builder.Services.AddScoped<IAdminPaymentsService, AdminPaymentsService>();
+builder.Services.AddScoped<IVerificationDocumentService, VerificationDocumentService>();
+
+// Uploaded files: local folder in development, private S3 bucket in production
+var fileStorage = builder.Configuration.GetSection(FileStorageOptions.Section).Get<FileStorageOptions>() ?? new FileStorageOptions();
+if (fileStorage.Provider.Equals("S3", StringComparison.OrdinalIgnoreCase))
+{
+    if (string.IsNullOrWhiteSpace(fileStorage.S3Bucket))
+        throw new InvalidOperationException("FileStorage:S3Bucket is required when FileStorage:Provider is S3.");
+    builder.Services.AddSingleton<Amazon.S3.IAmazonS3>(_ => string.IsNullOrWhiteSpace(fileStorage.S3Region)
+        ? new Amazon.S3.AmazonS3Client()
+        : new Amazon.S3.AmazonS3Client(Amazon.RegionEndpoint.GetBySystemName(fileStorage.S3Region)));
+    builder.Services.AddSingleton<IFileStorage>(sp =>
+        new S3FileStorage(sp.GetRequiredService<Amazon.S3.IAmazonS3>(), fileStorage.S3Bucket));
+}
+else
+{
+    builder.Services.AddSingleton<IFileStorage>(sp =>
+        new LocalFileStorage(fileStorage.LocalPath, sp.GetRequiredService<IWebHostEnvironment>()));
+}
 builder.Services.AddHttpContextAccessor();
 builder.Services.AddScoped<IFarmerAccessService, FarmerAccessService>();
 builder.Services.AddScoped<IAgentService, AgentService>();

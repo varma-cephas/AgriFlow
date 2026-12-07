@@ -3,6 +3,7 @@ import { useNavigate } from 'react-router-dom';
 import { Clock, Check, Info, CircleX } from 'lucide-react';
 import { AuthSplitLayout } from '../../components/AuthSplitLayout';
 import { ResubmitVerificationForm } from '../../components/ResubmitVerificationForm';
+import { VerificationDocumentsCard } from '../../components/VerificationDocumentsCard';
 import { useAuth } from '../../context/AuthContext';
 
 export const PendingVerificationPage: React.FC = () => {
@@ -83,6 +84,8 @@ export const PendingVerificationPage: React.FC = () => {
               </>
             )}
           </div>
+
+          <VerificationDocumentsCard />
 
           <ResubmitVerificationForm profile={profile} onResubmitted={() => void refreshProfile()} />
         </div>
@@ -168,6 +171,8 @@ export const PendingVerificationPage: React.FC = () => {
             </div>
           </div>
         </div>
+
+        <VerificationDocumentsCard />
 
         {/* Action Buttons */}
         <div className="mt-6 grid grid-cols-1 sm:grid-cols-2 gap-3">

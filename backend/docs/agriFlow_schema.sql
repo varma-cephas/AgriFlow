@@ -327,6 +327,26 @@ CREATE UNIQUE INDEX UX_p_reference ON payment(Method, Reference) WHERE Status <>
 CREATE UNIQUE INDEX UX_p_pending ON payment(InvoiceId) WHERE Status = 'Pending';
 CREATE INDEX IX_p_status ON payment(Status, SubmittedAt DESC);
 
+-- Documents a farmer or buyer uploads for verification (land title, ID photo, RDB certificate).
+-- The file itself is in file storage (S3 in production); StorageKey points to it.
+CREATE TABLE verification_document (
+    Id                INT IDENTITY(1,1) PRIMARY KEY,
+    FarmerUserId      INT            NULL REFERENCES farmer_profile(UserId),
+    BuyerBusinessId   INT            NULL REFERENCES buyer_business(Id),
+    Type              NVARCHAR(20)   NOT NULL
+                      CONSTRAINT CK_vd_type CHECK (Type IN ('LandTitle','NationalId','RdbCertificate')),
+    StorageKey        NVARCHAR(200)  NOT NULL CONSTRAINT UX_vd_key UNIQUE,
+    FileName          NVARCHAR(150)  NOT NULL,     -- the uploader's file name, for display only
+    ContentType       NVARCHAR(50)   NOT NULL,     -- detected from the file, not trusted from the browser
+    SizeBytes         INT            NOT NULL,
+    UploadedByUserId  INT            NOT NULL REFERENCES app_user(Id),
+    UploadedAt        DATETIME2      NOT NULL CONSTRAINT DF_vd_uploaded DEFAULT SYSUTCDATETIME(),
+    CONSTRAINT CK_vd_owner CHECK ((FarmerUserId IS NULL) <> (BuyerBusinessId IS NULL))
+);
+-- One current document per type; uploading again replaces it
+CREATE UNIQUE INDEX UX_vd_farm_type ON verification_document(FarmerUserId, Type) WHERE FarmerUserId IS NOT NULL;
+CREATE UNIQUE INDEX UX_vd_business_type ON verification_document(BuyerBusinessId, Type) WHERE BuyerBusinessId IS NOT NULL;
+
 
 /* ---------------------------------------------------------------------
    11. DISPUTES  (D6) – farm contests a buyer's rejected quantity

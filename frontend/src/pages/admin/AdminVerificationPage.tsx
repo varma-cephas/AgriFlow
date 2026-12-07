@@ -14,6 +14,8 @@ import {
 } from 'lucide-react';
 import type { LucideIcon } from 'lucide-react';
 import type { FarmVisitHistoryItem } from '../../types/admin';
+import { DOCUMENT_TYPE_LABELS, type VerificationDocument, type VerificationDocumentType } from '../../types/verificationDocuments';
+import { openVerificationDocument } from '../../api/verificationDocumentsApi';
 import { AdminLayout } from '../../components/admin/AdminLayout';
 import { ConfirmApproveModal } from '../../components/admin/ConfirmApproveModal';
 import { RejectModal } from '../../components/admin/RejectModal';
@@ -110,6 +112,46 @@ const VisitHistory: React.FC<{ visits: FarmVisitHistoryItem[] }> = ({ visits }) 
       </ul>
     </>
   );
+
+// Uploaded documents; each expected type shows as missing until the applicant uploads it
+const DocumentList: React.FC<{
+  documents: VerificationDocument[];
+  expected: VerificationDocumentType[];
+  onError: (message: string) => void;
+}> = ({ documents, expected, onError }) => (
+  <>
+    <p className="mt-5 mb-3 text-[11px] font-semibold uppercase tracking-wider text-[#1E6B45]">Documents</p>
+    <ul className="space-y-2">
+      {expected.map((type) => {
+        const doc = documents.find((d) => d.type === type);
+        return (
+          <li
+            key={type}
+            className="flex items-center justify-between gap-3 rounded-xl border border-[#DDE5DE] px-3.5 py-2.5 text-sm"
+          >
+            <div className="min-w-0">
+              <p className="font-semibold text-[#1B2B22]">{DOCUMENT_TYPE_LABELS[type]}</p>
+              <p className="text-xs text-[#637169] truncate">
+                {doc ? `${doc.fileName} · uploaded ${shortDate(doc.uploadedAt)}` : 'Not uploaded'}
+              </p>
+            </div>
+            {doc ? (
+              <button
+                type="button"
+                onClick={() => openVerificationDocument(doc.id).catch(() => onError('Unable to open the document.'))}
+                className="shrink-0 text-sm font-semibold text-[#1E6B45] hover:underline cursor-pointer"
+              >
+                Open
+              </button>
+            ) : (
+              <span className="shrink-0 rounded-full bg-[#FFF3D6] px-2.5 py-0.5 text-xs font-semibold text-[#9A6B12]">Missing</span>
+            )}
+          </li>
+        );
+      })}
+    </ul>
+  </>
+);
 
 function ageLabel(iso: string): string {
   const d = daysAgo(iso);
@@ -615,6 +657,8 @@ export const AdminVerificationPage: React.FC = () => {
           {rejectionHistory(b.rejectionCount, businessData?.maxRejections)}
         </ul>
 
+        <DocumentList documents={b.documents} expected={['RdbCertificate']} onError={showToast} />
+
         {decisionInfo(b)}
 
         {waiting && (
@@ -699,6 +743,8 @@ export const AdminVerificationPage: React.FC = () => {
             />
           )}
         </ul>
+
+        <DocumentList documents={f.documents} expected={['LandTitle', 'NationalId']} onError={showToast} />
 
         <VisitHistory visits={f.visits} />
 

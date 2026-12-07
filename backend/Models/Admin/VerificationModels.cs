@@ -1,3 +1,5 @@
+using backend.Models.Auth;
+
 namespace backend.Models.Admin
 {
     // ---------- Requests ----------
@@ -36,7 +38,8 @@ namespace backend.Models.Admin
         DateTime? VerifiedAt,
         string? RejectionReason,
         BusinessChecksDto Checks,
-        int RejectionCount          // previous rejections; the MaxRejections-th one bans the account
+        int RejectionCount,         // previous rejections; the MaxRejections-th one bans the account
+        List<VerificationDocumentDto> Documents   // RDB certificate, if uploaded
     );
 
     // Extra numbers for the KPI card subtitles (D2)
@@ -80,6 +83,7 @@ namespace backend.Models.Admin
         int OpenVisitRequests,
         FarmChecksDto Checks,
         int RejectionCount,         // previous rejections; the MaxRejections-th one bans the account
+        List<VerificationDocumentDto> Documents,  // land title / ID photo, if uploaded
         List<FarmVisitHistoryDto> Visits   // newest first
     );
 
