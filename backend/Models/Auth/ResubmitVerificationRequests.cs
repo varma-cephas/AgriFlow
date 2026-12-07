@@ -57,5 +57,5 @@ namespace backend.Models.Auth
         public string City { get; set; } = string.Empty;
     }
 
-    public record ResubmitVerificationResponse(string VerificationStatus, string Message);
+    public record ResubmitVerificationResponse(string VerificationStatus, int RejectionCount, int MaxRejections, string Message);
 }

@@ -53,6 +53,7 @@ CREATE TABLE buyer_business (
     VerifiedByUserId   INT           NULL REFERENCES app_user(Id),
     VerifiedAt         DATETIME2     NULL,
     RejectionReason    NVARCHAR(500) NULL,
+    RejectionCount     INT           NOT NULL CONSTRAINT DF_bb_rejections DEFAULT 0,  -- 3 rejections bans the account
     CreatedAt          DATETIME2     NOT NULL CONSTRAINT DF_bb_created DEFAULT SYSUTCDATETIME()
 );
 
@@ -88,6 +89,7 @@ CREATE TABLE farmer_profile (
     VerifiedByUserId    INT           NULL REFERENCES app_user(Id),   -- admin, or the agent who registered them
     VerifiedAt          DATETIME2     NULL,
     RejectionReason     NVARCHAR(500) NULL,
+    RejectionCount      INT           NOT NULL CONSTRAINT DF_fp_rejections DEFAULT 0,  -- 3 rejections bans the account
     RegisteredByAgentId INT           NULL REFERENCES app_user(Id),   -- set when registered by an agent (auto-verified)
     CreatedAt           DATETIME2     NOT NULL CONSTRAINT DF_fp_created DEFAULT SYSUTCDATETIME()
 );

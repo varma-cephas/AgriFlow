@@ -430,7 +430,9 @@ namespace backend.Services
                     user.FarmerProfile.MainCrops,
                     user.FarmerProfile.FarmSizeHa,
                     user.FarmerProfile.VerificationStatus,
-                    user.FarmerProfile.RejectionReason
+                    user.FarmerProfile.RejectionReason,
+                    user.FarmerProfile.RejectionCount,
+                    MaxRejections = AccountRules.MaxVerificationRejections
                 },
                 BuyerBusiness = user.BuyerBusiness is null ? null : new
                 {
@@ -441,7 +443,9 @@ namespace backend.Services
                     user.BuyerBusiness.City,
                     user.BuyerBusiness.Address,
                     user.BuyerBusiness.VerificationStatus,
-                    user.BuyerBusiness.RejectionReason
+                    user.BuyerBusiness.RejectionReason,
+                    user.BuyerBusiness.RejectionCount,
+                    MaxRejections = AccountRules.MaxVerificationRejections
                 }
             };
         }

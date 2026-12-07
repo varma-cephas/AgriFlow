@@ -3,6 +3,7 @@ using System.Net.Http.Headers;
 using System.Net.Http.Json;
 using backend.Models.Admin;
 using backend.Models.Auth;
+using backend.Services;
 using backend.Services.Interfaces;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.DependencyInjection;
@@ -10,7 +11,7 @@ using tests.Infrastructure;
 
 namespace tests.Integration.Sql
 {
-    // Deactivate / reactivate and resubmitting after a rejection
+    // Deactivate / reactivate, resubmitting after a rejection and the rejection limit
     [Collection(SqlServerCollection.Name)]
     public class AccountControlsTests(SqlServerFixture fx)
     {
@@ -97,7 +98,7 @@ namespace tests.Integration.Sql
                 HttpStatusCode.BadRequest);
         }
 
-        // ---------------- Resubmit after a rejection ----------------
+        // ---------------- Resubmit and the rejection limit ----------------
 
         [SkippableFact]
         public async Task ARejectedFarm_CanBeResubmitted_WithCorrectedDetails_BackToUnverified()
@@ -125,6 +126,52 @@ namespace tests.Integration.Sql
             Assert.Equal(request.LandUpi, farm.LandUpi);
             Assert.Null(farm.RejectionReason);
             Assert.True(await db.AuditLogs.AnyAsync(a => a.EntityId == farmerId.ToString() && a.Action == "ResubmitFarm"));
+        }
+
+        [SkippableFact]
+        public async Task ARejectedFarm_CanBeResubmitted_ButTheThirdRejectionBansTheAccount()
+        {
+            fx.SkipIfNoDocker();
+            var admin = await fx.SignIn.ClientForAsync(FarmScenario.Admin);
+            var farmerId = await AdminScenario.CreateFarmAsync(fx);
+            var farmer = await ClientForUserAsync(farmerId);
+
+            // Only a rejected farm can be resubmitted
+            await FarmScenario.ExpectAsync(
+                await farmer.PostAsJsonAsync("/api/verification/farm/resubmit", CorrectedFarm(NewSuffix())), HttpStatusCode.BadRequest);
+
+            for (var attempt = 1; attempt < AccountRules.MaxVerificationRejections; attempt++)
+            {
+                await FarmScenario.ExpectAsync(await RejectFarmAsync(admin, farmerId, $"Land UPI unreadable ({attempt})"), HttpStatusCode.OK);
+
+                var resubmit = await farmer.PostAsJsonAsync("/api/verification/farm/resubmit", CorrectedFarm(NewSuffix()));
+                await FarmScenario.ExpectAsync(resubmit, HttpStatusCode.OK);
+                var result = (await resubmit.Content.ReadFromJsonAsync<ResubmitVerificationResponse>())!;
+                Assert.Equal("Unverified", result.VerificationStatus);
+                Assert.Equal(attempt, result.RejectionCount);
+            }
+
+            var final = await RejectFarmAsync(admin, farmerId, "Land UPI still unreadable");
+            await FarmScenario.ExpectAsync(final, HttpStatusCode.OK);
+            Assert.True((await final.Content.ReadFromJsonAsync<VerificationDecisionResponse>())!.AccountBanned);
+
+            await using (var db = fx.CreateDbContext())
+            {
+                var user = await db.Users.Include(u => u.FarmerProfile).AsNoTracking().SingleAsync(u => u.Id == farmerId);
+                Assert.False(user.IsActive);
+                Assert.Equal(AccountRules.RejectionBanReason, user.SuspendedReason);
+                Assert.Equal(AccountRules.MaxVerificationRejections, user.FarmerProfile!.RejectionCount);
+                Assert.True(await db.AuditLogs.AnyAsync(a => a.EntityId == farmerId.ToString() && a.Action == "BanAfterRejections"));
+            }
+
+            // Banned: the session ends, so there is no fourth attempt
+            await FarmScenario.ExpectAsync(
+                await farmer.PostAsJsonAsync("/api/verification/farm/resubmit", CorrectedFarm(NewSuffix())), HttpStatusCode.Unauthorized);
+
+            // Reactivating gives the farmer a fresh set of attempts
+            await FarmScenario.ExpectAsync(await admin.PostAsync($"/api/admin/users/{farmerId}/reactivate", null), HttpStatusCode.OK);
+            await FarmScenario.ExpectAsync(
+                await farmer.PostAsJsonAsync("/api/verification/farm/resubmit", CorrectedFarm(NewSuffix())), HttpStatusCode.OK);
         }
 
         [SkippableFact]
@@ -178,6 +225,7 @@ namespace tests.Integration.Sql
             Assert.Equal("Pending", business.VerificationStatus);
             Assert.Equal(newRdb, business.RdbCompanyCode);
             Assert.Null(business.RejectionReason);
+            Assert.Equal(1, business.RejectionCount);
         }
     }
 }

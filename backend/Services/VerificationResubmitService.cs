@@ -8,6 +8,7 @@ namespace backend.Services
 {
     /// <summary>
     /// A rejected farmer or buyer corrects their details and sends them back to the admin queue.
+    /// Allowed while the account is active, i.e. before the rejection limit bans it.
     /// </summary>
     public class VerificationResubmitService(
         AppDbContext db,
@@ -26,6 +27,9 @@ namespace backend.Services
 
             if (farm.VerificationStatus != "Rejected")
                 return (RegistrationOutcome.Invalid, $"Only rejected farms can be resubmitted. Your farm is {farm.VerificationStatus}.", null);
+
+            if (farm.RejectionCount >= AccountRules.MaxVerificationRejections)
+                return (RegistrationOutcome.Invalid, "This farm has reached the rejection limit and can't be resubmitted.", null);
 
             var cleanUpi = req.LandUpi.Trim();
             if (await db.FarmerProfiles.AnyAsync(f => f.UserId != farmerUserId && f.LandUpi == cleanUpi, ct))
@@ -68,7 +72,7 @@ namespace backend.Services
             farm.VerifiedAt = null;
 
             audit.Add(farmerUserId, "FarmerProfile", farm.UserId.ToString(), "ResubmitFarm",
-                $"Resubmitted farm \"{farm.FarmName}\" for verification after a rejection");
+                $"Resubmitted farm \"{farm.FarmName}\" for verification after rejection {farm.RejectionCount} of {AccountRules.MaxVerificationRejections}");
 
             try
             {
@@ -80,7 +84,8 @@ namespace backend.Services
             }
 
             return (RegistrationOutcome.Success, "Farm resubmitted.",
-                new ResubmitVerificationResponse(farm.VerificationStatus, "Your farm details were sent for review again."));
+                new ResubmitVerificationResponse(farm.VerificationStatus, farm.RejectionCount,
+                    AccountRules.MaxVerificationRejections, "Your farm details were sent for review again."));
         }
 
         public async Task<(RegistrationOutcome Outcome, string Message, ResubmitVerificationResponse? Data)> ResubmitBusinessAsync(
@@ -96,6 +101,9 @@ namespace backend.Services
 
             if (business.VerificationStatus != "Rejected")
                 return (RegistrationOutcome.Invalid, $"Only rejected businesses can be resubmitted. Your business is {business.VerificationStatus}.", null);
+
+            if (business.RejectionCount >= AccountRules.MaxVerificationRejections)
+                return (RegistrationOutcome.Invalid, "This business has reached the rejection limit and can't be resubmitted.", null);
 
             var cleanRdb = req.RdbCompanyCode.Trim().ToUpperInvariant();
             if (await db.BuyerBusinesses.AnyAsync(b => b.Id != business.Id && b.RdbCompanyCode == cleanRdb, ct))
@@ -113,7 +121,7 @@ namespace backend.Services
             business.VerifiedAt = null;
 
             audit.Add(buyerUserId, "BuyerBusiness", business.Id.ToString(), "ResubmitBusiness",
-                $"Resubmitted business \"{business.Name}\" (RDB {business.RdbCompanyCode}) for verification after a rejection");
+                $"Resubmitted business \"{business.Name}\" (RDB {business.RdbCompanyCode}) for verification after rejection {business.RejectionCount} of {AccountRules.MaxVerificationRejections}");
 
             try
             {
@@ -125,7 +133,8 @@ namespace backend.Services
             }
 
             return (RegistrationOutcome.Success, "Business resubmitted.",
-                new ResubmitVerificationResponse(business.VerificationStatus, "Your business details were sent for review again."));
+                new ResubmitVerificationResponse(business.VerificationStatus, business.RejectionCount,
+                    AccountRules.MaxVerificationRejections, "Your business details were sent for review again."));
         }
 
         private static bool IsUniqueConstraintViolation(DbUpdateException ex) =>

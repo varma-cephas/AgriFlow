@@ -401,7 +401,10 @@ namespace backend.Services
         public async Task<AdminUsersResult<UserAccountActionResponse>> ReactivateUserAsync(
             int adminUserId, int userId, CancellationToken ct = default)
         {
-            var user = await db.Users.FirstOrDefaultAsync(u => u.Id == userId, ct);
+            var user = await db.Users
+                .Include(u => u.FarmerProfile)
+                .Include(u => u.BuyerBusiness)
+                .FirstOrDefaultAsync(u => u.Id == userId, ct);
             if (user is null)
                 return new(AdminUsersOutcome.NotFound, "User not found.");
 
@@ -411,8 +414,20 @@ namespace backend.Services
             user.IsActive = true;
             user.SuspendedReason = null;
 
-            audit.Add(adminUserId, "AppUser", user.Id.ToString(), "ReactivateUser",
-                $"Reactivated {user.Role} {user.FullName} ({user.Email})");
+            // Banned after too many rejections: reactivating gives the user a fresh set of attempts
+            var summary = $"Reactivated {user.Role} {user.FullName} ({user.Email})";
+            if (user.FarmerProfile is { RejectionCount: >= AccountRules.MaxVerificationRejections } farm)
+            {
+                farm.RejectionCount = 0;
+                summary += " · verification attempts reset";
+            }
+            if (user.BuyerBusiness is { RejectionCount: >= AccountRules.MaxVerificationRejections } business)
+            {
+                business.RejectionCount = 0;
+                summary += " · verification attempts reset";
+            }
+
+            audit.Add(adminUserId, "AppUser", user.Id.ToString(), "ReactivateUser", summary);
 
             await db.SaveChangesAsync(ct);
 

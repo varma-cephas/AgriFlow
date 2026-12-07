@@ -134,6 +134,8 @@ interface CheckRowProps {
   tone?: 'warning' | 'danger' | 'info';
 }
 
+const ordinal = (n: number) => `${n}${n === 1 ? 'st' : n === 2 ? 'nd' : n === 3 ? 'rd' : 'th'}`;
+
 const CheckRow: React.FC<CheckRowProps> = ({ ok, text, tone = 'warning' }) => {
   if (ok) {
     return (
@@ -290,13 +292,36 @@ export const AdminVerificationPage: React.FC = () => {
 
   const rejectSelected = async (reason: string) => {
     if (tab === 'businesses' && selectedBusiness) {
-      await adminVerificationApi.rejectBusiness(selectedBusiness.id, reason);
-      await afterAction(`${selectedBusiness.name} rejected.`);
+      const result = await adminVerificationApi.rejectBusiness(selectedBusiness.id, reason);
+      await afterAction(
+        result.accountBanned
+          ? `${selectedBusiness.name} rejected. The account is now deactivated.`
+          : `${selectedBusiness.name} rejected.`
+      );
     } else if (tab === 'farms' && selectedFarm) {
-      await adminVerificationApi.rejectFarm(selectedFarm.farmerId, reason);
-      await afterAction(`${selectedFarm.farmName} rejected.`);
+      const result = await adminVerificationApi.rejectFarm(selectedFarm.farmerId, reason);
+      await afterAction(
+        result.accountBanned
+          ? `${selectedFarm.farmName} rejected. The account is now deactivated.`
+          : `${selectedFarm.farmName} rejected.`
+      );
     }
   };
+
+  // Shown under the checks once an applicant has been rejected before
+  const rejectionHistory = (rejectionCount: number, maxRejections: number | undefined) =>
+    rejectionCount > 0 && maxRejections ? (
+      <CheckRow
+        ok={false}
+        text={`Rejected ${rejectionCount} of ${maxRejections} times before. The ${maxRejections === rejectionCount + 1 ? 'next' : `${ordinal(maxRejections)}`} rejection deactivates the account.`}
+      />
+    ) : null;
+
+  // Added to the reject pop-up when this rejection will deactivate the account
+  const banWarning = (rejectionCount: number, maxRejections: number | undefined) =>
+    maxRejections && rejectionCount + 1 >= maxRejections
+      ? ` This is rejection ${maxRejections} of ${maxRejections}, so the account will be deactivated.`
+      : '';
 
   const businessCounts = businessData?.counts ?? { pending: 0, verified: 0, rejected: 0 };
   const farmCounts = farmData?.counts ?? { unverified: 0, verified: 0, rejected: 0 };
@@ -544,6 +569,7 @@ export const AdminVerificationPage: React.FC = () => {
             ok={!b.checks.duplicateName}
             text={b.checks.duplicateName ? 'Another business uses the same name' : 'Not a duplicate of an existing buyer'}
           />
+          {rejectionHistory(b.rejectionCount, businessData?.maxRejections)}
         </ul>
 
         {decisionInfo(b)}
@@ -621,6 +647,7 @@ export const AdminVerificationPage: React.FC = () => {
             tone="danger"
             text={f.checks.upiUsedElsewhere ? 'Land UPI is linked to another farm' : 'Land UPI not linked to another farm'}
           />
+          {rejectionHistory(f.rejectionCount, farmData?.maxRejections)}
           {f.openVisitRequests > 0 && (
             <CheckRow
               ok={false}
@@ -679,14 +706,14 @@ export const AdminVerificationPage: React.FC = () => {
     tab === 'businesses' && selectedBusiness
       ? {
           title: `Reject ${selectedBusiness.name}?`,
-          description: `The business can't reserve or order. ${selectedBusiness.contactName ?? 'The contact person'} will see your reason and can correct the details and resubmit.`,
+          description: `The business can't reserve or order. ${selectedBusiness.contactName ?? 'The contact person'} will see your reason and can correct the details and resubmit.${banWarning(selectedBusiness.rejectionCount, businessData?.maxRejections)}`,
           reasonLabel: 'Reason (shared with the business)',
           confirmLabel: 'Reject business',
         }
       : selectedFarm
         ? {
             title: `Reject ${selectedFarm.farmName}?`,
-            description: `${selectedFarm.farmerName} can't sell on AgriFlow until the details are corrected. They will see your reason and can resubmit.`,
+            description: `${selectedFarm.farmerName} can't sell on AgriFlow until the details are corrected. They will see your reason and can resubmit.${banWarning(selectedFarm.rejectionCount, farmData?.maxRejections)}`,
             reasonLabel: 'Reason (shared with the farmer)',
             confirmLabel: 'Reject farm',
           }

@@ -35,13 +35,15 @@ namespace backend.Models.Admin
         int? VerifiedByUserId,
         DateTime? VerifiedAt,
         string? RejectionReason,
-        BusinessChecksDto Checks
+        BusinessChecksDto Checks,
+        int RejectionCount          // previous rejections; the MaxRejections-th one bans the account
     );
 
     // Extra numbers for the KPI card subtitles (D2)
     public record BusinessStatsDto(int VerifiedThisMonth, int RejectedLast90Days);
 
     public record BusinessVerificationListResponse(
+        int MaxRejections,
         string Status,
         BusinessStatusCountsDto Counts,
         BusinessStatsDto Stats,
@@ -76,7 +78,8 @@ namespace backend.Models.Admin
         DateTime? VerifiedAt,
         string? RejectionReason,
         int OpenVisitRequests,
-        FarmChecksDto Checks
+        FarmChecksDto Checks,
+        int RejectionCount          // previous rejections; the MaxRejections-th one bans the account
     );
 
     // Extra numbers for the KPI card subtitles (D2b).
@@ -90,6 +93,7 @@ namespace backend.Models.Admin
     );
 
     public record FarmVerificationListResponse(
+        int MaxRejections,
         string Status,
         FarmStatusCountsDto Counts,
         int OpenVisitRequests,
@@ -105,7 +109,8 @@ namespace backend.Models.Admin
         int? VerifiedByUserId,
         DateTime? VerifiedAt,
         string? RejectionReason,
-        string Message
+        string Message,
+        bool AccountBanned = false   // true when this rejection reached the limit and deactivated the account
     );
 
     public record AgentOptionDto(int Id, string FullName, string? JobTitle);

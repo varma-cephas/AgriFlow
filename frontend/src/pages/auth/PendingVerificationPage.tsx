@@ -46,6 +46,7 @@ export const PendingVerificationPage: React.FC = () => {
   const reviewed = isBuyer ? profile?.buyerBusiness : profile?.farmerProfile;
 
   if (profile && reviewed?.verificationStatus === 'Rejected') {
+    const attemptsLeft = Math.max(0, reviewed.maxRejections - reviewed.rejectionCount);
     return (
       <AuthSplitLayout
         headline={isBuyer ? 'Reliable bulk supply, direct from verified farms.' : 'Sell your harvest before you harvest it.'}
@@ -68,6 +69,20 @@ export const PendingVerificationPage: React.FC = () => {
               <p className="text-red-800 mt-0.5">{reviewed.rejectionReason}</p>
             </div>
           )}
+
+          <div className="mt-3 rounded-xl border border-amber-200 bg-amber-50 p-3.5 text-xs leading-relaxed text-amber-900">
+            {attemptsLeft === 1 ? (
+              <>
+                <span className="font-semibold">Last chance.</span> If these details are rejected again, your account
+                will be deactivated.
+              </>
+            ) : (
+              <>
+                Rejected {reviewed.rejectionCount} of {reviewed.maxRejections} times. After {reviewed.maxRejections}{' '}
+                rejections the account is deactivated.
+              </>
+            )}
+          </div>
 
           <ResubmitVerificationForm profile={profile} onResubmitted={() => void refreshProfile()} />
         </div>

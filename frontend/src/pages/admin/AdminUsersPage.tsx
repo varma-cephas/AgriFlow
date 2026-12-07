@@ -579,7 +579,8 @@ export const AdminUsersPage: React.FC = () => {
           isOpen
           title={`Reactivate ${reactivateTarget.fullName}?`}
           description={
-            'They can sign in again with their current password. The change is recorded in the audit log.'
+            'They can sign in again with their current password. If the account was deactivated after too many ' +
+            'rejected verifications, they get a fresh set of attempts. The change is recorded in the audit log.'
           }
           confirmLabel="Reactivate account"
           onConfirm={async () => {

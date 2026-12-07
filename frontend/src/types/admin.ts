@@ -32,6 +32,8 @@ export interface BusinessVerificationItem {
   verifiedAt: string | null;
   rejectionReason: string | null;
   checks: BusinessChecks;
+  /** Previous rejections; the maxRejections-th one deactivates the account. */
+  rejectionCount: number;
 }
 
 export interface BusinessStats {
@@ -40,6 +42,7 @@ export interface BusinessStats {
 }
 
 export interface BusinessVerificationListResponse {
+  maxRejections: number;
   status: BusinessVerificationStatus;
   counts: BusinessStatusCounts;
   stats: BusinessStats;
@@ -82,6 +85,8 @@ export interface FarmVerificationItem {
   rejectionReason: string | null;
   openVisitRequests: number;
   checks: FarmChecks;
+  /** Previous rejections; the maxRejections-th one deactivates the account. */
+  rejectionCount: number;
 }
 
 /** verifiedTotal / verifiedByAgents include agent-registered farms; counts only cover the self-registered queue. */
@@ -93,6 +98,7 @@ export interface FarmStats {
 }
 
 export interface FarmVerificationListResponse {
+  maxRejections: number;
   status: FarmVerificationStatus;
   counts: FarmStatusCounts;
   openVisitRequests: number;
@@ -109,6 +115,8 @@ export interface VerificationDecisionResponse {
   verifiedAt: string | null;
   rejectionReason: string | null;
   message: string;
+  /** True when this rejection reached the limit and deactivated the account. */
+  accountBanned: boolean;
 }
 
 export interface AgentOption {

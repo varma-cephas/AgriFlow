@@ -70,6 +70,8 @@ export interface ResubmitBusinessRequest {
 
 export interface ResubmitVerificationResponse {
   verificationStatus: VerificationStatus;
+  rejectionCount: number;
+  maxRejections: number;
   message: string;
 }
 
@@ -138,6 +140,8 @@ export interface UserProfileResponse {
     farmSizeHa?: number | null;
     verificationStatus: VerificationStatus;
     rejectionReason?: string | null;
+    rejectionCount: number;
+    maxRejections: number;
   } | null;
   buyerBusiness?: {
     id: number;
@@ -148,5 +152,7 @@ export interface UserProfileResponse {
     address: string;
     verificationStatus: VerificationStatus;
     rejectionReason?: string | null;
+    rejectionCount: number;
+    maxRejections: number;
   } | null;
 }
