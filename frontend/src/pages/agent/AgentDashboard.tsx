@@ -194,7 +194,6 @@ export const AgentDashboard: React.FC = () => {
     <AgentLayout
       breadcrumb="Overview"
       roleTitle={data.agent.roleTitle}
-      hasNotifications={data.attentionItems.length > 0}
       searchQuery={searchQuery}
       onSearchChange={setSearchQuery}
       onComingSoon={(label) =>

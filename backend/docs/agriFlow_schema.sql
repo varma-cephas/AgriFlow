@@ -340,6 +340,19 @@ CREATE TABLE audit_log (
 CREATE INDEX IX_a_at ON audit_log(At DESC);
 CREATE INDEX IX_a_actor ON audit_log(ActorUserId, At DESC);
 
+-- In-app notifications (bell in every workspace)
+CREATE TABLE notification (
+    Id         BIGINT IDENTITY(1,1) PRIMARY KEY,
+    UserId     INT           NOT NULL REFERENCES app_user(Id),
+    Type       NVARCHAR(40)  NOT NULL,       -- e.g. OrderPlaced, FarmRejected
+    Title      NVARCHAR(150) NOT NULL,
+    Body       NVARCHAR(500) NULL,
+    Link       NVARCHAR(200) NULL,           -- page in the web app, e.g. /farmer/orders
+    IsRead     BIT           NOT NULL CONSTRAINT DF_n_read DEFAULT 0,
+    CreatedAt  DATETIME2     NOT NULL CONSTRAINT DF_n_created DEFAULT SYSUTCDATETIME()
+);
+CREATE INDEX IX_n_user ON notification(UserId, IsRead, CreatedAt DESC);
+
 
 /* ---------------------------------------------------------------------
    13. STARTER DATA – crop catalog

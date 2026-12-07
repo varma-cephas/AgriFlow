@@ -7,7 +7,7 @@ using System.Data;
 
 namespace backend.Services
 {
-    public class DisputesService(AppDbContext db, IAuditLogService audit) : IDisputesService
+    public class DisputesService(AppDbContext db, IAuditLogService audit, INotificationService notifications) : IDisputesService
     {
         private const string AuditEntity = "Dispute";
         private const int StatementMaxLength = 1000;
@@ -37,7 +37,7 @@ namespace backend.Services
                 .Select(oi => new
                 {
                     oi.Id, oi.Status, oi.QtyRejected, oi.Listing.FarmerId, oi.Listing.Unit,
-                    oi.Order.OrderNumber, oi.Listing.ListingCode
+                    oi.Order.OrderNumber, oi.Listing.ListingCode, oi.OrderId, oi.Order.BuyerBusinessId
                 })
                 .FirstOrDefaultAsync(ct);
             if (item is null)
@@ -72,6 +72,11 @@ namespace backend.Services
                 $"{who} on order {item.OrderNumber}, item #{item.Id} ({item.ListingCode}): " +
                 $"{item.QtyRejected:0.##} {item.Unit} rejected. Statement: {statement}",
                 onBehalfOfFarmerId: role == "Agent" ? farmerId : null);
+
+            await notifications.NotifyBusinessAsync(item.BuyerBusinessId, "DisputeRaised", $"The farm disputes your delivery check on {item.OrderNumber}",
+                "Add your side of the story before an admin decides.", $"/buyer/orders/{item.OrderId}", ct);
+            await notifications.NotifyAdminsAsync("DisputeRaised", $"New dispute on order {item.OrderNumber}",
+                $"{item.QtyRejected:0.##} {item.Unit} rejected on {item.ListingCode}.", "/admin/orders", ct);
 
             await db.SaveChangesAsync(ct);
             await tx.CommitAsync(ct);
@@ -280,7 +285,8 @@ namespace backend.Services
                 {
                     d.Status, d.OrderItemId, d.OrderItem.OrderId, d.OrderItem.Order.OrderNumber,
                     d.OrderItem.QtyDispatched, d.OrderItem.QtyAccepted, d.OrderItem.QtyRejected,
-                    d.OrderItem.UnitPrice, d.OrderItem.Listing.Unit
+                    d.OrderItem.UnitPrice, d.OrderItem.Listing.Unit,
+                    d.OrderItem.Listing.FarmerId, d.OrderItem.Order.BuyerBusinessId
                 })
                 .FirstOrDefaultAsync(ct);
             if (row is null)
@@ -343,6 +349,11 @@ namespace backend.Services
                 $"Dispute #{disputeId} on order {row.OrderNumber}, item #{row.OrderItemId} resolved as {outcome}: " +
                 $"billed {billedQty:0.##} {row.Unit} × {row.UnitPrice:0.##} RWF. " +
                 $"Invoice {invoice.InvoiceNumber}: {oldAmount:0.##} → {newAmount:0.##} RWF. Note: {note}");
+
+            var resolvedBody = $"Billed {billedQty:0.##} {row.Unit}. Invoice {invoice.InvoiceNumber} is now {newAmount:N0} RWF. Note: {note}";
+            notifications.Notify(row.FarmerId, "DisputeResolved", $"Dispute on {row.OrderNumber} resolved", resolvedBody, "/farmer/orders");
+            await notifications.NotifyBusinessAsync(row.BuyerBusinessId, "DisputeResolved", $"Dispute on {row.OrderNumber} resolved",
+                resolvedBody, $"/buyer/orders/{row.OrderId}", ct);
 
             await db.SaveChangesAsync(ct);
             await tx.CommitAsync(ct);

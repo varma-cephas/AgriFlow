@@ -1,7 +1,8 @@
 import { useState } from 'react';
-import { Bell, House, LogOut, Menu, Package, Search, Sprout, Tag, Truck, X } from 'lucide-react';
+import { House, LogOut, Menu, Package, Search, Sprout, Tag, Truck, X } from 'lucide-react';
 import { NavLink, Outlet, useLocation, useNavigate } from 'react-router-dom';
 import { useAuth } from '../../context/AuthContext';
+import { NotificationBell } from '../../components/NotificationBell';
 
 const sections = [
   { label: 'Overview', path: '/farmer/dashboard', icon: House },
@@ -86,10 +87,10 @@ export function FarmerWorkspace() {
             <Search size={16} aria-hidden="true" />
             <input type="search" aria-label="Search" placeholder="Search..." className="min-w-0 flex-1 bg-transparent text-[#1b2b22] outline-none" />
           </label>
-          <button type="button" aria-label="Notifications" className="relative grid size-10 place-items-center rounded-[10px] border border-[#e2e8f0] text-[#1b2b22] hover:bg-[#f5f8f5]">
-            <Bell size={18} />
-            <span aria-hidden="true" className="absolute right-2 top-2 size-2 rounded-full bg-[#b3392f]" />
-          </button>
+          <NotificationBell
+            iconSize={18}
+            buttonClassName="relative grid size-10 place-items-center rounded-[10px] border border-[#e2e8f0] text-[#1b2b22] hover:bg-[#f5f8f5] cursor-pointer"
+          />
           <span className="hidden text-sm text-[#637169] sm:inline">{today}</span>
         </div>
       </header>

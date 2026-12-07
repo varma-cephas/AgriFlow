@@ -1,12 +1,12 @@
 import React from 'react';
-import { NavLink, useLocation, useNavigate } from 'react-router-dom';
-import { Sprout, Home, Store, Truck, FileText, Search, Bell, LogOut } from 'lucide-react';
+import { NavLink, useNavigate } from 'react-router-dom';
+import { Sprout, Home, Store, Truck, FileText, Search, LogOut } from 'lucide-react';
 import { useAuth } from '../../context/AuthContext';
+import { NotificationBell } from '../NotificationBell';
 
 interface BuyerLayoutProps {
   breadcrumb?: string;
   businessName?: string;
-  hasNotifications?: boolean;
   searchQuery?: string;
   onSearchChange?: (value: string) => void;
   onComingSoon?: (featureLabel: string) => void;
@@ -30,20 +30,16 @@ const navClass = (active: boolean) =>
 export const BuyerLayout: React.FC<BuyerLayoutProps> = ({
   breadcrumb = 'Overview',
   businessName,
-  hasNotifications = false,
   searchQuery = '',
   onSearchChange,
   children,
 }) => {
   const navigate = useNavigate();
-  const location = useLocation();
   const { user, profile, logout } = useAuth();
 
   const displayName = user?.fullName ?? 'Buyer';
   const displaySubtitle = businessName ?? profile?.buyerBusiness?.name ?? 'Buyer account';
   const initials = getInitials(displayName);
-
-  const isOnDashboard = location.pathname === '/buyer/dashboard';
 
   const formattedDate = new Date().toLocaleDateString('en-GB', {
     weekday: 'short',
@@ -55,14 +51,6 @@ export const BuyerLayout: React.FC<BuyerLayoutProps> = ({
   const handleLogout = () => {
     logout();
     navigate('/login');
-  };
-
-  const handleBellClick = () => {
-    if (isOnDashboard) {
-      document.getElementById('attention-section')?.scrollIntoView({ behavior: 'smooth' });
-    } else {
-      navigate('/buyer/dashboard#attention-section');
-    }
   };
 
   return (
@@ -152,17 +140,7 @@ export const BuyerLayout: React.FC<BuyerLayoutProps> = ({
               />
             </div>
 
-            <button
-              type="button"
-              onClick={handleBellClick}
-              aria-label="Needs your attention"
-              className="relative w-8 h-8 rounded-lg border border-slate-200 bg-white flex items-center justify-center text-slate-600 hover:bg-slate-50 transition cursor-pointer"
-            >
-              <Bell className="w-4 h-4" />
-              {hasNotifications && (
-                <span className="absolute top-1.5 right-1.5 w-1.5 h-1.5 rounded-full bg-red-500" />
-              )}
-            </button>
+            <NotificationBell buttonClassName="relative w-8 h-8 rounded-lg border border-slate-200 bg-white flex items-center justify-center text-slate-600 hover:bg-slate-50 transition cursor-pointer" />
 
             <span className="text-xs text-slate-500 hidden md:inline">{formattedDate}</span>
           </div>

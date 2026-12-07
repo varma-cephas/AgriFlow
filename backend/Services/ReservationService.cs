@@ -9,7 +9,7 @@ using Microsoft.EntityFrameworkCore;
 
 namespace backend.Services;
 
-public class ReservationService(AppDbContext db, IAuditLogService audit) : IReservationService
+public class ReservationService(AppDbContext db, IAuditLogService audit, INotificationService notifications) : IReservationService
 {
     public async Task<ReserveResult> ReserveAsync(
         int userId, int businessId, ReserveRequest req, CancellationToken ct = default)
@@ -134,6 +134,9 @@ public class ReservationService(AppDbContext db, IAuditLogService audit) : IRese
 
             // Rule 6: audit log, inside the same transaction
             audit.Add(userId, "Order", order.Id.ToString(), "Reserved upcoming supply", $"{order.OrderNumber}: {Fmt(qty)} {listing.Unit} of {listing.CropName} ({listing.ListingCode})");
+            notifications.Notify(listing.FarmerId, "HarvestReserved", "Part of your harvest was reserved",
+                $"{order.OrderNumber}: {Fmt(qty)} {listing.Unit} of {listing.CropName}. It is filled when you record the harvest.",
+                "/farmer/orders");
             await db.SaveChangesAsync(ct);
 
             await tx.CommitAsync(ct);

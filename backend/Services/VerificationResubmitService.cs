@@ -13,7 +13,8 @@ namespace backend.Services
     public class VerificationResubmitService(
         AppDbContext db,
         INationalIdProtector nidProtector,
-        IAuditLogService audit) : IVerificationResubmitService
+        IAuditLogService audit,
+        INotificationService notifications) : IVerificationResubmitService
     {
         public async Task<(RegistrationOutcome Outcome, string Message, ResubmitVerificationResponse? Data)> ResubmitFarmAsync(
             int farmerUserId, ResubmitFarmRequest req, CancellationToken ct = default)
@@ -73,6 +74,8 @@ namespace backend.Services
 
             audit.Add(farmerUserId, "FarmerProfile", farm.UserId.ToString(), "ResubmitFarm",
                 $"Resubmitted farm \"{farm.FarmName}\" for verification after rejection {farm.RejectionCount} of {AccountRules.MaxVerificationRejections}");
+            await notifications.NotifyAdminsAsync("VerificationResubmitted", $"{farm.FarmName} sent its details again",
+                $"Attempt {farm.RejectionCount + 1} of {AccountRules.MaxVerificationRejections}.", "/admin/verification/farms", ct);
 
             try
             {
@@ -122,6 +125,8 @@ namespace backend.Services
 
             audit.Add(buyerUserId, "BuyerBusiness", business.Id.ToString(), "ResubmitBusiness",
                 $"Resubmitted business \"{business.Name}\" (RDB {business.RdbCompanyCode}) for verification after rejection {business.RejectionCount} of {AccountRules.MaxVerificationRejections}");
+            await notifications.NotifyAdminsAsync("VerificationResubmitted", $"{business.Name} sent its details again",
+                $"Attempt {business.RejectionCount + 1} of {AccountRules.MaxVerificationRejections}.", "/admin/verification/businesses", ct);
 
             try
             {

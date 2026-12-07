@@ -8,7 +8,7 @@ using Microsoft.EntityFrameworkCore;
 
 namespace backend.Services;
 
-public class OrderService(AppDbContext db, IAuditLogService audit) : IOrderService
+public class OrderService(AppDbContext db, IAuditLogService audit, INotificationService notifications) : IOrderService
 {
     public async Task<PlaceOrderResult> PlaceOrderAsync(
         int userId, int businessId, PlaceOrderRequest req, CancellationToken ct = default)
@@ -115,6 +115,9 @@ public class OrderService(AppDbContext db, IAuditLogService audit) : IOrderServi
 
             // Rule 5: audit log, inside the same transaction
             audit.Add(userId, "Order", order.Id.ToString(), "Placed order", $"{order.OrderNumber}: {Fmt(qty)} {listing.Unit} of {listing.CropName} ({listing.ListingCode})");
+            notifications.Notify(listing.FarmerId, "OrderPlaced", "New order to confirm",
+                $"{order.OrderNumber}: {Fmt(qty)} {listing.Unit} of {listing.CropName}, delivery {req.DeliveryDate:dd MMM}.",
+                "/farmer/orders");
             await db.SaveChangesAsync(ct);
 
             await tx.CommitAsync(ct);

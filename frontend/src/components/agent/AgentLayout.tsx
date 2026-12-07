@@ -8,17 +8,16 @@ import {
   UserPlus,
   Store,
   Search,
-  Bell,
   LogOut,
   FileText
 } from 'lucide-react';
 import { useAuth } from '../../context/AuthContext';
 import { agentApi } from '../../api/agentApi';
+import { NotificationBell } from '../NotificationBell';
 
 interface AgentLayoutProps {
   breadcrumb?: string;
   roleTitle?: string;
-  hasNotifications?: boolean;
   pendingVisitsCount?: number;
   searchQuery?: string;
   onSearchChange?: (value: string) => void;
@@ -36,7 +35,6 @@ function getInitials(name: string): string {
 export const AgentLayout: React.FC<AgentLayoutProps> = ({
   breadcrumb = 'Overview',
   roleTitle,
-  hasNotifications = false,
   pendingVisitsCount,
   searchQuery = '',
   onSearchChange,
@@ -92,14 +90,6 @@ export const AgentLayout: React.FC<AgentLayoutProps> = ({
       document.getElementById('my-farmers-section')?.scrollIntoView({ behavior: 'smooth' });
     } else {
       navigate('/agent/dashboard#my-farmers-section');
-    }
-  };
-
-  const handleBellClick = () => {
-    if (isOnDashboard) {
-      document.getElementById('attention-section')?.scrollIntoView({ behavior: 'smooth' });
-    } else {
-      navigate('/agent/dashboard#attention-section');
     }
   };
 
@@ -257,17 +247,7 @@ export const AgentLayout: React.FC<AgentLayoutProps> = ({
               />
             </div>
 
-            <button
-              type="button"
-              onClick={handleBellClick}
-              aria-label="Needs your attention"
-              className="relative w-8 h-8 rounded-lg border border-slate-200 bg-white flex items-center justify-center text-slate-600 hover:bg-slate-50 transition cursor-pointer"
-            >
-              <Bell className="w-4 h-4" />
-              {hasNotifications && (
-                <span className="absolute top-1.5 right-1.5 w-1.5 h-1.5 rounded-full bg-red-500" />
-              )}
-            </button>
+            <NotificationBell buttonClassName="relative w-8 h-8 rounded-lg border border-slate-200 bg-white flex items-center justify-center text-slate-600 hover:bg-slate-50 transition cursor-pointer" />
 
             <span className="text-xs text-slate-500 hidden md:inline">{formattedDate}</span>
           </div>

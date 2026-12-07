@@ -12,7 +12,8 @@ namespace backend.Services
         INationalIdProtector nidProtector,
         ITotpMfaService totpService,
         ITokenService tokenService,
-        IAuditLogService audit) : IAuthService
+        IAuditLogService audit,
+        INotificationService notifications) : IAuthService
     {
         public async Task<(RegistrationOutcome Outcome, string Message, LoginChallengeResponse? Challenge)> RegisterFarmerAsync(
             RegisterFarmerRequest req, CancellationToken ct = default)
@@ -80,6 +81,8 @@ namespace backend.Services
                 });
 
                 audit.Add(user.Id, "FarmerProfile", user.Id.ToString(), "Registered farmer account", $"{req.FarmName.Trim()} ({req.District.Trim()}, {req.Sector.Trim()})");
+                await notifications.NotifyAdminsAsync("FarmRegistered", $"New farm to verify: {req.FarmName.Trim()}",
+                    $"{req.District.Trim()}, {req.Sector.Trim()}.", "/admin/verification/farms", ct);
 
                 await db.SaveChangesAsync(ct);
                 await tx.CommitAsync(ct);
@@ -151,6 +154,8 @@ namespace backend.Services
                 await db.SaveChangesAsync(ct);
 
                 audit.Add(user.Id, "BuyerBusiness", business.Id.ToString(), "Registered buyer business", $"{business.Name} ({business.BusinessType} · RDB {business.RdbCompanyCode})");
+                await notifications.NotifyAdminsAsync("BusinessRegistered", $"New business to verify: {business.Name}",
+                    $"{business.BusinessType} · RDB {business.RdbCompanyCode}.", "/admin/verification/businesses", ct);
 
                 await db.SaveChangesAsync(ct);
                 await tx.CommitAsync(ct);

@@ -7,7 +7,7 @@ using System.Text.RegularExpressions;
 
 namespace backend.Services
 {
-    public partial class AdminVerificationService(AppDbContext db, IAuditLogService audit) : IAdminVerificationService
+    public partial class AdminVerificationService(AppDbContext db, IAuditLogService audit, INotificationService notifications) : IAdminVerificationService
     {
         private const int MaxReasonLength = 500;
         private const int MaxNoteLength = 500;
@@ -132,6 +132,8 @@ namespace backend.Services
 
             audit.Add(adminUserId, "BuyerBusiness", business.Id.ToString(), "ApproveBusiness",
                 $"Approved business \"{business.Name}\" (RDB {business.RdbCompanyCode})");
+            await notifications.NotifyBusinessAsync(business.Id, "BusinessApproved", "Your business is verified",
+                $"{business.Name} can now order from the marketplace.", "/buyer/marketplace", ct);
 
             await db.SaveChangesAsync(ct);
 
@@ -165,6 +167,8 @@ namespace backend.Services
             audit.Add(adminUserId, "BuyerBusiness", business.Id.ToString(), "RejectBusiness",
                 $"Rejected business \"{business.Name}\" (RDB {business.RdbCompanyCode}), "
                 + $"rejection {business.RejectionCount} of {AccountRules.MaxVerificationRejections}. Reason: {trimmedReason}");
+            await notifications.NotifyBusinessAsync(business.Id, "BusinessRejected", "Your business details were not approved",
+                $"Reason: {trimmedReason}. You can correct them and send them again.", "/pending", ct);
 
             var banned = false;
             if (business.RejectionCount >= AccountRules.MaxVerificationRejections)
@@ -307,6 +311,8 @@ namespace backend.Services
 
             audit.Add(adminUserId, "FarmerProfile", farm.UserId.ToString(), "ApproveFarm",
                 $"Approved farm \"{farm.FarmName}\" of {farm.User.FullName}");
+            notifications.Notify(farm.UserId, "FarmApproved", "Your farm is verified",
+                $"{farm.FarmName} can now list produce.", "/farmer/dashboard");
 
             await db.SaveChangesAsync(ct);
 
@@ -340,6 +346,8 @@ namespace backend.Services
             audit.Add(adminUserId, "FarmerProfile", farm.UserId.ToString(), "RejectFarm",
                 $"Rejected farm \"{farm.FarmName}\" of {farm.User.FullName}, "
                 + $"rejection {farm.RejectionCount} of {AccountRules.MaxVerificationRejections}. Reason: {trimmedReason}");
+            notifications.Notify(farm.UserId, "FarmRejected", "Your farm details were not approved",
+                $"Reason: {trimmedReason}. You can correct them and send them again.", "/pending");
 
             var banned = farm.RejectionCount >= AccountRules.MaxVerificationRejections && farm.User.IsActive;
             if (banned)
@@ -415,6 +423,10 @@ namespace backend.Services
 
             audit.Add(adminUserId, "FarmVisitRequest", visit.Id.ToString(), "RequestFarmVisit",
                 $"Asked agent {agent.FullName} to visit \"{farm.FarmName}\" of {farm.User.FullName} by {visit.VisitBy:yyyy-MM-dd}");
+            notifications.Notify(agent.Id, "FarmVisitRequested", $"Visit {farm.FarmName} by {visit.VisitBy:dd MMM}",
+                $"{farm.User.FullName}, {farm.District}. {note}", "/agent/farm-visits");
+            notifications.Notify(farm.UserId, "FarmVisitScheduled", "An agent will visit your farm",
+                $"{agent.FullName} will visit {farm.FarmName} by {visit.VisitBy:dd MMM} to check your details.", "/pending");
 
             await db.SaveChangesAsync(ct);
             await tx.CommitAsync(ct);

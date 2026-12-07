@@ -7,7 +7,7 @@ using System.Security.Cryptography;
 
 namespace backend.Services
 {
-    public class InvoicesService(AppDbContext db, IAuditLogService audit) : IInvoicesService
+    public class InvoicesService(AppDbContext db, IAuditLogService audit, INotificationService notifications) : IInvoicesService
     {
         private const string AuditEntity = "Invoice";
         private const int PaymentMethodMaxLength = 40;
@@ -247,6 +247,15 @@ namespace backend.Services
             var summary = $"Buyer paid invoice {header.InvoiceNumber} for order {header.OrderNumber}: " +
                           $"{header.Amount:0.##} RWF via {method} (simulated), reference {reference}.";
             audit.Add(buyerUserId, AuditEntity, invoiceId.ToString(), "Paid invoice", summary);
+
+            var farmerIds = await db.OrderItems
+                .Where(oi => oi.OrderId == header.OrderId)
+                .Select(oi => oi.Listing.FarmerId)
+                .Distinct()
+                .ToListAsync(ct);
+            foreach (var farmerId in farmerIds)
+                notifications.Notify(farmerId, "InvoicePaid", $"Invoice {header.InvoiceNumber} paid",
+                    $"{header.BuyerBusiness} paid {header.Amount:N0} RWF for order {header.OrderNumber} via {method}.", "/farmer/invoices");
 
             await db.SaveChangesAsync(ct);
             await tx.CommitAsync(ct);

@@ -145,7 +145,6 @@ export const BuyerDashboard: React.FC = () => {
     <BuyerLayout
       breadcrumb="Overview"
       businessName={data?.businessName}
-      hasNotifications={(data?.needsAttention.items.length ?? 0) > 0}
       onComingSoon={notify}
     >
       {notice && (

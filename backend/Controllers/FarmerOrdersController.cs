@@ -12,7 +12,7 @@ namespace backend.Controllers;
 [ApiController]
 [Authorize(Roles = "Farmer,Agent")]
 [Route("api/farmer/orders")]
-public class FarmerOrdersController(AppDbContext db, IFarmerAccessService farmerAccess, IAuditLogService audit) : ControllerBase
+public class FarmerOrdersController(AppDbContext db, IFarmerAccessService farmerAccess, IAuditLogService audit, INotificationService notifications) : ControllerBase
 {
     private static readonly string[] OrderStatuses = ["Reserved", "Placed", "Confirmed", "Dispatched", "Delivered", "Cancelled"];
 
@@ -124,6 +124,9 @@ public class FarmerOrdersController(AppDbContext db, IFarmerAccessService farmer
         order.TotalAmount = await RecalculateOrderTotal(order.Id, ct);
         order.Status = "Confirmed";
         audit.Add(GetUserId()!.Value, "OrderItem", itemId.ToString(), "FarmerOrderConfirmed", $"Confirmed {request.QuantityToSupply} of {item.QtyRequested}; returned {returned} to listing.", onBehalfOfFarmerId: actor);
+        await notifications.NotifyBusinessAsync(order.BuyerBusinessId, "OrderConfirmed", $"Order {order.OrderNumber} confirmed",
+            $"{listing.CropName}: {request.QuantityToSupply:0.##} {listing.Unit} of {item.QtyRequested:0.##} confirmed, delivery {order.DeliveryDate:dd MMM}.",
+            $"/buyer/orders/{order.Id}", ct);
         await db.SaveChangesAsync(ct);
         await tx.CommitAsync(ct);
         return Ok(new { itemId, status = item.Status, qtyConfirmed = item.QtyConfirmed, deliveryDate = order.DeliveryDate, orderTotalRwf = order.TotalAmount });
@@ -150,6 +153,9 @@ public class FarmerOrdersController(AppDbContext db, IFarmerAccessService farmer
         order.Status = "Dispatched";
         order.UpdatedAt = DateTime.UtcNow;
         audit.Add(GetUserId()!.Value, "OrderItem", itemId.ToString(), "FarmerOrderDispatched", "Order item dispatched.", onBehalfOfFarmerId: actor);
+        await notifications.NotifyBusinessAsync(order.BuyerBusinessId, "OrderDispatched", $"Order {order.OrderNumber} is on its way",
+            $"{listing.CropName}: {item.QtyDispatched:0.##} {listing.Unit} dispatched{(string.IsNullOrEmpty(item.VehicleInfo) ? "" : $" ({item.VehicleInfo})")}. Check the delivery when it arrives.",
+            $"/buyer/orders/{order.Id}", ct);
         await db.SaveChangesAsync(ct);
         await tx.CommitAsync(ct);
         return Ok(new { itemId, status = item.Status, qtyDispatched = item.QtyDispatched, dispatchedAt = item.DispatchedAt, vehicleInfo = item.VehicleInfo });
@@ -200,6 +206,8 @@ public class FarmerOrdersController(AppDbContext db, IFarmerAccessService farmer
         order.TotalAmount = OrderTotal(orderItems);
 
         audit.Add(GetUserId()!.Value, "OrderItem", itemId.ToString(), "FarmerOrderCancelled", reason, onBehalfOfFarmerId: actor);
+        await notifications.NotifyBusinessAsync(order.BuyerBusinessId, "OrderCancelledByFarmer", $"Order {order.OrderNumber} cancelled by the farm",
+            $"{listing.CropName}. Reason: {reason}", $"/buyer/orders/{order.Id}", ct);
         await db.SaveChangesAsync(ct);
         await tx.CommitAsync(ct);
         return Ok(new { itemId, status = item.Status, returnedQty = wasReserved ? 0 : quantityToReturn, orderStatus = order.Status });

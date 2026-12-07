@@ -1,7 +1,6 @@
 import React, { useState } from 'react';
 import { NavLink, useNavigate } from 'react-router-dom';
 import {
-  Bell,
   FileText,
   Flag,
   House,
@@ -14,6 +13,7 @@ import {
   Users,
 } from 'lucide-react';
 import type { LucideIcon } from 'lucide-react';
+import { NotificationBell } from '../NotificationBell';
 import { useAuth } from '../../context/AuthContext';
 
 /*
@@ -168,14 +168,7 @@ export const AdminLayout: React.FC<AdminLayoutProps> = ({ breadcrumb, onComingSo
                 className="w-full rounded-[10px] border border-[#DDE5DE] bg-[#F5F8F5] pl-9 pr-3 py-2 text-sm placeholder:text-[#637169] focus:border-[#1E6B45] focus:outline-none focus:ring-1 focus:ring-[#1E6B45]"
               />
             </div>
-            <button
-              type="button"
-              aria-label="Notifications"
-              onClick={() => onComingSoon?.('Notifications')}
-              className="relative w-9 h-9 rounded-[10px] border border-[#DDE5DE] bg-white flex items-center justify-center text-[#1B2B22] hover:bg-[#F5F8F5] transition cursor-pointer"
-            >
-              <Bell className="w-4 h-4" />
-            </button>
+            <NotificationBell buttonClassName="relative w-9 h-9 rounded-[10px] border border-[#DDE5DE] bg-white flex items-center justify-center text-[#1B2B22] hover:bg-[#F5F8F5] transition cursor-pointer" />
             <span className="text-xs text-[#637169] hidden lg:inline">{formattedDate}</span>
           </div>
         </header>
