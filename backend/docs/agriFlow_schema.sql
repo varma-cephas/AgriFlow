@@ -297,9 +297,35 @@ CREATE TABLE invoice (
     IssuedAt         DATETIME2     NOT NULL CONSTRAINT DF_i_issued DEFAULT SYSUTCDATETIME(),
     DueDate          DATE          NOT NULL,
     PaidAt           DATETIME2     NULL,
-    PaymentMethod    NVARCHAR(40)  NULL,          -- 'Mobile money (simulated)'
+    PaymentMethod    NVARCHAR(40)  NULL,          -- copied from the confirmed payment
     PaymentReference NVARCHAR(60)  NULL
 );
+
+-- Payments a buyer reports for an invoice. An admin checks the reference and confirms
+-- (invoice becomes Paid) or rejects it (invoice stays Unpaid).
+CREATE TABLE payment (
+    Id                INT IDENTITY(1,1) PRIMARY KEY,
+    InvoiceId         INT            NOT NULL REFERENCES invoice(Id),
+    Amount            DECIMAL(14,2)  NOT NULL CONSTRAINT CK_p_amount CHECK (Amount > 0),   -- RWF
+    Method            NVARCHAR(20)   NOT NULL
+                      CONSTRAINT CK_p_method CHECK (Method IN ('MobileMoney','BankTransfer','Cash')),
+    Reference         NVARCHAR(60)   NOT NULL,      -- MoMo transaction ID, bank reference or receipt number
+    PaidOn            DATE           NOT NULL,      -- the day the buyer says they paid
+    Status            NVARCHAR(10)   NOT NULL CONSTRAINT DF_p_status DEFAULT 'Pending'
+                      CONSTRAINT CK_p_status CHECK (Status IN ('Pending','Confirmed','Rejected')),
+    SubmittedByUserId INT            NOT NULL REFERENCES app_user(Id),
+    SubmittedAt       DATETIME2      NOT NULL CONSTRAINT DF_p_submitted DEFAULT SYSUTCDATETIME(),
+    ReviewedByUserId  INT            NULL REFERENCES app_user(Id),
+    ReviewedAt        DATETIME2      NULL,
+    RejectReason      NVARCHAR(300)  NULL,
+    ReceiptNumber     NVARCHAR(20)   NULL           -- e.g. RCT-00042, set when confirmed
+);
+CREATE UNIQUE INDEX UX_p_receipt ON payment(ReceiptNumber) WHERE ReceiptNumber IS NOT NULL;
+-- A reference can only be used once (a rejected one may be entered again)
+CREATE UNIQUE INDEX UX_p_reference ON payment(Method, Reference) WHERE Status <> 'Rejected';
+-- At most one payment waiting for confirmation per invoice
+CREATE UNIQUE INDEX UX_p_pending ON payment(InvoiceId) WHERE Status = 'Pending';
+CREATE INDEX IX_p_status ON payment(Status, SubmittedAt DESC);
 
 
 /* ---------------------------------------------------------------------

@@ -1,5 +1,6 @@
 using System.Net;
 using System.Net.Http.Json;
+using backend.Models.Invoices;
 using backend.Data.Entities;
 using backend.Models.Buyer;
 using backend.Models.Disputes;
@@ -64,6 +65,25 @@ namespace tests.Infrastructure
                 }]
             }), HttpStatusCode.OK);
             return order;
+        }
+
+        // The buyer reports a payment; it stays Pending until an admin confirms it
+        public static Task<HttpResponseMessage> ReportPaymentAsync(HttpClient buyer, int invoiceId, string? reference = null) =>
+            buyer.PostAsJsonAsync($"/api/invoices/{invoiceId}/pay", new PayInvoiceRequest
+            {
+                PaymentMethod = "MobileMoney",
+                Reference = reference ?? $"MP{Guid.NewGuid():N}"[..14],
+                PaidOn = DateOnly.FromDateTime(DateTime.UtcNow)
+            });
+
+        // Reports a payment and has the admin confirm it, so the invoice ends up Paid
+        public static async Task<PaymentDto> PayAndConfirmAsync(HttpClient buyer, HttpClient admin, int invoiceId)
+        {
+            var report = await ReportPaymentAsync(buyer, invoiceId);
+            await FarmScenario.ExpectAsync(report, HttpStatusCode.OK);
+            var payment = (await report.Content.ReadFromJsonAsync<PaymentDto>())!;
+            await FarmScenario.ExpectAsync(await admin.PostAsync($"/api/admin/payments/{payment.Id}/confirm", null), HttpStatusCode.OK);
+            return payment;
         }
 
         public static Task<HttpResponseMessage> RaiseDisputeAsync(HttpClient farmer, int itemId, string statement = "The produce left the farm in good condition.") =>

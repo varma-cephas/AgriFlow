@@ -21,6 +21,7 @@ namespace backend.Data
         public DbSet<Invoice> Invoices => Set<Invoice>();
         public DbSet<Dispute> Disputes => Set<Dispute>();
         public DbSet<Notification> Notifications => Set<Notification>();
+        public DbSet<Payment> Payments => Set<Payment>();
 
 
 

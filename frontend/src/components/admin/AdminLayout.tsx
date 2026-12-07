@@ -11,6 +11,7 @@ import {
   Sprout,
   TriangleAlert,
   Users,
+  Wallet,
 } from 'lucide-react';
 import type { LucideIcon } from 'lucide-react';
 import { NotificationBell } from '../NotificationBell';
@@ -42,6 +43,7 @@ const NAV_ITEMS: NavItem[] = [
   { label: 'Agent assignments', icon: LinkIcon, to: '/admin/assignments' },
   { label: 'Moderation', icon: Flag, to: '/admin/moderation' },
   { label: 'Orders & disputes', icon: TriangleAlert, to: '/admin/orders' },
+  { label: 'Payments', icon: Wallet, to: '/admin/payments' },
   { label: 'Audit log', icon: FileText, to: '/admin/audit-logs' },
 ];
 

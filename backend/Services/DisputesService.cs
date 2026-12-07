@@ -299,6 +299,9 @@ namespace backend.Services
                 return new(DisputesOutcome.BadRequest, "This order has no invoice yet.");
             if (invoice.Status != "Unpaid")
                 return new(DisputesOutcome.BadRequest, "The invoice is already paid, so the dispute can no longer change it.");
+            if (await db.Payments.AnyAsync(p => p.InvoiceId == invoice.Id && p.Status == "Pending", ct))
+                return new(DisputesOutcome.BadRequest,
+                    "The buyer has reported paying this invoice. Confirm or reject that payment before resolving the dispute.");
 
             var accepted = row.QtyAccepted ?? 0;
             var rejected = row.QtyRejected ?? 0;

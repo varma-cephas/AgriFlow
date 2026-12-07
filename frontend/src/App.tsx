@@ -31,6 +31,7 @@ const AdminVerificationPage = lazy(() => import('./pages/admin/AdminVerification
 const AdminUsersPage = lazy(() => import('./pages/admin/AdminUsersPage').then(m => ({ default: m.AdminUsersPage })));
 const AdminAssignmentsPage = lazy(() => import('./pages/admin/AdminAssignmentsPage').then(m => ({ default: m.AdminAssignmentsPage })));
 const AdminOrdersDisputesPage = lazy(() => import('./pages/admin/AdminOrdersDisputesPage').then(m => ({ default: m.AdminOrdersDisputesPage })));
+const AdminPaymentsPage = lazy(() => import('./pages/admin/AdminPaymentsPage').then(m => ({ default: m.AdminPaymentsPage })));
 const AdminModerationPage = lazy(() => import('./pages/admin/AdminModerationPage').then(m => ({ default: m.AdminModerationPage })));
 const AdminDashboardPage = lazy(() => import('./pages/admin/AdminDashboardPage').then(m => ({ default: m.AdminDashboardPage })));
 const MarketplacePage = lazy(() => import('./pages/buyer/MarketplacePage'));
@@ -231,6 +232,24 @@ export function App() {
             element={
               <ProtectedRoute allowedRoles={['Admin']}>
                 <AdminOrdersDisputesPage />
+              </ProtectedRoute>
+            }
+          />
+
+          <Route
+            path="/admin/payments"
+            element={
+              <ProtectedRoute allowedRoles={['Admin']}>
+                <AdminPaymentsPage />
+              </ProtectedRoute>
+            }
+          />
+
+          <Route
+            path="/admin/invoices/:invoiceId/receipt"
+            element={
+              <ProtectedRoute allowedRoles={['Admin']}>
+                <InvoiceDocumentPage backTo="/admin/payments" backLabel="Back to payments" />
               </ProtectedRoute>
             }
           />

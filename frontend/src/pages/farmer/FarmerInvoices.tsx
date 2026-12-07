@@ -125,7 +125,8 @@ export function FarmerInvoicesPage() {
                 <td className="tabular-nums"><strong>{formatRwf(inv.amount)}</strong></td>
                 <td>{shortDay(inv.dueDate)}</td>
                 <td><Badge tone={INVOICE_STATUS_TONES[inv.status].badge}>{inv.status}</Badge>
-                  {inv.paidAt && <small className="mt-1">Paid {shortDay(inv.paidAt, true)}</small>}</td>
+                  {inv.paidAt && <small className="mt-1">Paid {shortDay(inv.paidAt, true)}</small>}
+                  {inv.paymentPending && <small className="mt-1">Buyer reported paying – awaiting confirmation</small>}</td>
                 <td><Link className="aw-text-link" to={`/farmer/invoices/${inv.id}/receipt`}>{inv.status === 'Paid' ? 'Receipt' : 'View invoice'}</Link></td>
               </tr>
             ))}</tbody>

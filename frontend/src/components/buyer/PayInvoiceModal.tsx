@@ -1,32 +1,59 @@
 import React, { useState } from 'react';
 import { ChevronDown, Info, Wallet, X } from 'lucide-react';
-import type { BuyerInvoice, PayInvoiceResult } from '../../types/invoice';
+import type { BuyerInvoice, Payment, PaymentMethod, ReportPaymentRequest } from '../../types/invoice';
+import { PAYMENT_METHOD_LABELS } from '../../types/invoice';
 import { formatRwf, qtyWithUnit } from './orderFormat';
 import { longDay } from '../invoiceFormat';
 
-// B6.1 – "Pay invoice INV-…" pop-up. The payment is simulated: it only records the invoice as paid.
+// B6.1 – "Pay invoice INV-…" pop-up. The buyer pays outside AgriFlow (MoMo, bank or cash) and reports
+// the transaction reference here. An admin checks it before the invoice is marked paid.
 
-const METHODS = ['Mobile money (simulated)', 'Bank transfer (simulated)'];
+const METHODS: PaymentMethod[] = ['MobileMoney', 'BankTransfer', 'Cash'];
+
+const REFERENCE_HINTS: Record<PaymentMethod, string> = {
+  MobileMoney: 'The transaction ID in the MoMo confirmation SMS',
+  BankTransfer: 'The reference on the bank transfer slip or statement',
+  Cash: 'The number on the receipt the farm gave you',
+};
+
+function todayIso(): string {
+  const d = new Date();
+  return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+}
 
 interface PayInvoiceModalProps {
   invoice: BuyerInvoice;
-  onPay: (paymentMethod: string) => Promise<PayInvoiceResult>;
-  onPaid: (result: PayInvoiceResult) => void;
+  onReport: (request: ReportPaymentRequest) => Promise<Payment>;
+  onReported: (payment: Payment) => void;
   onClose: () => void;
 }
 
-export const PayInvoiceModal: React.FC<PayInvoiceModalProps> = ({ invoice, onPay, onPaid, onClose }) => {
-  const [method, setMethod] = useState(METHODS[0]);
+export const PayInvoiceModal: React.FC<PayInvoiceModalProps> = ({ invoice, onReport, onReported, onClose }) => {
+  const [method, setMethod] = useState<PaymentMethod>('MobileMoney');
+  const [reference, setReference] = useState('');
+  const [paidOn, setPaidOn] = useState(todayIso());
   const [submitting, setSubmitting] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
+  const cleanedReference = reference.replace(/[\s-]/g, '');
+  const referenceValid = /^[A-Za-z0-9]{4,60}$/.test(cleanedReference);
+  const minDate = invoice.issuedAt.slice(0, 10);
+
   const handlePay = async () => {
+    if (!referenceValid) {
+      setError('Enter the payment reference (4–60 letters or digits).');
+      return;
+    }
+    if (!paidOn || paidOn > todayIso() || paidOn < minDate) {
+      setError('Choose the day you paid, between the invoice date and today.');
+      return;
+    }
     setSubmitting(true);
     setError(null);
     try {
-      onPaid(await onPay(method));
+      onReported(await onReport({ paymentMethod: method, reference: reference.trim(), paidOn }));
     } catch (err: any) {
-      setError(err.response?.data?.message || 'Unable to record the payment. Please try again.');
+      setError(err.response?.data?.message || 'Unable to send the payment. Please try again.');
       setSubmitting(false);
     }
   };
@@ -93,24 +120,64 @@ export const PayInvoiceModal: React.FC<PayInvoiceModalProps> = ({ invoice, onPay
           <select
             id="payment-method"
             value={method}
-            onChange={(e) => setMethod(e.target.value)}
+            onChange={(e) => setMethod(e.target.value as PaymentMethod)}
             disabled={submitting}
             className="w-full appearance-none rounded-[10px] border border-[#DDE5DE] bg-white px-4 py-3 pr-10 text-sm text-[#1B2B22] focus:border-[#1E6B45] focus:outline-none focus:ring-1 focus:ring-[#1E6B45] cursor-pointer"
           >
             {METHODS.map((m) => (
               <option key={m} value={m}>
-                {m}
+                {PAYMENT_METHOD_LABELS[m]}
               </option>
             ))}
           </select>
           <ChevronDown className="w-4 h-4 text-[#637169] absolute right-4 top-1/2 -translate-y-1/2 pointer-events-none" />
         </div>
 
+        <div className="mt-4 grid grid-cols-1 sm:grid-cols-[1fr_170px] gap-3">
+          <div>
+            <label htmlFor="payment-reference" className="block mb-2 text-xs font-semibold text-[#1B2B22]">
+              Payment reference
+            </label>
+            <input
+              id="payment-reference"
+              type="text"
+              value={reference}
+              onChange={(e) => setReference(e.target.value)}
+              disabled={submitting}
+              maxLength={80}
+              autoComplete="off"
+              aria-describedby="payment-reference-hint"
+              placeholder={method === 'MobileMoney' ? 'e.g. 23456789012' : ''}
+              className="w-full rounded-[10px] border border-[#DDE5DE] bg-white px-4 py-3 text-sm text-[#1B2B22] focus:border-[#1E6B45] focus:outline-none focus:ring-1 focus:ring-[#1E6B45]"
+            />
+            <p id="payment-reference-hint" className="mt-1 text-xs text-[#637169]">
+              {REFERENCE_HINTS[method]}
+            </p>
+          </div>
+          <div>
+            <label htmlFor="payment-date" className="block mb-2 text-xs font-semibold text-[#1B2B22]">
+              Paid on
+            </label>
+            <input
+              id="payment-date"
+              type="date"
+              value={paidOn}
+              min={minDate}
+              max={todayIso()}
+              onChange={(e) => setPaidOn(e.target.value)}
+              disabled={submitting}
+              className="w-full rounded-[10px] border border-[#DDE5DE] bg-white px-4 py-3 text-sm text-[#1B2B22] focus:border-[#1E6B45] focus:outline-none focus:ring-1 focus:ring-[#1E6B45]"
+            />
+          </div>
+        </div>
+
         <div className="mt-4 rounded-xl border border-[#C9D9F2] bg-[#EEF3FC] px-4 py-3.5 flex items-start gap-3">
           <Info className="w-5 h-5 text-[#2558A8] shrink-0 mt-0.5" />
           <div>
-            <p className="text-sm font-semibold text-[#1B2B22]">Simulated payment</p>
-            <p className="mt-0.5 text-xs text-[#637169]">This records the invoice as paid. No money moves in this release.</p>
+            <p className="text-sm font-semibold text-[#1B2B22]">Pay first, then report it here</p>
+            <p className="mt-0.5 text-xs text-[#637169]">
+              AgriFlow checks the reference before the invoice is marked paid. You and the farm are notified when it is confirmed.
+            </p>
           </div>
         </div>
 
@@ -131,7 +198,7 @@ export const PayInvoiceModal: React.FC<PayInvoiceModalProps> = ({ invoice, onPay
             disabled={submitting}
             className="rounded-[10px] bg-[#1E6B45] px-4 py-2.5 text-sm font-semibold text-white hover:bg-[#185A3A] transition cursor-pointer disabled:opacity-60"
           >
-            {submitting ? 'Recording payment…' : `Pay ${formatRwf(invoice.amount)}`}
+            {submitting ? 'Sending…' : `Report payment of ${formatRwf(invoice.amount)}`}
           </button>
         </div>
       </div>
