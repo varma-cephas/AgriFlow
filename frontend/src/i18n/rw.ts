@@ -140,8 +140,8 @@ export const rw: Partial<Record<MessageKey, string>> = {
   "pending.startNowText": "Ongeramo imbuto ufite kandi wandike ibyo wateye ako kanya. Abaguzi bazabona ibyo ugurisha umurima wawe nimara kwemezwa. Urashaka ko byihuta? Saba umufashamyumvire w'abahinzi cyangwa agronome w'umurenge kugusura.",
 
   // docs
-  "docs.title": "Inyandiko zishyigikira",
-  "docs.canUpload": "Zohereze kugira ngo igenzura ryihute. PDF, JPG cyangwa PNG, buri imwe itarenze {size}. Abayobozi ba AgriFlow ni bo bonyine bazibona.",
+  "docs.title": "Inyandiko zisabwa",
+  "docs.canUpload": "Ntidushobora kwemeza konti yawe mbere y'uko izi nyandiko zose zoherezwa. PDF, JPG cyangwa PNG, buri imwe itarenze {size}. Abayobozi ba AgriFlow ni bo bonyine bazibona.",
   "docs.locked": "Amakuru yawe yaremejwe. Izi nyandiko ntizigishobora guhindurwa.",
   "docs.type.LandTitle": "Icyangombwa cy'ubutaka",
   "docs.type.NationalId": "Ifoto y'indangamuntu",

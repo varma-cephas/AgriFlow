@@ -153,6 +153,18 @@ const DocumentList: React.FC<{
   </>
 );
 
+// Approval needs every expected document (the API refuses otherwise)
+function missingDocuments(documents: VerificationDocument[], expected: VerificationDocumentType[]): string[] {
+  return expected.filter((type) => !documents.some((d) => d.type === type)).map((type) => DOCUMENT_TYPE_LABELS[type]);
+}
+
+const MissingDocumentsNote: React.FC<{ missing: string[]; who: string }> = ({ missing, who }) =>
+  missing.length === 0 ? null : (
+    <p className="mt-3 rounded-xl bg-[#FFF3D6] px-3.5 py-2.5 text-xs text-[#9A6B12] leading-relaxed">
+      Can&apos;t approve until {who} uploads: {missing.join(' and ')}. They can upload it from their pending page; the request stays open until then.
+    </p>
+  );
+
 function ageLabel(iso: string): string {
   const d = daysAgo(iso);
   if (d === 0) return 'today';
@@ -669,11 +681,17 @@ export const AdminVerificationPage: React.FC = () => {
                 <CircleX className="w-4 h-4" />
                 Reject
               </button>
-              <button type="button" onClick={() => setModal('approve')} className={primaryBtn}>
+              <button
+                type="button"
+                onClick={() => setModal('approve')}
+                disabled={missingDocuments(b.documents, ['RdbCertificate']).length > 0}
+                className={`${primaryBtn} disabled:opacity-50 disabled:cursor-not-allowed`}
+              >
                 <Check className="w-4 h-4" />
                 Approve buyer
               </button>
             </div>
+            <MissingDocumentsNote missing={missingDocuments(b.documents, ['RdbCertificate'])} who="the business" />
             <p className="mt-4 text-xs text-[#637169] leading-relaxed">
               Approving unlocks reserving and ordering and is recorded in the audit log.
             </p>
@@ -763,10 +781,16 @@ export const AdminVerificationPage: React.FC = () => {
                 Ask agent to visit
               </button>
             </div>
-            <button type="button" onClick={() => setModal('approve')} className={`${primaryBtn} w-full mt-3`}>
+            <button
+              type="button"
+              onClick={() => setModal('approve')}
+              disabled={missingDocuments(f.documents, ['LandTitle', 'NationalId']).length > 0}
+              className={`${primaryBtn} w-full mt-3 disabled:opacity-50 disabled:cursor-not-allowed`}
+            >
               <Check className="w-4 h-4" />
               Approve farm
             </button>
+            <MissingDocumentsNote missing={missingDocuments(f.documents, ['LandTitle', 'NationalId'])} who="the farmer" />
             <p className="mt-4 text-xs text-[#637169] leading-relaxed">
               Approving shows this farmer&apos;s listings to buyers with the Verified farm badge. The decision is
               recorded in the audit log.

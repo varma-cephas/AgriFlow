@@ -1,4 +1,4 @@
-using System.Security.Cryptography;
+﻿using System.Security.Cryptography;
 using backend.Data.Entities;
 using Microsoft.EntityFrameworkCore;
 
@@ -12,6 +12,40 @@ namespace tests.Infrastructure
     public static class AdminScenario
     {
         private static string Suffix() => Guid.NewGuid().ToString("N")[..8];
+
+        /// <summary>
+        /// Records uploaded verification documents (rows only, no files), as if the applicant had uploaded them.
+        /// Approval needs them: land title and ID photo for a farm, RDB certificate for a business.
+        /// </summary>
+        public static async Task AddDocumentsAsync(SqlServerFixture fx, int? farmerUserId = null, int? businessId = null,
+            params string[] types)
+        {
+            await using var db = fx.CreateDbContext();
+            var uploader = farmerUserId
+                ?? await db.Users.Where(u => u.BuyerBusinessId == businessId).Select(u => u.Id).FirstAsync();
+            foreach (var type in types)
+            {
+                db.VerificationDocuments.Add(new VerificationDocument
+                {
+                    FarmerUserId = farmerUserId,
+                    BuyerBusinessId = farmerUserId is null ? businessId : null,
+                    Type = type,
+                    StorageKey = $"test/{Guid.NewGuid():N}.pdf",
+                    FileName = $"{type}.pdf",
+                    ContentType = "application/pdf",
+                    SizeBytes = 1024,
+                    UploadedByUserId = uploader,
+                    UploadedAt = DateTime.UtcNow
+                });
+            }
+            await db.SaveChangesAsync();
+        }
+
+        public static Task AddFarmDocumentsAsync(SqlServerFixture fx, int farmerUserId) =>
+            AddDocumentsAsync(fx, farmerUserId: farmerUserId, types: ["LandTitle", "NationalId"]);
+
+        public static Task AddBusinessDocumentsAsync(SqlServerFixture fx, int businessId) =>
+            AddDocumentsAsync(fx, businessId: businessId, types: ["RdbCertificate"]);
 
         public static async Task<int> UserIdAsync(SqlServerFixture fx, string email)
         {
