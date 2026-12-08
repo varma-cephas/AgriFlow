@@ -1,4 +1,4 @@
-using backend.Data;
+﻿using backend.Data;
 using backend.Data.Entities;
 using backend.Models.Admin;
 using backend.Models.Auth;
@@ -131,6 +131,11 @@ namespace backend.Services
             if (business.VerificationStatus != "Pending")
                 return new(VerificationOutcome.BadRequest,
                     $"Only pending businesses can be approved. This business is {business.VerificationStatus}.");
+
+            // An approval rests on the uploaded RDB certificate, not only the typed company code
+            if (!await db.VerificationDocuments.AnyAsync(d => d.BuyerBusinessId == business.Id && d.Type == "RdbCertificate", ct))
+                return new(VerificationOutcome.BadRequest,
+                    "Can't approve yet: the RDB certificate hasn't been uploaded.");
 
             business.VerificationStatus = "Verified";
             business.VerifiedByUserId = adminUserId;
@@ -315,6 +320,19 @@ namespace backend.Services
             if (farm.VerificationStatus != "Unverified")
                 return new(VerificationOutcome.BadRequest,
                     $"Only unverified farms can be approved. This farm is {farm.VerificationStatus}.");
+
+            // Self-registered farms need their land title and ID photo (agent-visited farms are verified in person)
+            var uploaded = await db.VerificationDocuments
+                .Where(d => d.FarmerUserId == farm.UserId)
+                .Select(d => d.Type)
+                .ToListAsync(ct);
+            var missing = new[] { ("LandTitle", "land title"), ("NationalId", "National ID photo") }
+                .Where(t => !uploaded.Contains(t.Item1))
+                .Select(t => t.Item2)
+                .ToList();
+            if (missing.Count > 0)
+                return new(VerificationOutcome.BadRequest,
+                    $"Can't approve yet: the {string.Join(" and ", missing)} {(missing.Count == 1 ? "hasn't" : "haven't")} been uploaded.");
 
             farm.VerificationStatus = "Verified";
             farm.VerifiedByUserId = adminUserId;

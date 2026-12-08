@@ -138,8 +138,8 @@ export const en = {
   "pending.startNowText": "Add seed stock and record plantings straight away. Buyers will see your listings once your farm is verified. Want it faster? Ask your farmer promoter or sector agronomist to visit.",
 
   // docs
-  "docs.title": "Supporting documents",
-  "docs.canUpload": "Upload them to speed up the check. PDF, JPG or PNG, up to {size} each. Only AgriFlow administrators can see them.",
+  "docs.title": "Required documents",
+  "docs.canUpload": "We can't approve your account until all of these are uploaded. PDF, JPG or PNG, up to {size} each. Only AgriFlow administrators can see them.",
   "docs.locked": "Your details are verified. These documents can no longer be changed.",
   "docs.type.LandTitle": "Land title",
   "docs.type.NationalId": "National ID photo",

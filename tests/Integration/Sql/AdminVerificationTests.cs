@@ -1,4 +1,4 @@
-using System.Net;
+﻿using System.Net;
 using System.Net.Http.Json;
 using backend.Models.Admin;
 using Microsoft.EntityFrameworkCore;
@@ -18,6 +18,7 @@ namespace tests.Integration.Sql
             fx.SkipIfNoDocker();
             var admin = await fx.SignIn.ClientForAsync(FarmScenario.Admin);
             var businessId = await AdminScenario.CreatePendingBusinessAsync(fx);
+            await AdminScenario.AddBusinessDocumentsAsync(fx, businessId);
 
             var response = await admin.PostAsync($"/api/admin/verification/businesses/{businessId}/approve", null);
 
@@ -54,6 +55,7 @@ namespace tests.Integration.Sql
             fx.SkipIfNoDocker();
             var admin = await fx.SignIn.ClientForAsync(FarmScenario.Admin);
             var farmerId = await AdminScenario.CreateFarmAsync(fx);
+            await AdminScenario.AddFarmDocumentsAsync(fx, farmerId);
 
             await FarmScenario.ExpectAsync(await admin.PostAsync($"/api/admin/verification/farms/{farmerId}/approve", null), HttpStatusCode.OK);
             await FarmScenario.ExpectAsync(await admin.PostAsync($"/api/admin/verification/farms/{farmerId}/approve", null), HttpStatusCode.BadRequest);
@@ -62,6 +64,44 @@ namespace tests.Integration.Sql
             Assert.Equal("Verified", await db.FarmerProfiles.Where(f => f.UserId == farmerId).Select(f => f.VerificationStatus).SingleAsync());
             Assert.Equal(1, await db.AuditLogs.CountAsync(a =>
                 a.Entity == "FarmerProfile" && a.EntityId == farmerId.ToString() && a.Action == "ApproveFarm"));
+        }
+
+        [SkippableFact]
+        public async Task ABusiness_CantBeApproved_UntilItsRdbCertificateIsUploaded()
+        {
+            fx.SkipIfNoDocker();
+            var admin = await fx.SignIn.ClientForAsync(FarmScenario.Admin);
+            var businessId = await AdminScenario.CreatePendingBusinessAsync(fx);
+
+            var refused = await admin.PostAsync($"/api/admin/verification/businesses/{businessId}/approve", null);
+            await FarmScenario.ExpectAsync(refused, HttpStatusCode.BadRequest);
+            Assert.Contains("RDB certificate", await refused.Content.ReadAsStringAsync());
+
+            await AdminScenario.AddBusinessDocumentsAsync(fx, businessId);
+            await FarmScenario.ExpectAsync(await admin.PostAsync($"/api/admin/verification/businesses/{businessId}/approve", null), HttpStatusCode.OK);
+        }
+
+        [SkippableFact]
+        public async Task AFarm_CantBeApproved_UntilBothDocumentsAreUploaded()
+        {
+            fx.SkipIfNoDocker();
+            var admin = await fx.SignIn.ClientForAsync(FarmScenario.Admin);
+            var farmerId = await AdminScenario.CreateFarmAsync(fx);
+
+            var none = await admin.PostAsync($"/api/admin/verification/farms/{farmerId}/approve", null);
+            await FarmScenario.ExpectAsync(none, HttpStatusCode.BadRequest);
+            Assert.Contains("land title and National ID photo", await none.Content.ReadAsStringAsync());
+
+            await AdminScenario.AddDocumentsAsync(fx, farmerUserId: farmerId, types: ["LandTitle"]);
+            var one = await admin.PostAsync($"/api/admin/verification/farms/{farmerId}/approve", null);
+            await FarmScenario.ExpectAsync(one, HttpStatusCode.BadRequest);
+            Assert.Contains("National ID photo hasn't", await one.Content.ReadAsStringAsync());
+
+            await AdminScenario.AddDocumentsAsync(fx, farmerUserId: farmerId, types: ["NationalId"]);
+            await FarmScenario.ExpectAsync(await admin.PostAsync($"/api/admin/verification/farms/{farmerId}/approve", null), HttpStatusCode.OK);
+
+            await using var db = fx.CreateDbContext();
+            Assert.Equal("Verified", await db.FarmerProfiles.Where(f => f.UserId == farmerId).Select(f => f.VerificationStatus).SingleAsync());
         }
 
         [SkippableFact]
