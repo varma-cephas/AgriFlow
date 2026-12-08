@@ -4,7 +4,8 @@ import type {
   FarmerInvoicesResponse,
   InvoiceDetails,
   InvoiceStatusFilter,
-  PayInvoiceResult,
+  Payment,
+  ReportPaymentRequest,
 } from '../types/invoice';
 
 export const invoicesApi = {
@@ -29,9 +30,9 @@ export const invoicesApi = {
     return data;
   },
 
-  // Simulated payment – Unpaid invoices only
-  payInvoice: async (id: number, paymentMethod: string) => {
-    const { data } = await axiosClient.post<PayInvoiceResult>(`/invoices/${id}/pay`, { paymentMethod });
+  // The buyer reports a payment made by MoMo, bank or cash; it waits for an admin to confirm it
+  reportPayment: async (id: number, request: ReportPaymentRequest) => {
+    const { data } = await axiosClient.post<Payment>(`/invoices/${id}/pay`, request);
     return data;
   },
 };

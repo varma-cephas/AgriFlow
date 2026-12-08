@@ -42,7 +42,7 @@ export const RegisterPage: React.FC = () => {
   const navigate = useNavigate();
   const [roleChoice, setRoleChoice] = useState<AccountRoleChoice>('Farmer');
   const [showPassword, setShowPassword] = useState(false);
-  const [agreedToTerms, setAgreedToTerms] = useState(true);
+  const [agreedToTerms, setAgreedToTerms] = useState(false);
   const [submitting, setSubmitting] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
@@ -122,8 +122,8 @@ export const RegisterPage: React.FC = () => {
     e.preventDefault();
     setError(null);
 
-    if (roleChoice === 'Farmer' && !agreedToTerms) {
-      setError('Please agree to the Terms and Privacy Policy to continue.');
+    if (!agreedToTerms) {
+      setError('Please accept the privacy notice to continue.');
       return;
     }
 
@@ -147,6 +147,7 @@ export const RegisterPage: React.FC = () => {
           email: farmerEmail,
           phone: farmerPhone,
           password: farmerPassword,
+          acceptPrivacyPolicy: agreedToTerms,
           farmName,
           nationalId: rawDigits,
           landUpi,
@@ -174,6 +175,7 @@ export const RegisterPage: React.FC = () => {
           email: buyerEmail,
           phone: buyerPhone,
           password: buyerPassword,
+          acceptPrivacyPolicy: agreedToTerms,
           jobTitle: jobTitle || null,
           businessName,
           businessType,
@@ -594,7 +596,7 @@ export const RegisterPage: React.FC = () => {
                 <p className="text-[11px] text-slate-400 mt-1">At least 8 characters.</p>
               </div>
 
-              {/* Terms Checkbox */}
+              {/* Privacy notice: must be accepted to register */}
               <label className="flex items-center gap-2.5 cursor-pointer select-none">
                 <input
                   type="checkbox"
@@ -603,8 +605,10 @@ export const RegisterPage: React.FC = () => {
                   className="w-4 h-4 rounded border-slate-300 text-agri-700 focus:ring-agri-700 accent-agri-700"
                 />
                 <span className="text-xs text-slate-600">
-                  I agree to the{' '}
-                  <span className="font-medium text-slate-800">Terms and Privacy Policy</span>
+                  I have read and accept the{' '}
+                  <Link to="/privacy" target="_blank" className="font-medium text-agri-700 hover:underline">
+                    privacy notice
+                  </Link>
                 </span>
               </label>
 
@@ -820,6 +824,22 @@ export const RegisterPage: React.FC = () => {
                   </p>
                 </div>
               </div>
+
+              {/* Privacy notice: must be accepted to register */}
+              <label className="flex items-center gap-2.5 cursor-pointer select-none">
+                <input
+                  type="checkbox"
+                  checked={agreedToTerms}
+                  onChange={(e) => setAgreedToTerms(e.target.checked)}
+                  className="w-4 h-4 rounded border-slate-300 text-agri-700 focus:ring-agri-700 accent-agri-700"
+                />
+                <span className="text-xs text-slate-600">
+                  I have read and accept the{' '}
+                  <Link to="/privacy" target="_blank" className="font-medium text-agri-700 hover:underline">
+                    privacy notice
+                  </Link>
+                </span>
+              </label>
 
               <button
                 type="submit"

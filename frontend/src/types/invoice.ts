@@ -26,6 +26,7 @@ export interface BuyerInvoice {
   dueDate: string; // yyyy-MM-dd
   status: InvoiceStatus;
   paidAt: string | null;
+  paymentPending: boolean; // a reported payment is waiting for an admin
 }
 
 export interface BuyerInvoiceTotals {
@@ -64,6 +65,7 @@ export interface FarmerInvoice {
   dueDate: string;
   status: InvoiceStatus;
   paidAt: string | null;
+  paymentPending: boolean;
 }
 
 export interface FarmerInvoiceTotals {
@@ -115,14 +117,36 @@ export interface InvoiceDetails {
   farmerId: number;
   farmName: string;
   lines: InvoiceLine[];
+  payments: Payment[]; // newest first
 }
 
-export interface PayInvoiceResult {
+// ---------- Payments ----------
+
+export type PaymentMethod = 'MobileMoney' | 'BankTransfer' | 'Cash';
+export type PaymentStatus = 'Pending' | 'Confirmed' | 'Rejected';
+
+export const PAYMENT_METHOD_LABELS: Record<PaymentMethod, string> = {
+  MobileMoney: 'Mobile money',
+  BankTransfer: 'Bank transfer',
+  Cash: 'Cash',
+};
+
+export interface Payment {
   id: number;
-  invoiceNumber: string;
-  status: 'Paid';
+  invoiceId: number;
   amount: number;
-  paidAt: string;
-  paymentMethod: string;
-  paymentReference: string;
+  method: PaymentMethod;
+  reference: string;
+  paidOn: string; // yyyy-MM-dd
+  status: PaymentStatus;
+  submittedAt: string;
+  reviewedAt: string | null; // confirmed or rejected at
+  rejectReason: string | null;
+  receiptNumber: string | null; // set when confirmed, e.g. RCT-00042
+}
+
+export interface ReportPaymentRequest {
+  paymentMethod: PaymentMethod;
+  reference: string;
+  paidOn: string; // yyyy-MM-dd
 }

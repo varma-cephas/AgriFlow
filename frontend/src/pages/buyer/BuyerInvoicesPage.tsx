@@ -17,7 +17,7 @@ import type {
   BuyerInvoice,
   BuyerInvoicesResponse,
   InvoiceStatusFilter,
-  PayInvoiceResult,
+  Payment,
 } from '../../types/invoice';
 
 // B6 · Invoices (AGRI-35)
@@ -66,7 +66,7 @@ export const BuyerInvoicesPage: React.FC = () => {
   const [settled, setSettled] = useState<{ key: string; error: string | null } | null>(null);
   const [reloadKey, setReloadKey] = useState(0);
   const [payTarget, setPayTarget] = useState<BuyerInvoice | null>(null);
-  const [paid, setPaid] = useState<{ result: PayInvoiceResult; farmName: string } | null>(null);
+  const [reported, setReported] = useState<{ payment: Payment; invoice: BuyerInvoice } | null>(null);
   const [toast, setToast] = useState<string | null>(null);
   const [exporting, setExporting] = useState(false);
   const requestId = useRef(0);
@@ -251,7 +251,7 @@ export const BuyerInvoicesPage: React.FC = () => {
             <tbody className={loading && data ? 'opacity-60 transition-opacity' : undefined}>
               {rows.map((inv) => {
                 const tone = INVOICE_STATUS_TONES[inv.status];
-                const payable = inv.status !== 'Paid';
+                const payable = inv.status !== 'Paid' && !inv.paymentPending;
                 return (
                   <tr key={inv.id} className="border-b border-[#DDE5DE] last:border-b-0 align-middle">
                     <td className="px-4 py-4">
@@ -283,6 +283,9 @@ export const BuyerInvoicesPage: React.FC = () => {
                       {inv.paidAt && (
                         <p className="mt-1 text-xs text-[#637169]">Paid {shortDay(inv.paidAt, true)}</p>
                       )}
+                      {inv.paymentPending && (
+                        <p className="mt-1 text-xs font-medium text-[#9A6A00]">Payment awaiting confirmation</p>
+                      )}
                     </td>
                     <td className="px-4 py-4">
                       <div className="flex flex-col items-start gap-1">
@@ -296,7 +299,7 @@ export const BuyerInvoicesPage: React.FC = () => {
                           onClick={() => openDocument(inv.id)}
                           className={payable ? secondaryLinkClass : actionLinkClass}
                         >
-                          {payable ? 'Download PDF' : 'Receipt'}
+                          {inv.status === 'Paid' ? 'Receipt' : 'Download PDF'}
                         </button>
                       </div>
                     </td>
@@ -317,13 +320,14 @@ export const BuyerInvoicesPage: React.FC = () => {
         </div>
       </div>
 
-      {/* Simulated payments note */}
+      {/* How paying works */}
       <div className="mt-6 rounded-xl border border-[#C9D9F2] bg-[#EEF3FC] px-4 py-3.5 flex items-start gap-3">
         <Info className="w-5 h-5 text-[#2558A8] shrink-0 mt-0.5" />
         <div>
-          <p className="text-sm font-semibold text-[#1B2B22]">Payments are simulated in this release</p>
+          <p className="text-sm font-semibold text-[#1B2B22]">How paying works</p>
           <p className="mt-0.5 text-xs text-[#637169]">
-            Marking an invoice as paid records the payment. No money is moved. Real mobile-money payments come later.
+            Pay the farm by mobile money, bank transfer or cash, then choose Pay now and enter the transaction
+            reference. AgriFlow checks it and marks the invoice paid; you get a notification and a receipt.
           </p>
         </div>
       </div>
@@ -331,9 +335,9 @@ export const BuyerInvoicesPage: React.FC = () => {
       {payTarget && (
         <PayInvoiceModal
           invoice={payTarget}
-          onPay={(method) => invoicesApi.payInvoice(payTarget.id, method)}
-          onPaid={(result) => {
-            setPaid({ result, farmName: payTarget.farmName });
+          onReport={(request) => invoicesApi.reportPayment(payTarget.id, request)}
+          onReported={(payment) => {
+            setReported({ payment, invoice: payTarget });
             setPayTarget(null);
             reload();
           }}
@@ -341,12 +345,12 @@ export const BuyerInvoicesPage: React.FC = () => {
         />
       )}
 
-      {paid && (
+      {reported && (
         <PaymentRecordedModal
-          result={paid.result}
-          farmName={paid.farmName}
-          onDownloadReceipt={() => openDocument(paid.result.id)}
-          onClose={() => setPaid(null)}
+          payment={reported.payment}
+          invoiceNumber={reported.invoice.invoiceNumber}
+          farmName={reported.invoice.farmName}
+          onClose={() => setReported(null)}
         />
       )}
 

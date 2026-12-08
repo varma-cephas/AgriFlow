@@ -16,6 +16,9 @@ namespace backend.Models.Auth
         [Required, MinLength(8), MaxLength(100)]
         public string Password { get; set; } = string.Empty;
 
+        /// <summary>Must be true: the user accepted the privacy notice (version PrivacyRules.CurrentVersion).</summary>
+        public bool AcceptPrivacyPolicy { get; set; }
+
         [MaxLength(100)]
         public string? JobTitle { get; set; }
 

@@ -158,6 +158,10 @@ namespace tests.Infrastructure
             Environment.SetEnvironmentVariable("Jwt__Audience", "AgriFlowClient");
             Environment.SetEnvironmentVariable("NationalId__HmacKey", "AgriFlow_Integration_Test_Hmac_Key_At_Least_32_Bytes!");
             Environment.SetEnvironmentVariable("DataProtection__KeysPath", keysPath);
+            // Uploaded files go to a throwaway folder, never into the backend project
+            Environment.SetEnvironmentVariable("FileStorage__Provider", "Local");
+            Environment.SetEnvironmentVariable("FileStorage__LocalPath",
+                Path.Combine(Path.GetTempPath(), "agriflow-test-uploads", Guid.NewGuid().ToString("N")));
         }
 
         protected override void ConfigureWebHost(IWebHostBuilder builder)

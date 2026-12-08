@@ -23,6 +23,12 @@ export interface ListingFarm {
     onTimePercent: number | null;
     rejectedPercent: number | null;
   };
+  rating?: {
+    average: number | null;     // null until the farm has minRatingsToShow ratings
+    count: number;
+    minRatingsToShow: number;
+    recent: { stars: number; comment?: string | null; buyer: string; createdAt: string }[];
+  } | null;
 }
 
 export interface ListingDetail {

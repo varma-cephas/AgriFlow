@@ -3,8 +3,9 @@ import { ArrowLeft, Printer, Sprout } from 'lucide-react';
 import { Link, useParams } from 'react-router-dom';
 import { invoicesApi } from '../api/invoicesApi';
 import type { InvoiceDetails } from '../types/invoice';
+import { PAYMENT_METHOD_LABELS } from '../types/invoice';
 import { formatRwf, qtyWithUnit } from '../components/buyer/orderFormat';
-import { dateTime, INVOICE_STATUS_TONES, longDay } from '../components/invoiceFormat';
+import { INVOICE_STATUS_TONES, longDay } from '../components/invoiceFormat';
 
 // AGRI-35 – printable invoice (unpaid) or receipt (paid). "Print / Save as PDF" uses the browser's print dialog.
 
@@ -45,7 +46,15 @@ export const InvoiceDocumentPage: React.FC<InvoiceDocumentPageProps> = ({ backTo
   const invoice = current?.data;
   const error = !validId ? 'Invoice not found.' : current?.error;
   const isReceipt = invoice?.status === 'Paid';
-  const title = invoice ? `${isReceipt ? 'Receipt' : 'Invoice'} ${invoice.invoiceNumber}` : 'Invoice';
+  const pendingPayment = invoice?.payments.find((p) => p.status === 'Pending') ?? null;
+  // Invoices paid before payment records existed have no confirmed payment; fall back to the invoice fields
+  const confirmedPayment = invoice?.payments.find((p) => p.status === 'Confirmed') ?? null;
+  const receiptNumber = confirmedPayment?.receiptNumber ?? null;
+  const title = invoice
+    ? isReceipt
+      ? `Receipt ${receiptNumber ?? invoice.invoiceNumber}`
+      : `Invoice ${invoice.invoiceNumber}`
+    : 'Invoice';
 
   useEffect(() => {
     document.title = `${title} · AgriFlow`;
@@ -101,7 +110,14 @@ export const InvoiceDocumentPage: React.FC<InvoiceDocumentPageProps> = ({ backTo
               </div>
               <div className="text-right">
                 <h1 className="text-2xl font-bold">{isReceipt ? 'Payment receipt' : 'Invoice'}</h1>
-                <p className="mt-1 text-sm font-semibold">{invoice.invoiceNumber}</p>
+                {isReceipt && receiptNumber ? (
+                  <>
+                    <p className="mt-1 text-sm font-semibold">{receiptNumber}</p>
+                    <p className="text-xs text-[#637169]">for invoice {invoice.invoiceNumber}</p>
+                  </>
+                ) : (
+                  <p className="mt-1 text-sm font-semibold">{invoice.invoiceNumber}</p>
+                )}
                 <span
                   className={`mt-2 inline-flex items-center gap-1.5 rounded-full px-2.5 py-1 text-xs font-semibold ${INVOICE_STATUS_TONES[invoice.status].pill}`}
                 >
@@ -188,19 +204,46 @@ export const InvoiceDocumentPage: React.FC<InvoiceDocumentPageProps> = ({ backTo
             {isReceipt ? (
               <section className="mt-8 rounded-xl border border-[#DDE5DE] bg-[#F5F8F5] p-5 text-sm">
                 <p className="text-[11px] font-semibold uppercase tracking-wider text-[#637169]">Payment</p>
-                <dl className="mt-2 grid gap-2 sm:grid-cols-3">
+                <p className="mt-2">
+                  Received from <span className="font-semibold">{invoice.buyerBusiness}</span>, paid to{' '}
+                  <span className="font-semibold">{invoice.farmName}</span>:{' '}
+                  <span className="font-semibold">{formatRwf(confirmedPayment?.amount ?? invoice.amount)}</span>
+                </p>
+                <dl className="mt-3 grid gap-3 sm:grid-cols-3">
+                  {receiptNumber && (
+                    <div>
+                      <dt className="text-[#637169]">Receipt no.</dt>
+                      <dd className="font-semibold">{receiptNumber}</dd>
+                    </div>
+                  )}
                   <div>
                     <dt className="text-[#637169]">Method</dt>
-                    <dd className="font-semibold">{invoice.paymentMethod ?? '—'}</dd>
+                    <dd className="font-semibold">
+                      {confirmedPayment ? PAYMENT_METHOD_LABELS[confirmedPayment.method] : (invoice.paymentMethod ?? '—')}
+                    </dd>
                   </div>
                   <div>
                     <dt className="text-[#637169]">Reference</dt>
-                    <dd className="font-semibold break-all">{invoice.paymentReference ?? '—'}</dd>
+                    <dd className="font-semibold break-all">
+                      {confirmedPayment?.reference ?? invoice.paymentReference ?? '—'}
+                    </dd>
                   </div>
                   <div>
-                    <dt className="text-[#637169]">Recorded</dt>
-                    <dd className="font-semibold">{invoice.paidAt ? dateTime(invoice.paidAt) : '—'}</dd>
+                    <dt className="text-[#637169]">Paid on</dt>
+                    <dd className="font-semibold">
+                      {confirmedPayment
+                        ? longDay(confirmedPayment.paidOn)
+                        : invoice.paidAt
+                          ? longDay(invoice.paidAt.slice(0, 10))
+                          : '—'}
+                    </dd>
                   </div>
+                  {confirmedPayment?.reviewedAt && (
+                    <div>
+                      <dt className="text-[#637169]">Confirmed</dt>
+                      <dd className="font-semibold">{longDay(confirmedPayment.reviewedAt, true)} by AgriFlow</dd>
+                    </div>
+                  )}
                 </dl>
               </section>
             ) : (
@@ -208,13 +251,57 @@ export const InvoiceDocumentPage: React.FC<InvoiceDocumentPageProps> = ({ backTo
                 <p className="font-semibold">
                   Please pay {formatRwf(invoice.amount)} by {longDay(invoice.dueDate)}.
                 </p>
-                <p className="mt-1 text-xs text-[#637169]">Pay from the Invoices page in your AgriFlow buyer workspace.</p>
+                {pendingPayment ? (
+                  <p className="mt-1 text-xs text-[#637169]">
+                    A {PAYMENT_METHOD_LABELS[pendingPayment.method].toLowerCase()} payment (reference{' '}
+                    {pendingPayment.reference}) was reported on {longDay(pendingPayment.paidOn)} and is waiting for
+                    confirmation.
+                  </p>
+                ) : (
+                  <p className="mt-1 text-xs text-[#637169]">
+                    Pay by mobile money, bank transfer or cash, then report the reference from the Invoices page in your
+                    AgriFlow buyer workspace.
+                  </p>
+                )}
+              </section>
+            )}
+
+            {/* Payment attempts – on screen only, so the buyer can see why a payment was not accepted */}
+            {!isReceipt && invoice.payments.length > 0 && (
+              <section className="mt-6 text-sm print:hidden">
+                <p className="text-[11px] font-semibold uppercase tracking-wider text-[#637169]">Payment attempts</p>
+                <ul className="mt-2 divide-y divide-[#DDE5DE] rounded-xl border border-[#DDE5DE]">
+                  {invoice.payments.map((p) => (
+                    <li key={p.id} className="flex flex-wrap items-start justify-between gap-3 px-4 py-3">
+                      <div>
+                        <p className="font-semibold">
+                          {PAYMENT_METHOD_LABELS[p.method]} · {formatRwf(p.amount)}
+                        </p>
+                        <p className="text-xs text-[#637169]">
+                          Reference {p.reference} · paid {longDay(p.paidOn)} · reported {longDay(p.submittedAt, true)}
+                        </p>
+                        {p.rejectReason && <p className="mt-1 text-xs text-[#B3392F]">Not accepted: {p.rejectReason}</p>}
+                      </div>
+                      <span
+                        className={`rounded-full px-2.5 py-1 text-xs font-semibold ${
+                          p.status === 'Rejected'
+                            ? 'bg-[#FBE6E3] text-[#B3392F]'
+                            : p.status === 'Pending'
+                              ? 'bg-[#FFF3D6] text-[#9A6B12]'
+                              : 'bg-[#E3F1E7] text-[#1E6B45]'
+                        }`}
+                      >
+                        {p.status === 'Pending' ? 'Awaiting confirmation' : p.status === 'Rejected' ? 'Not accepted' : 'Confirmed'}
+                      </span>
+                    </li>
+                  ))}
+                </ul>
               </section>
             )}
 
             <footer className="mt-8 border-t border-[#DDE5DE] pt-4 text-xs text-[#637169]">
               {isReceipt
-                ? 'Payments are simulated in this release. This receipt records the payment in AgriFlow; no money was moved.'
+                ? 'Payment checked and confirmed by AgriFlow against the reference above.'
                 : 'Generated by AgriFlow from the quantities accepted at the delivery check.'}
             </footer>
           </article>

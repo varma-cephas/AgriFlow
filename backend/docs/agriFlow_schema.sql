@@ -30,7 +30,17 @@ CREATE TABLE app_user (
     TotpSecretEncrypted  NVARCHAR(500)  NULL,
     MfaRecoveryCodesHash NVARCHAR(1500) NULL,
     CreatedAt            DATETIME2      NOT NULL CONSTRAINT DF_user_created DEFAULT SYSUTCDATETIME(),
-    LastLoginAt          DATETIME2      NULL
+    LastLoginAt          DATETIME2      NULL,
+    -- Goes up on password change / "sign out other devices"; sign-in tokens with an older value stop working
+    SessionVersion       INT            NOT NULL CONSTRAINT DF_user_session DEFAULT 0,
+    -- Privacy notice the user accepted (null: asked after sign-in)
+    PrivacyPolicyVersion NVARCHAR(20)   NULL,
+    PrivacyAcceptedAt    DATETIME2      NULL,
+    -- Next sign-in must replace the password (new staff, admin password reset)
+    MustChangePassword   BIT            NOT NULL CONSTRAINT DF_u_must_change DEFAULT 0,
+    -- 5 wrong passwords or codes in a row lock sign-in for 15 minutes
+    FailedLoginCount     INT            NOT NULL CONSTRAINT DF_u_failed_logins DEFAULT 0,
+    LockedUntil          DATETIME2      NULL
 );
 CREATE UNIQUE INDEX UX_user_email ON app_user(Email) WHERE Email IS NOT NULL;
 
@@ -53,6 +63,7 @@ CREATE TABLE buyer_business (
     VerifiedByUserId   INT           NULL REFERENCES app_user(Id),
     VerifiedAt         DATETIME2     NULL,
     RejectionReason    NVARCHAR(500) NULL,
+    RejectionCount     INT           NOT NULL CONSTRAINT DF_bb_rejections DEFAULT 0,  -- 3 rejections bans the account
     CreatedAt          DATETIME2     NOT NULL CONSTRAINT DF_bb_created DEFAULT SYSUTCDATETIME()
 );
 
@@ -88,6 +99,7 @@ CREATE TABLE farmer_profile (
     VerifiedByUserId    INT           NULL REFERENCES app_user(Id),   -- admin, or the agent who registered them
     VerifiedAt          DATETIME2     NULL,
     RejectionReason     NVARCHAR(500) NULL,
+    RejectionCount      INT           NOT NULL CONSTRAINT DF_fp_rejections DEFAULT 0,  -- 3 rejections bans the account
     RegisteredByAgentId INT           NULL REFERENCES app_user(Id),   -- set when registered by an agent (auto-verified)
     CreatedAt           DATETIME2     NOT NULL CONSTRAINT DF_fp_created DEFAULT SYSUTCDATETIME()
 );
@@ -295,9 +307,55 @@ CREATE TABLE invoice (
     IssuedAt         DATETIME2     NOT NULL CONSTRAINT DF_i_issued DEFAULT SYSUTCDATETIME(),
     DueDate          DATE          NOT NULL,
     PaidAt           DATETIME2     NULL,
-    PaymentMethod    NVARCHAR(40)  NULL,          -- 'Mobile money (simulated)'
+    PaymentMethod    NVARCHAR(40)  NULL,          -- copied from the confirmed payment
     PaymentReference NVARCHAR(60)  NULL
 );
+
+-- Payments a buyer reports for an invoice. An admin checks the reference and confirms
+-- (invoice becomes Paid) or rejects it (invoice stays Unpaid).
+CREATE TABLE payment (
+    Id                INT IDENTITY(1,1) PRIMARY KEY,
+    InvoiceId         INT            NOT NULL REFERENCES invoice(Id),
+    Amount            DECIMAL(14,2)  NOT NULL CONSTRAINT CK_p_amount CHECK (Amount > 0),   -- RWF
+    Method            NVARCHAR(20)   NOT NULL
+                      CONSTRAINT CK_p_method CHECK (Method IN ('MobileMoney','BankTransfer','Cash')),
+    Reference         NVARCHAR(60)   NOT NULL,      -- MoMo transaction ID, bank reference or receipt number
+    PaidOn            DATE           NOT NULL,      -- the day the buyer says they paid
+    Status            NVARCHAR(10)   NOT NULL CONSTRAINT DF_p_status DEFAULT 'Pending'
+                      CONSTRAINT CK_p_status CHECK (Status IN ('Pending','Confirmed','Rejected')),
+    SubmittedByUserId INT            NOT NULL REFERENCES app_user(Id),
+    SubmittedAt       DATETIME2      NOT NULL CONSTRAINT DF_p_submitted DEFAULT SYSUTCDATETIME(),
+    ReviewedByUserId  INT            NULL REFERENCES app_user(Id),
+    ReviewedAt        DATETIME2      NULL,
+    RejectReason      NVARCHAR(300)  NULL,
+    ReceiptNumber     NVARCHAR(20)   NULL           -- e.g. RCT-00042, set when confirmed
+);
+CREATE UNIQUE INDEX UX_p_receipt ON payment(ReceiptNumber) WHERE ReceiptNumber IS NOT NULL;
+-- A reference can only be used once (a rejected one may be entered again)
+CREATE UNIQUE INDEX UX_p_reference ON payment(Method, Reference) WHERE Status <> 'Rejected';
+-- At most one payment waiting for confirmation per invoice
+CREATE UNIQUE INDEX UX_p_pending ON payment(InvoiceId) WHERE Status = 'Pending';
+CREATE INDEX IX_p_status ON payment(Status, SubmittedAt DESC);
+
+-- Documents a farmer or buyer uploads for verification (land title, ID photo, RDB certificate).
+-- The file itself is in file storage (S3 in production); StorageKey points to it.
+CREATE TABLE verification_document (
+    Id                INT IDENTITY(1,1) PRIMARY KEY,
+    FarmerUserId      INT            NULL REFERENCES farmer_profile(UserId),
+    BuyerBusinessId   INT            NULL REFERENCES buyer_business(Id),
+    Type              NVARCHAR(20)   NOT NULL
+                      CONSTRAINT CK_vd_type CHECK (Type IN ('LandTitle','NationalId','RdbCertificate')),
+    StorageKey        NVARCHAR(200)  NOT NULL CONSTRAINT UX_vd_key UNIQUE,
+    FileName          NVARCHAR(150)  NOT NULL,     -- the uploader's file name, for display only
+    ContentType       NVARCHAR(50)   NOT NULL,     -- detected from the file, not trusted from the browser
+    SizeBytes         INT            NOT NULL,
+    UploadedByUserId  INT            NOT NULL REFERENCES app_user(Id),
+    UploadedAt        DATETIME2      NOT NULL CONSTRAINT DF_vd_uploaded DEFAULT SYSUTCDATETIME(),
+    CONSTRAINT CK_vd_owner CHECK ((FarmerUserId IS NULL AND BuyerBusinessId IS NOT NULL) OR (FarmerUserId IS NOT NULL AND BuyerBusinessId IS NULL))
+);
+-- One current document per type; uploading again replaces it
+CREATE UNIQUE INDEX UX_vd_farm_type ON verification_document(FarmerUserId, Type) WHERE FarmerUserId IS NOT NULL;
+CREATE UNIQUE INDEX UX_vd_business_type ON verification_document(BuyerBusinessId, Type) WHERE BuyerBusinessId IS NOT NULL;
 
 
 /* ---------------------------------------------------------------------
@@ -333,10 +391,80 @@ CREATE TABLE audit_log (
     Action             NVARCHAR(60)  NOT NULL,       -- e.g. Updated seed stock
     Summary            NVARCHAR(500) NULL,           -- e.g. Tomato · Roma: 12 kg → 8 kg
     Result             NVARCHAR(10)  NOT NULL CONSTRAINT DF_a_result DEFAULT 'Success'
-                       CONSTRAINT CK_a_result CHECK (Result IN ('Success','Blocked'))
+                       CONSTRAINT CK_a_result CHECK (Result IN ('Success','Blocked')),
+    Severity           NVARCHAR(10)  NOT NULL CONSTRAINT DF_a_severity DEFAULT 'Info'
+                       CONSTRAINT CK_a_severity CHECK (Severity IN ('Info','Warning','Critical')),
+    IpAddress          NVARCHAR(45)  NULL
 );
 CREATE INDEX IX_a_at ON audit_log(At DESC);
 CREATE INDEX IX_a_actor ON audit_log(ActorUserId, At DESC);
+CREATE INDEX IX_a_severity ON audit_log(Severity, At DESC);
+
+-- Every sign-in attempt (also for unknown emails); feeds the admin security alerts
+CREATE TABLE login_attempt (
+    Id         BIGINT IDENTITY(1,1) PRIMARY KEY,
+    At         DATETIME2     NOT NULL CONSTRAINT DF_la_at DEFAULT SYSUTCDATETIME(),
+    Email      NVARCHAR(256) NOT NULL,
+    UserId     INT           NULL REFERENCES app_user(Id),
+    IpAddress  NVARCHAR(45)  NULL,
+    Outcome    NVARCHAR(20)  NOT NULL
+               CONSTRAINT CK_la_outcome CHECK (Outcome IN
+                   ('Success','WrongPassword','UnknownAccount','Locked','Suspended','WrongCode'))
+);
+CREATE INDEX IX_la_at ON login_attempt(At DESC);
+CREATE INDEX IX_la_email ON login_attempt(Email, At DESC);
+CREATE INDEX IX_la_ip ON login_attempt(IpAddress, At DESC);
+
+-- In-app notifications (bell in every workspace)
+CREATE TABLE notification (
+    Id         BIGINT IDENTITY(1,1) PRIMARY KEY,
+    UserId     INT           NOT NULL REFERENCES app_user(Id),
+    Type       NVARCHAR(40)  NOT NULL,       -- e.g. OrderPlaced, FarmRejected
+    Title      NVARCHAR(150) NOT NULL,
+    Body       NVARCHAR(500) NULL,
+    Link       NVARCHAR(200) NULL,           -- page in the web app, e.g. /farmer/orders
+    IsRead     BIT           NOT NULL CONSTRAINT DF_n_read DEFAULT 0,
+    CreatedAt  DATETIME2     NOT NULL CONSTRAINT DF_n_created DEFAULT SYSUTCDATETIME()
+);
+CREATE INDEX IX_n_user ON notification(UserId, IsRead, CreatedAt DESC);
+
+-- A user's request to erase their personal data; an admin completes or rejects it
+CREATE TABLE privacy_request (
+    Id               INT IDENTITY(1,1) PRIMARY KEY,
+    UserId           INT           NOT NULL REFERENCES app_user(Id),
+    Type             NVARCHAR(20)  NOT NULL CONSTRAINT DF_pr_type DEFAULT 'Erasure',
+    Status           NVARCHAR(20)  NOT NULL CONSTRAINT DF_pr_status DEFAULT 'Pending'
+                     CONSTRAINT CK_pr_status CHECK (Status IN ('Pending','Completed','Rejected')),
+    Reason           NVARCHAR(500) NULL,
+    RequestedAt      DATETIME2     NOT NULL CONSTRAINT DF_pr_requested DEFAULT SYSUTCDATETIME(),
+    ReviewedByUserId INT           NULL REFERENCES app_user(Id),
+    ReviewedAt       DATETIME2     NULL,
+    ReviewNote       NVARCHAR(500) NULL
+);
+CREATE UNIQUE INDEX UX_pr_pending ON privacy_request(UserId) WHERE Status = 'Pending';
+
+-- A buyer's rating of a farm for one delivered order; stars always count, a reported comment can be hidden
+CREATE TABLE farm_rating (
+    Id               INT IDENTITY(1,1) PRIMARY KEY,
+    OrderId          INT           NOT NULL REFERENCES orders(Id),
+    FarmerId         INT           NOT NULL REFERENCES farmer_profile(UserId),
+    BuyerBusinessId  INT           NOT NULL REFERENCES buyer_business(Id),
+    RatedByUserId    INT           NOT NULL REFERENCES app_user(Id),
+    Stars            TINYINT       NOT NULL CONSTRAINT CK_fr_stars CHECK (Stars BETWEEN 1 AND 5),
+    Comment          NVARCHAR(300) NULL,
+    CreatedAt        DATETIME2     NOT NULL CONSTRAINT DF_fr_created DEFAULT SYSUTCDATETIME(),
+    UpdatedAt        DATETIME2     NOT NULL CONSTRAINT DF_fr_updated DEFAULT SYSUTCDATETIME(),
+    CommentHidden    BIT           NOT NULL CONSTRAINT DF_fr_hidden DEFAULT 0,
+    ReportStatus     NVARCHAR(10)  NULL
+                     CONSTRAINT CK_fr_report CHECK (ReportStatus IN ('Open','Kept','Hidden')),
+    ReportReason     NVARCHAR(300) NULL,
+    ReportedAt       DATETIME2     NULL,
+    ReviewedByUserId INT           NULL REFERENCES app_user(Id),
+    ReviewedAt       DATETIME2     NULL,
+    ReviewNote       NVARCHAR(500) NULL
+);
+CREATE UNIQUE INDEX UX_fr_order_farm ON farm_rating(OrderId, FarmerId);
+CREATE INDEX IX_fr_farmer ON farm_rating(FarmerId);
 
 
 /* ---------------------------------------------------------------------

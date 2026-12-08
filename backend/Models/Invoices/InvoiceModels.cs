@@ -16,7 +16,14 @@ namespace backend.Models.Invoices
 
     public class PayInvoiceRequest
     {
+        /// <summary>MobileMoney | BankTransfer | Cash</summary>
         public string? PaymentMethod { get; set; }
+
+        /// <summary>MoMo transaction ID, bank reference or cash receipt number</summary>
+        public string? Reference { get; set; }
+
+        /// <summary>The day the buyer paid; defaults to today</summary>
+        public DateOnly? PaidOn { get; set; }
     }
 
     // ---------- Buyer list ----------
@@ -35,7 +42,8 @@ namespace backend.Models.Invoices
         decimal Amount,          // RWF
         DateOnly DueDate,
         string Status,           // Unpaid | Overdue | Paid
-        DateTime? PaidAt);
+        DateTime? PaidAt,
+        bool PaymentPending);    // a reported payment is waiting for an admin
 
     public record BuyerInvoiceTotals(
         int UnpaidCount,
@@ -71,7 +79,8 @@ namespace backend.Models.Invoices
         decimal Amount,          // RWF
         DateOnly DueDate,
         string Status,           // Unpaid | Overdue | Paid
-        DateTime? PaidAt);
+        DateTime? PaidAt,
+        bool PaymentPending);    // a reported payment is waiting for an admin
 
     public record FarmerInvoiceTotals(
         int PaidThisMonthCount,
@@ -116,16 +125,21 @@ namespace backend.Models.Invoices
         string BuyerBusiness,
         int FarmerId,
         string FarmName,
-        List<InvoiceLineDto> Lines);
+        List<InvoiceLineDto> Lines,
+        List<PaymentDto> Payments);   // newest first
 
-    public record PayInvoiceResultDto(
+    public record PaymentDto(
         int Id,
-        string InvoiceNumber,
-        string Status,
-        decimal Amount,
-        DateTime PaidAt,
-        string PaymentMethod,
-        string PaymentReference);
+        int InvoiceId,
+        decimal Amount,          // RWF
+        string Method,           // MobileMoney | BankTransfer | Cash
+        string Reference,
+        DateOnly PaidOn,
+        string Status,           // Pending | Confirmed | Rejected
+        DateTime SubmittedAt,
+        DateTime? ReviewedAt,     // confirmed or rejected at
+        string? RejectReason,
+        string? ReceiptNumber);   // set when confirmed
 
     // ---------- Result ----------
 

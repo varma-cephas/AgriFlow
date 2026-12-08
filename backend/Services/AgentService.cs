@@ -8,7 +8,7 @@ using System.Security.Cryptography;
 
 namespace backend.Services
 {
-    public class AgentService(AppDbContext db, IFarmerAccessService farmerAccess, INationalIdProtector nidProtector, IAuditLogService audit) : IAgentService
+    public class AgentService(AppDbContext db, IFarmerAccessService farmerAccess, INationalIdProtector nidProtector, IAuditLogService audit, INotificationService notifications) : IAgentService
     {
         private const decimal LowSeedThreshold = 10m;
 
@@ -734,6 +734,10 @@ namespace backend.Services
             visit.Farmer.VerifiedAt = DateTime.UtcNow;
 
             audit.Add(agentUserId, "FarmVisitRequest", visit.Id.ToString(), "ConfirmFarmVisit", $"Verified {visit.Farmer.FarmName} ({visit.Farmer.User.FullName}) on {req.VisitDate:yyyy-MM-dd}: {findings}", onBehalfOfFarmerId: visit.FarmerId);
+            notifications.Notify(visit.FarmerId, "FarmApproved", "Your farm is verified",
+                $"The agent confirmed {visit.Farmer.FarmName}. You can now list produce.", "/farmer/dashboard");
+            notifications.Notify(visit.RequestedByUserId, "FarmVisitDone", $"{visit.Farmer.FarmName} verified by the agent",
+                findings, "/admin/verification");
 
             await db.SaveChangesAsync(ct);
             return (true, $"{visit.Farmer.FarmName} has been verified.");
@@ -757,16 +761,31 @@ namespace backend.Services
             visit.Note = $"Couldn't verify: {reason}";
             visit.CompletedAt = DateTime.UtcNow;
 
-            // Set farmer_profile status to Rejected and store the rejection reason
+            // Set farmer_profile status to Rejected and store the rejection reason.
+            // A failed visit counts towards the rejection limit like an admin rejection.
             visit.Farmer.VerificationStatus = "Rejected";
             visit.Farmer.RejectionReason = reason;
             visit.Farmer.VerifiedByUserId = null;
             visit.Farmer.VerifiedAt = null;
+            visit.Farmer.RejectionCount++;
 
-            audit.Add(agentUserId, "FarmVisitRequest", visit.Id.ToString(), "RejectFarmVisit", $"Rejected verification for {visit.Farmer.FarmName} ({visit.Farmer.User.FullName}): {reason}", onBehalfOfFarmerId: visit.FarmerId);
+            audit.Add(agentUserId, "FarmVisitRequest", visit.Id.ToString(), "RejectFarmVisit",
+                $"Rejected verification for {visit.Farmer.FarmName} ({visit.Farmer.User.FullName}), "
+                + $"rejection {visit.Farmer.RejectionCount} of {AccountRules.MaxVerificationRejections}: {reason}",
+                onBehalfOfFarmerId: visit.FarmerId);
+            notifications.Notify(visit.FarmerId, "FarmRejected", "The agent could not verify your farm",
+                $"Reason: {reason}. You can correct your details and send them again.", "/pending");
+            notifications.Notify(visit.RequestedByUserId, "FarmVisitFailed", $"Agent could not verify {visit.Farmer.FarmName}",
+                reason, "/admin/verification");
+
+            var banned = visit.Farmer.RejectionCount >= AccountRules.MaxVerificationRejections && visit.Farmer.User.IsActive;
+            if (banned)
+                AccountRules.BanAfterRejections(visit.Farmer.User, audit, agentUserId);
 
             await db.SaveChangesAsync(ct);
-            return (true, $"Verification rejected for {visit.Farmer.FarmName} and sent back to admin.");
+            return (true, banned
+                ? $"Verification rejected for {visit.Farmer.FarmName}. It was rejected {AccountRules.MaxVerificationRejections} times, so the account is now deactivated."
+                : $"Verification rejected for {visit.Farmer.FarmName} and sent back to admin.");
         }
 
 
@@ -830,7 +849,10 @@ namespace backend.Services
                     PasswordHash = placeholderHash,
                     Role = "Farmer",
                     IsActive = true,
-                    CreatedAt = now
+                    CreatedAt = now,
+                    // The agent explained the privacy notice and recorded the farmer's consent in person
+                    PrivacyPolicyVersion = PrivacyRules.CurrentVersion,
+                    PrivacyAcceptedAt = now
                 };
 
                 db.Users.Add(user);

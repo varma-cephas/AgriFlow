@@ -7,7 +7,9 @@ import { dashboardError, getFarmerDashboard } from '../../api/farmerDashboardApi
 import type { FarmDashboardData } from '../../api/farmerDashboardApi';
 import { useAuth } from '../../context/AuthContext';
 import { RecordHarvestModal } from '../../components/farmer/RecordHarvestModal';
+import { FarmRatingsCard } from '../../components/farmer/FarmRatingsCard';
 import { ToastContainer, type ToastType } from '../../components/Toast';
+import { useT } from '../../i18n/LanguageContext';
 
 const numbers = new Intl.NumberFormat('en-RW', { maximumFractionDigits: 2 });
 const fmt = (value: number) => numbers.format(value);
@@ -33,6 +35,7 @@ type DashboardResponse =
 
 export function FarmerDashboard({ farmerId }: { farmerId?: number }) {
   const { user } = useAuth();
+  const { t, locale } = useT();
   const [attempt, setAttempt] = useState(0);
   const [response, setResponse] = useState<DashboardResponse>();
   const [selectedBatch, setSelectedBatch] = useState<DashboardResponse extends never ? never : FarmDashboardData['upcomingHarvests'][number] | null>(null);
@@ -49,18 +52,18 @@ export function FarmerDashboard({ farmerId }: { farmerId?: number }) {
   }, [farmerId, attempt]);
 
   const current = response && response.farmerId === farmerId && response.attempt === attempt ? response : undefined;
-  if (!current) return <p className={card + ' p-5 text-sm text-[#637169]'} role="status">Loading farm dashboard…</p>;
+  if (!current) return <p className={card + ' p-5 text-sm text-[#637169]'} role="status">{t('dash.loading')}</p>;
   if ('error' in current) return <div className={card + ' p-5'}>
     <p role="alert" className="text-sm text-[#b3392f]">{current.error}</p>
-    <button type="button" className="mt-3 rounded-[10px] border border-[#e2e8f0] px-3 py-2 text-sm font-semibold" onClick={() => setAttempt(value => value + 1)}>Retry</button>
+    <button type="button" className="mt-3 rounded-[10px] border border-[#e2e8f0] px-3 py-2 text-sm font-semibold" onClick={() => setAttempt(value => value + 1)}>{t('common.retry')}</button>
   </div>;
 
   const { farmer, kpis, needsAttention, supplyPipeline, upcomingHarvests } = current.data;
   const hour = now.getHours();
-  const greeting = hour < 12 ? 'Good morning' : hour < 17 ? 'Good afternoon' : 'Good evening';
-  const eyebrow = now.toLocaleDateString('en-GB', { weekday: 'long', day: 'numeric', month: 'long' });
-  const location = [farmer.farm, [farmer.district, farmer.province && farmer.province + ' Province'].filter(Boolean).join(', ')];
-  if (farmer.fieldCount > 0) location.push(farmer.fieldCount + (farmer.fieldCount === 1 ? ' field' : ' fields'));
+  const greeting = t(hour < 12 ? 'dash.morning' : hour < 17 ? 'dash.afternoon' : 'dash.evening');
+  const eyebrow = now.toLocaleDateString(locale, { weekday: 'long', day: 'numeric', month: 'long' });
+  const location = [farmer.farm, [farmer.district, farmer.province && t('dash.province', { name: farmer.province })].filter(Boolean).join(', ')];
+  if (farmer.fieldCount > 0) location.push(t(farmer.fieldCount === 1 ? 'dash.field.one' : 'dash.field.other', { count: farmer.fieldCount }));
   const waiting = needsAttention.ordersToConfirm;
 
   const addToast = (message: string, type: ToastType = 'success') => {
@@ -68,7 +71,7 @@ export function FarmerDashboard({ farmerId }: { farmerId?: number }) {
   };
 
   return <>
-  <section className="grid gap-6 text-[#1b2b22]" aria-label="Farm overview">
+  <section className="grid gap-6 text-[#1b2b22]" aria-label={t('farmer.nav.overview')}>
     {/* ---- Hero ---- */}
     <header className="relative overflow-hidden rounded-2xl bg-linear-to-br from-[#1b5e3a] to-[#163a28] p-6 text-white sm:p-8">
       <span aria-hidden="true" className="pointer-events-none absolute -right-16 -top-24 size-80 rounded-full bg-white/5" />
@@ -79,13 +82,13 @@ export function FarmerDashboard({ farmerId }: { farmerId?: number }) {
           <h1 className="mt-2 text-[28px] font-bold tracking-tight">{greeting}, {farmer.name}</h1>
           <p className="mt-1 text-sm text-[#d4e5db]">{location.join(' · ')}</p>
           {farmer.verificationStatus !== 'Verified' && farmerId === undefined &&
-            <Link to="/pending" className="mt-2 inline-block rounded-full bg-[#fff3d6] px-3 py-1 text-xs font-semibold text-[#9a6b12]">Farm verification · {farmer.verificationStatus}</Link>}
+            <Link to="/pending" className="mt-2 inline-block rounded-full bg-[#fff3d6] px-3 py-1 text-xs font-semibold text-[#9a6b12]">{t('dash.verification', { status: farmer.verificationStatus })}</Link>}
           <div className="mt-5 flex flex-wrap gap-3">
             <Link to="/farmer/planting-batches/new" className="inline-flex items-center gap-2 rounded-[10px] bg-white px-4 py-2.5 text-sm font-semibold text-[#1b5e3a]">
-              <Plus size={16} /> Record planting
+              <Plus size={16} /> {t('dash.recordPlanting')}
             </Link>
             <Link to="/farmer/seed-stock" className="inline-flex items-center gap-2 rounded-[10px] border border-white/30 bg-white/10 px-4 py-2.5 text-sm font-semibold text-white">
-              <Package size={16} /> Add seed stock
+              <Package size={16} /> {t('dash.addSeed')}
             </Link>
           </div>
         </div>
@@ -93,10 +96,10 @@ export function FarmerDashboard({ farmerId }: { farmerId?: number }) {
           <span className="grid size-11 shrink-0 place-items-center rounded-[10px] bg-[#9be2ae] text-[#0f3323]"><Truck size={20} /></span>
           <span>
             <span className="block text-sm font-semibold">
-              {waiting.count > 0 ? `${waiting.count} buyer ${waiting.count === 1 ? 'order is' : 'orders are'} waiting for you` : 'No buyer orders waiting'}
+              {waiting.count > 0 ? t(waiting.count === 1 ? 'dash.ordersWaiting.one' : 'dash.ordersWaiting.other', { count: waiting.count }) : t('dash.noOrdersWaiting')}
             </span>
             <span className="mt-0.5 block text-xs text-[#d4e5db]">
-              {waiting.count > 0 ? `Worth ${compactMoney(waiting.totalValueRwf)}. Confirm them so buyers can plan deliveries.` : 'New orders will show up here.'}
+              {waiting.count > 0 ? t('dash.ordersWorth', { value: compactMoney(waiting.totalValueRwf) }) : t('dash.newOrdersHere')}
             </span>
           </span>
         </Link>
@@ -105,17 +108,17 @@ export function FarmerDashboard({ farmerId }: { farmerId?: number }) {
 
     {/* ---- KPI cards ---- */}
     <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 xl:grid-cols-4">
-      <Kpi icon={Sprout} tone="green" pill={kpis.newBatchesThisMonth > 0 ? `+${kpis.newBatchesThisMonth} this month` : undefined}
-        value={fmt(kpis.activeBatches)} label="Active batches" note={`${kpis.batchesReadyWithin14Days} ready within 14 days`} />
-      <Kpi icon={Truck} tone="blue" value={tonnes(kpis.reservedTonnes)} label="Reserved by buyers"
-        note={`On ${kpis.reservedListings} upcoming ${kpis.reservedListings === 1 ? 'listing' : 'listings'}`} />
+      <Kpi icon={Sprout} tone="green" pill={kpis.newBatchesThisMonth > 0 ? t('dash.thisMonth', { count: kpis.newBatchesThisMonth }) : undefined}
+        value={fmt(kpis.activeBatches)} label={t('dash.activeBatches')} note={t('dash.readyIn14', { count: kpis.batchesReadyWithin14Days })} />
+      <Kpi icon={Truck} tone="blue" value={tonnes(kpis.reservedTonnes)} label={t('dash.reserved')}
+        note={t(kpis.reservedListings === 1 ? 'dash.onListings.one' : 'dash.onListings.other', { count: kpis.reservedListings })} />
       <Kpi icon={Wallet} tone="purple"
         pill={kpis.salesChangePercent === null ? undefined : `${kpis.salesChangePercent >= 0 ? '+' : ''}${kpis.salesChangePercent}%`}
         pillTone={kpis.salesChangePercent !== null && kpis.salesChangePercent < 0 ? 'red' : 'green'}
-        value={compactMoney(kpis.salesThisMonthRwf)} label="Sales this month"
-        note={`${kpis.deliveredOrdersThisMonth} ${kpis.deliveredOrdersThisMonth === 1 ? 'order' : 'orders'} delivered`} />
-      <Kpi icon={Package} tone="amber" pill={kpis.lowSeedCount > 0 ? 'Restock' : undefined} pillTone="amber"
-        value={fmt(kpis.lowSeedCount)} label="Low seed stock" note={kpis.lowSeedCrops.length ? kpis.lowSeedCrops.join(' · ') : 'All seed stock OK'} />
+        value={compactMoney(kpis.salesThisMonthRwf)} label={t('dash.sales')}
+        note={t(kpis.deliveredOrdersThisMonth === 1 ? 'dash.delivered.one' : 'dash.delivered.other', { count: kpis.deliveredOrdersThisMonth })} />
+      <Kpi icon={Package} tone="amber" pill={kpis.lowSeedCount > 0 ? t('dash.restock') : undefined} pillTone="amber"
+        value={fmt(kpis.lowSeedCount)} label={t('dash.lowSeed')} note={kpis.lowSeedCrops.length ? kpis.lowSeedCrops.join(' · ') : t('dash.seedOk')} />
     </div>
 
     {/* ---- Pipeline + attention ---- */}
@@ -126,22 +129,24 @@ export function FarmerDashboard({ farmerId }: { farmerId?: number }) {
       </section>
     </div>
 
+    <FarmRatingsCard farmerId={farmerId} className={card} />
+
     {/* ---- Upcoming harvests ---- */}
     <section className={card + ' p-6'}>
       <header className="flex flex-wrap items-start justify-between gap-3">
         <div>
-          <h2 className="text-base font-semibold">Upcoming harvests</h2>
-          <p className="text-xs text-[#637169]">Buyers can already reserve these. Reservations are filled oldest first when you record the harvest.</p>
+          <h2 className="text-base font-semibold">{t('dash.upcoming')}</h2>
+          <p className="text-xs text-[#637169]">{t('dash.upcomingText')}</p>
         </div>
-        <Link to="/farmer/planting-batches" className="text-sm font-semibold text-[#1b5e3a] hover:underline">View all batches</Link>
+        <Link to="/farmer/planting-batches" className="text-sm font-semibold text-[#1b5e3a] hover:underline">{t('dash.viewAllBatches')}</Link>
       </header>
       {upcomingHarvests.length === 0
-        ? <p className="mt-4 text-sm text-[#637169]">No active batches yet.</p>
+        ? <p className="mt-4 text-sm text-[#637169]">{t('dash.noBatches')}</p>
         : <div className="mt-4 overflow-x-auto">
           <table className="w-full min-w-[52rem] border-separate border-spacing-0 text-left text-sm">
             <thead>
               <tr className="text-[11px] font-semibold uppercase tracking-wide text-[#637169]">
-                {['Batch / crop', 'Field', 'Expected', 'Est. yield', 'Reserved', 'Status', 'Action'].map((label, index, all) =>
+                {[t('dash.col.batch'), t('dash.col.field'), t('dash.col.expected'), t('dash.col.yield'), t('dash.col.reserved'), t('dash.col.status'), t('dash.col.action')].map((label, index, all) =>
                   <th key={label} scope="col" className={`bg-[#eef4ef] px-4 py-3 ${index === 0 ? 'rounded-l-[10px]' : ''} ${index === all.length - 1 ? 'rounded-r-[10px]' : ''}`}>{label}</th>)}
               </tr>
             </thead>
@@ -155,8 +160,8 @@ export function FarmerDashboard({ farmerId }: { farmerId?: number }) {
                         {(batch.crop ?? '?').charAt(0).toUpperCase()}
                       </span>
                       <div>
-                        <p className="font-semibold">{batch.batchCode} · {batch.crop ?? 'Unknown crop'}</p>
-                        {batch.grade && <p className="text-xs text-[#637169]">Grade {batch.grade}</p>}
+                        <p className="font-semibold">{batch.batchCode} · {batch.crop ?? t('dash.unknownCrop')}</p>
+                        {batch.grade && <p className="text-xs text-[#637169]">{t('dash.grade', { grade: batch.grade })}</p>}
                       </div>
                     </div>
                   </td>
@@ -173,14 +178,14 @@ export function FarmerDashboard({ farmerId }: { farmerId?: number }) {
                     {batch.reservedQty > 0 ? <>
                       <p className="font-semibold">{batch.reservedTonnes !== null ? tonnes(batch.reservedTonnes) : fmt(batch.reservedQty) + ' ' + plural(unit, batch.reservedQty)}</p>
                       {batch.reservedTonnes !== null && unit && !/^(kg|t|tonnes?)$/i.test(unit) && <p className="text-xs text-[#637169]">{fmt(batch.reservedQty)} {plural(unit, batch.reservedQty)}</p>}
-                    </> : <p className="text-xs text-[#637169]">{batch.estimatedQty === null ? '—' : 'Open for pre-order'}</p>}
+                    </> : <p className="text-xs text-[#637169]">{batch.estimatedQty === null ? '—' : t('dash.openPreorder')}</p>}
                   </td>
-                  <td><Pill tone={batch.expectedHarvestDate.slice(0, 10) <= today ? 'green' : 'blue'}>{batch.expectedHarvestDate.slice(0, 10) <= today ? 'Ready' : 'Growing'}</Pill></td>
+                  <td><Pill tone={batch.expectedHarvestDate.slice(0, 10) <= today ? 'green' : 'blue'}>{t(batch.expectedHarvestDate.slice(0, 10) <= today ? 'dash.ready' : 'dash.growing')}</Pill></td>
                   <td>{batch.expectedHarvestDate.slice(0, 10) <= today
                     ? <button type="button" onClick={() => setSelectedBatch(batch)} className="inline-flex items-center gap-1 text-sm font-semibold text-[#1b5e3a] hover:underline">
-                        Record harvest <ArrowRight size={14} />
+                        {t('dash.recordHarvest')} <ArrowRight size={14} />
                       </button>
-                    : <span className="inline-flex items-center gap-1 text-sm font-semibold text-[#637169]">View batch <ArrowRight size={14} /></span>}</td>
+                    : <span className="inline-flex items-center gap-1 text-sm font-semibold text-[#637169]">{t('dash.viewBatch')} <ArrowRight size={14} /></span>}</td>
                 </tr>;
               })}
             </tbody>
@@ -228,19 +233,20 @@ function Kpi({ icon: Icon, tone, pill, pillTone = 'green', value, label, note }:
 function SupplyPipeline({ weeks }: { weeks: FarmDashboardData['supplyPipeline'] }) {
   const max = Math.max(...weeks.map(week => Math.max(week.expectedTonnes, week.reservedTonnes)), 0);
   const chartHeight = 190;
+  const { t } = useT();
   return <section className={card + ' p-6'}>
     <header className="flex flex-wrap items-start justify-between gap-3">
       <div>
-        <h2 className="text-base font-semibold">Supply pipeline · next 8 weeks</h2>
-        <p className="text-xs text-[#637169]">Expected harvest and how much buyers have reserved (tonnes)</p>
+        <h2 className="text-base font-semibold">{t('dash.pipeline')}</h2>
+        <p className="text-xs text-[#637169]">{t('dash.pipelineText')}</p>
       </div>
       <div className="flex items-center gap-4 text-xs text-[#637169]">
-        <span className="inline-flex items-center gap-1.5"><span className="size-2 rounded-full bg-[#1b5e3a]" />Reserved</span>
-        <span className="inline-flex items-center gap-1.5"><span className="size-2 rounded-full bg-[#b5e0c1]" />Still open</span>
+        <span className="inline-flex items-center gap-1.5"><span className="size-2 rounded-full bg-[#1b5e3a]" />{t('dash.legendReserved')}</span>
+        <span className="inline-flex items-center gap-1.5"><span className="size-2 rounded-full bg-[#b5e0c1]" />{t('dash.legendOpen')}</span>
       </div>
     </header>
     {max === 0
-      ? <p className="mt-6 text-sm text-[#637169]">No harvests with listings are expected in the next 8 weeks.</p>
+      ? <p className="mt-6 text-sm text-[#637169]">{t('dash.noPipeline')}</p>
       : <>
         <div className="mt-6 overflow-x-auto" aria-hidden="true">
           <div className="flex min-w-[28rem] items-end justify-between gap-3 border-b border-[#e2e8f0]" style={{ height: chartHeight + 24 }}>
@@ -263,8 +269,8 @@ function SupplyPipeline({ weeks }: { weeks: FarmDashboardData['supplyPipeline'] 
           </div>
         </div>
         <table className="sr-only">
-          <caption>Supply pipeline for the next 8 weeks, in tonnes</caption>
-          <thead><tr><th scope="col">Week of</th><th scope="col">Expected</th><th scope="col">Reserved</th></tr></thead>
+          <caption>{t('dash.pipelineCaption')}</caption>
+          <thead><tr><th scope="col">{t('dash.weekOf')}</th><th scope="col">{t('dash.col.expected')}</th><th scope="col">{t('dash.col.reserved')}</th></tr></thead>
           <tbody>{weeks.map(week => <tr key={week.weekStart}><th scope="row">{shortDate(week.weekStart)}</th><td>{tonnes(week.expectedTonnes)}</td><td>{tonnes(week.reservedTonnes)}</td></tr>)}</tbody>
         </table>
       </>}
@@ -273,38 +279,40 @@ function SupplyPipeline({ weeks }: { weeks: FarmDashboardData['supplyPipeline'] 
 
 function NeedsAttention({ data }: { data: FarmDashboardData['needsAttention'] }) {
   const awaiting = data.deliveriesAwaitingBuyerCheck;
+  const { t } = useT();
+  const n = (count: number, one: Parameters<typeof t>[0], other: Parameters<typeof t>[0]) => t(count === 1 ? one : other, { count });
   const all: { key: string; count: number; icon: LucideIcon; tone: Tone; title: string; detail: string; action: string; to: string }[] = [
     {
       key: 'orders', count: data.ordersToConfirm.count, icon: Truck, tone: 'blue',
-      title: `${data.ordersToConfirm.count} ${data.ordersToConfirm.count === 1 ? 'order' : 'orders'} to confirm`,
-      detail: data.ordersToConfirm.buyers.join(', '), action: 'Review', to: '/farmer/orders',
+      title: n(data.ordersToConfirm.count, 'dash.toConfirm.one', 'dash.toConfirm.other'),
+      detail: data.ordersToConfirm.buyers.join(', '), action: t('dash.review'), to: '/farmer/orders',
     },
     {
       key: 'batches', count: data.batchesReadyToHarvest.count, icon: Sprout, tone: 'green',
-      title: `${data.batchesReadyToHarvest.count} ${data.batchesReadyToHarvest.count === 1 ? 'batch' : 'batches'} ready to harvest`,
-      detail: data.batchesReadyToHarvest.crops.join(' and '), action: 'View', to: '/farmer/planting-batches',
+      title: n(data.batchesReadyToHarvest.count, 'dash.readyToHarvest.one', 'dash.readyToHarvest.other'),
+      detail: data.batchesReadyToHarvest.crops.join(t('dash.and')), action: t('dash.view'), to: '/farmer/planting-batches',
     },
     {
       key: 'seed', count: data.lowSeedStocks.count, icon: Package, tone: 'amber',
-      title: `${data.lowSeedStocks.count} seed ${data.lowSeedStocks.count === 1 ? 'stock' : 'stocks'} running low`,
-      detail: data.lowSeedStocks.items.join(' · '), action: 'Restock', to: '/farmer/seed-stock',
+      title: n(data.lowSeedStocks.count, 'dash.seedLow.one', 'dash.seedLow.other'),
+      detail: data.lowSeedStocks.items.join(' · '), action: t('dash.restock'), to: '/farmer/seed-stock',
     },
     {
       key: 'delivery', count: awaiting.count, icon: CircleCheck, tone: 'purple',
-      title: `${awaiting.count} ${awaiting.count === 1 ? 'delivery' : 'deliveries'} awaiting buyer check`,
+      title: n(awaiting.count, 'dash.awaitingCheck.one', 'dash.awaitingCheck.other'),
       detail: awaiting.first ? `${awaiting.first.orderNumber} · ${awaiting.first.crop} · ${fmt(awaiting.first.quantity)} ${plural(awaiting.first.unit, awaiting.first.quantity)}` : '',
-      action: 'View', to: '/farmer/orders?status=Dispatched',
+      action: t('dash.view'), to: '/farmer/orders?status=Dispatched',
     },
   ];
   const items = all.filter(item => item.count > 0);
 
   return <>
     <header className="flex items-center justify-between gap-3">
-      <h2 className="text-base font-semibold">Needs your attention</h2>
-      {items.length > 0 && <Pill tone="amber">{items.length} {items.length === 1 ? 'item' : 'items'}</Pill>}
+      <h2 className="text-base font-semibold">{t('dash.attention')}</h2>
+      {items.length > 0 && <Pill tone="amber">{n(items.length, 'dash.items.one', 'dash.items.other')}</Pill>}
     </header>
     {items.length === 0
-      ? <p className="mt-4 text-sm text-[#637169]">You’re all caught up.</p>
+      ? <p className="mt-4 text-sm text-[#637169]">{t('dash.caughtUp')}</p>
       : <ul className="mt-3 divide-y divide-[#e6ece7]">
         {items.map(({ key, icon: Icon, tone, title, detail, action, to }) => <li key={key} className="flex items-start gap-3 py-4">
           <span className={`grid size-9 shrink-0 place-items-center rounded-[10px] ${tones[tone]}`}><Icon size={17} aria-hidden="true" /></span>

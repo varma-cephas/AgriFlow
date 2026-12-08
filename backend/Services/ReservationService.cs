@@ -9,7 +9,7 @@ using Microsoft.EntityFrameworkCore;
 
 namespace backend.Services;
 
-public class ReservationService(AppDbContext db, IAuditLogService audit) : IReservationService
+public class ReservationService(AppDbContext db, IAuditLogService audit, INotificationService notifications) : IReservationService
 {
     public async Task<ReserveResult> ReserveAsync(
         int userId, int businessId, ReserveRequest req, CancellationToken ct = default)
@@ -44,7 +44,7 @@ public class ReservationService(AppDbContext db, IAuditLogService audit) : IRese
         // ---------- Rule 2: the listing must be Upcoming and open for reservations ----------
         var listing = await db.Listings.AsNoTracking()
             .Where(l => l.Id == req.ListingId
-                     && l.Farmer.VerificationStatus == "Verified"
+                     && l.Farmer.VerificationStatus == "Verified" && l.Farmer.User.IsActive
                      && l.Status != "Hidden")
             .Select(l => new
             {
@@ -58,6 +58,7 @@ public class ReservationService(AppDbContext db, IAuditLogService audit) : IRese
                 l.EstimatedQty,
                 l.ReservedQty,
                 CropName = l.Crop.Name,
+                l.FarmerId,
                 ExpectedHarvest = l.Batch.PredictedHarvestDate
             })
             .FirstOrDefaultAsync(ct);
@@ -134,6 +135,9 @@ public class ReservationService(AppDbContext db, IAuditLogService audit) : IRese
 
             // Rule 6: audit log, inside the same transaction
             audit.Add(userId, "Order", order.Id.ToString(), "Reserved upcoming supply", $"{order.OrderNumber}: {Fmt(qty)} {listing.Unit} of {listing.CropName} ({listing.ListingCode})");
+            notifications.Notify(listing.FarmerId, "HarvestReserved", "Part of your harvest was reserved",
+                $"{order.OrderNumber}: {Fmt(qty)} {listing.Unit} of {listing.CropName}. It is filled when you record the harvest.",
+                "/farmer/orders");
             await db.SaveChangesAsync(ct);
 
             await tx.CommitAsync(ct);

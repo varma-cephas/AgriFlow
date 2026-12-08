@@ -16,7 +16,7 @@ export function getDefaultRouteForUser(
 ): string {
   if (
     (role === 'Farmer' || role === 'Buyer') &&
-    (verificationStatus === 'Unverified' || verificationStatus === 'Pending')
+    (verificationStatus === 'Unverified' || verificationStatus === 'Pending' || verificationStatus === 'Rejected')
   ) {
     return '/pending';
   }

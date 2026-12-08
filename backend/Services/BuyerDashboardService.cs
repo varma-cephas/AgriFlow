@@ -107,7 +107,7 @@ public class BuyerDashboardService(AppDbContext db) : IBuyerDashboardService
         var reservable = db.Listings.AsNoTracking().Where(l =>
             l.Status == "Upcoming"
             && l.OpenForReservation
-            && l.Farmer.VerificationStatus == "Verified"
+            && l.Farmer.VerificationStatus == "Verified" && l.Farmer.User.IsActive
             && (l.EstimatedQty ?? 0) - l.ReservedQty > 0);
 
         var upcomingAvailable = await reservable.CountAsync(ct);

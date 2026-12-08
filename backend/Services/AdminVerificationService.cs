@@ -1,13 +1,14 @@
 using backend.Data;
 using backend.Data.Entities;
 using backend.Models.Admin;
+using backend.Models.Auth;
 using backend.Services.Interfaces;
 using Microsoft.EntityFrameworkCore;
 using System.Text.RegularExpressions;
 
 namespace backend.Services
 {
-    public partial class AdminVerificationService(AppDbContext db, IAuditLogService audit) : IAdminVerificationService
+    public partial class AdminVerificationService(AppDbContext db, IAuditLogService audit, INotificationService notifications) : IAdminVerificationService
     {
         private const int MaxReasonLength = 500;
         private const int MaxNoteLength = 500;
@@ -62,6 +63,12 @@ namespace backend.Services
                     b.VerifiedByUserId,
                     b.VerifiedAt,
                     b.RejectionReason,
+                    b.RejectionCount,
+                    Documents = db.VerificationDocuments
+                        .Where(d => d.BuyerBusinessId == b.Id)
+                        .OrderBy(d => d.Type)
+                        .Select(d => new VerificationDocumentDto(d.Id, d.Type, d.FileName, d.ContentType, d.SizeBytes, d.UploadedAt))
+                        .ToList(),
                     Contact = b.Users
                         .Where(u => u.Role == "Buyer")
                         .OrderBy(u => u.Id)
@@ -87,7 +94,9 @@ namespace backend.Services
                 r.RejectionReason,
                 new BusinessChecksDto(
                     RdbCodeRegex().IsMatch(r.RdbCompanyCode.Trim()),
-                    duplicateNames.Contains(r.Name.Trim().ToLower()))
+                    duplicateNames.Contains(r.Name.Trim().ToLower())),
+                r.RejectionCount,
+                r.Documents
             )).ToList();
 
             var counts = new BusinessStatusCountsDto(
@@ -109,7 +118,7 @@ namespace backend.Services
 
             return new(VerificationOutcome.Success, "OK",
                 new BusinessVerificationListResponse(
-                    normalized, counts, new BusinessStatsDto(verifiedThisMonth, rejectedLast90Days), items));
+                    AccountRules.MaxVerificationRejections, normalized, counts, new BusinessStatsDto(verifiedThisMonth, rejectedLast90Days), items));
         }
 
         public async Task<VerificationResult<VerificationDecisionResponse>> ApproveBusinessAsync(
@@ -130,6 +139,8 @@ namespace backend.Services
 
             audit.Add(adminUserId, "BuyerBusiness", business.Id.ToString(), "ApproveBusiness",
                 $"Approved business \"{business.Name}\" (RDB {business.RdbCompanyCode})");
+            await notifications.NotifyBusinessAsync(business.Id, "BusinessApproved", "Your business is verified",
+                $"{business.Name} can now order from the marketplace.", "/buyer/marketplace", ct);
 
             await db.SaveChangesAsync(ct);
 
@@ -158,15 +169,33 @@ namespace backend.Services
             business.RejectionReason = trimmedReason;
             business.VerifiedByUserId = adminUserId;
             business.VerifiedAt = DateTime.UtcNow;
+            business.RejectionCount++;
 
             audit.Add(adminUserId, "BuyerBusiness", business.Id.ToString(), "RejectBusiness",
-                $"Rejected business \"{business.Name}\" (RDB {business.RdbCompanyCode}). Reason: {trimmedReason}");
+                $"Rejected business \"{business.Name}\" (RDB {business.RdbCompanyCode}), "
+                + $"rejection {business.RejectionCount} of {AccountRules.MaxVerificationRejections}. Reason: {trimmedReason}");
+            await notifications.NotifyBusinessAsync(business.Id, "BusinessRejected", "Your business details were not approved",
+                $"Reason: {trimmedReason}. You can correct them and send them again.", "/pending", ct);
+
+            var banned = false;
+            if (business.RejectionCount >= AccountRules.MaxVerificationRejections)
+            {
+                var buyers = await db.Users
+                    .Where(u => u.BuyerBusinessId == business.Id && u.Role == "Buyer" && u.IsActive)
+                    .ToListAsync(ct);
+                foreach (var buyer in buyers)
+                    AccountRules.BanAfterRejections(buyer, audit, adminUserId);
+                banned = buyers.Count > 0;
+            }
 
             await db.SaveChangesAsync(ct);
 
-            return new(VerificationOutcome.Success, "Business rejected.",
+            var message = banned
+                ? $"Business rejected {AccountRules.MaxVerificationRejections} times. The account is now deactivated."
+                : "Business rejected.";
+            return new(VerificationOutcome.Success, message,
                 ToDecision(business.Id, business.VerificationStatus, business.VerifiedByUserId,
-                    business.VerifiedAt, business.RejectionReason, "Business rejected."));
+                    business.VerifiedAt, business.RejectionReason, message, banned));
         }
 
         // =================================================================
@@ -221,7 +250,25 @@ namespace backend.Services
                     new FarmChecksDto(
                         // Compares the keyed hash only – the real/encrypted ID never leaves the database.
                         db.FarmerProfiles.Any(o => o.UserId != f.UserId && o.NationalIdHash == f.NationalIdHash),
-                        db.FarmerProfiles.Any(o => o.UserId != f.UserId && o.LandUpi == f.LandUpi))
+                        db.FarmerProfiles.Any(o => o.UserId != f.UserId && o.LandUpi == f.LandUpi)),
+                    f.RejectionCount,
+                    db.VerificationDocuments
+                        .Where(d => d.FarmerUserId == f.UserId)
+                        .OrderBy(d => d.Type)
+                        .Select(d => new VerificationDocumentDto(d.Id, d.Type, d.FileName, d.ContentType, d.SizeBytes, d.UploadedAt))
+                        .ToList(),
+                    db.FarmVisitRequests
+                        .Where(v => v.FarmerId == f.UserId)
+                        .OrderByDescending(v => v.CreatedAt)
+                        .Select(v => new FarmVisitHistoryDto(
+                            v.Id,
+                            db.Users.Where(u => u.Id == v.AgentId).Select(u => u.FullName).FirstOrDefault() ?? "Unknown agent",
+                            v.VisitBy,
+                            v.Status,
+                            v.Note,
+                            v.CreatedAt,
+                            v.CompletedAt))
+                        .ToList()
                 ))
                 .ToListAsync(ct);
 
@@ -255,7 +302,7 @@ namespace backend.Services
             var stats = new FarmStatsDto(verifiedTotal, verifiedByAgents, rejectedLast90Days, visitsDueThisWeek);
 
             return new(VerificationOutcome.Success, "OK",
-                new FarmVerificationListResponse(normalized, counts, openVisitRequestsTotal, stats, items));
+                new FarmVerificationListResponse(AccountRules.MaxVerificationRejections, normalized, counts, openVisitRequestsTotal, stats, items));
         }
 
         public async Task<VerificationResult<VerificationDecisionResponse>> ApproveFarmAsync(
@@ -276,6 +323,8 @@ namespace backend.Services
 
             audit.Add(adminUserId, "FarmerProfile", farm.UserId.ToString(), "ApproveFarm",
                 $"Approved farm \"{farm.FarmName}\" of {farm.User.FullName}");
+            notifications.Notify(farm.UserId, "FarmApproved", "Your farm is verified",
+                $"{farm.FarmName} can now list produce.", "/farmer/dashboard");
 
             await db.SaveChangesAsync(ct);
 
@@ -304,15 +353,26 @@ namespace backend.Services
             farm.RejectionReason = trimmedReason;
             farm.VerifiedByUserId = adminUserId;
             farm.VerifiedAt = DateTime.UtcNow;
+            farm.RejectionCount++;
 
             audit.Add(adminUserId, "FarmerProfile", farm.UserId.ToString(), "RejectFarm",
-                $"Rejected farm \"{farm.FarmName}\" of {farm.User.FullName}. Reason: {trimmedReason}");
+                $"Rejected farm \"{farm.FarmName}\" of {farm.User.FullName}, "
+                + $"rejection {farm.RejectionCount} of {AccountRules.MaxVerificationRejections}. Reason: {trimmedReason}");
+            notifications.Notify(farm.UserId, "FarmRejected", "Your farm details were not approved",
+                $"Reason: {trimmedReason}. You can correct them and send them again.", "/pending");
+
+            var banned = farm.RejectionCount >= AccountRules.MaxVerificationRejections && farm.User.IsActive;
+            if (banned)
+                AccountRules.BanAfterRejections(farm.User, audit, adminUserId);
 
             await db.SaveChangesAsync(ct);
 
-            return new(VerificationOutcome.Success, "Farm rejected.",
+            var message = banned
+                ? $"Farm rejected {AccountRules.MaxVerificationRejections} times. The account is now deactivated."
+                : "Farm rejected.";
+            return new(VerificationOutcome.Success, message,
                 ToDecision(farm.UserId, farm.VerificationStatus, farm.VerifiedByUserId,
-                    farm.VerifiedAt, farm.RejectionReason, "Farm rejected."));
+                    farm.VerifiedAt, farm.RejectionReason, message, banned));
         }
 
         public Task<List<AgentOptionDto>> GetActiveAgentsAsync(CancellationToken ct = default) =>
@@ -375,6 +435,10 @@ namespace backend.Services
 
             audit.Add(adminUserId, "FarmVisitRequest", visit.Id.ToString(), "RequestFarmVisit",
                 $"Asked agent {agent.FullName} to visit \"{farm.FarmName}\" of {farm.User.FullName} by {visit.VisitBy:yyyy-MM-dd}");
+            notifications.Notify(agent.Id, "FarmVisitRequested", $"Visit {farm.FarmName} by {visit.VisitBy:dd MMM}",
+                $"{farm.User.FullName}, {farm.District}. {note}", "/agent/farm-visits");
+            notifications.Notify(farm.UserId, "FarmVisitScheduled", "An agent will visit your farm",
+                $"{agent.FullName} will visit {farm.FarmName} by {visit.VisitBy:dd MMM} to check your details.", "/pending");
 
             await db.SaveChangesAsync(ct);
             await tx.CommitAsync(ct);
@@ -424,7 +488,8 @@ namespace backend.Services
         }
 
         private static VerificationDecisionResponse ToDecision(
-            int id, string status, int? verifiedBy, DateTime? verifiedAt, string? reason, string message) =>
-            new(id, status, verifiedBy, verifiedAt, reason, message);
+            int id, string status, int? verifiedBy, DateTime? verifiedAt, string? reason, string message,
+            bool accountBanned = false) =>
+            new(id, status, verifiedBy, verifiedAt, reason, message, accountBanned);
     }
 }

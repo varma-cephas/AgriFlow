@@ -1,20 +1,22 @@
 import React from 'react';
-import { CircleCheck, Download, X } from 'lucide-react';
-import type { PayInvoiceResult } from '../../types/invoice';
+import { Clock, X } from 'lucide-react';
+import type { Payment } from '../../types/invoice';
+import { PAYMENT_METHOD_LABELS } from '../../types/invoice';
+import { formatRwf } from './orderFormat';
 
-// B6.2 – "Payment recorded" pop-up shown after a simulated payment.
+// B6.2 – shown after the buyer reports a payment. It waits for an admin to confirm it.
 
 interface PaymentRecordedModalProps {
-  result: PayInvoiceResult;
+  payment: Payment;
+  invoiceNumber: string;
   farmName: string;
-  onDownloadReceipt: () => void;
   onClose: () => void;
 }
 
 export const PaymentRecordedModal: React.FC<PaymentRecordedModalProps> = ({
-  result,
+  payment,
+  invoiceNumber,
   farmName,
-  onDownloadReceipt,
   onClose,
 }) => (
   <div className="fixed inset-0 z-50 flex items-center justify-center bg-[#0F3323]/50 p-4">
@@ -34,31 +36,25 @@ export const PaymentRecordedModal: React.FC<PaymentRecordedModalProps> = ({
       </button>
 
       <div className="flex items-start gap-4 pr-8">
-        <div className="w-11 h-11 rounded-full bg-[#E3F1E7] text-[#1E6B45] flex items-center justify-center shrink-0">
-          <CircleCheck className="w-5 h-5" />
+        <div className="w-11 h-11 rounded-full bg-[#FFF4DD] text-[#9A6A00] flex items-center justify-center shrink-0">
+          <Clock className="w-5 h-5" />
         </div>
         <div>
           <h3 id="payment-recorded-title" className="text-xl font-bold text-[#1B2B22]">
-            Payment recorded
+            Payment sent for confirmation
           </h3>
           <p className="mt-1.5 text-sm text-[#637169] leading-relaxed">
-            {result.invoiceNumber} is now marked as paid. {farmName} can see the payment on their invoices, and a
-            receipt has been added to the invoice.
+            AgriFlow will check your {PAYMENT_METHOD_LABELS[payment.method].toLowerCase()} payment of{' '}
+            {formatRwf(payment.amount)} for {invoiceNumber}. {farmName} has been told. You will get a notification and
+            a receipt once it is confirmed.
           </p>
           <p className="mt-2 text-xs text-[#637169]">
-            Reference <span className="font-semibold text-[#1B2B22]">{result.paymentReference}</span>
+            Reference <span className="font-semibold text-[#1B2B22]">{payment.reference}</span>
           </p>
         </div>
       </div>
 
-      <div className="mt-6 flex justify-end gap-2.5">
-        <button
-          type="button"
-          onClick={onDownloadReceipt}
-          className="inline-flex items-center gap-2 rounded-[10px] border border-[#DDE5DE] bg-white px-4 py-2.5 text-sm font-semibold text-[#1B2B22] hover:bg-[#F5F8F5] transition cursor-pointer"
-        >
-          <Download className="w-4 h-4" /> Download receipt
-        </button>
+      <div className="mt-6 flex justify-end">
         <button
           type="button"
           onClick={onClose}

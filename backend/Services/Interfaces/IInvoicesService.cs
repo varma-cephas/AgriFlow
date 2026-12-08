@@ -13,7 +13,7 @@ namespace backend.Services.Interfaces
         Task<InvoicesResult<InvoiceDetailsDto>> GetInvoiceDetailsAsync(
             int userId, string role, int invoiceId, CancellationToken ct = default);
 
-        Task<InvoicesResult<PayInvoiceResultDto>> PayInvoiceAsync(
+        Task<InvoicesResult<PaymentDto>> PayInvoiceAsync(
             int buyerUserId, int invoiceId, PayInvoiceRequest? req, CancellationToken ct = default);
     }
 }

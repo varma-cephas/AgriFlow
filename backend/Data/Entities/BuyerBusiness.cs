@@ -36,6 +36,9 @@ namespace backend.Data.Entities
         [MaxLength(500)]
         public string? RejectionReason { get; set; }
 
+        // Times verification was rejected; AccountRules.MaxVerificationRejections bans the account
+        public int RejectionCount { get; set; }
+
         public DateTime CreatedAt { get; set; } = DateTime.UtcNow;
 
         public ICollection<AppUser> Users { get; set; } = [];

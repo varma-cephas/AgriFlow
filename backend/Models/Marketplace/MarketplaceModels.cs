@@ -25,7 +25,9 @@ public record MarketplaceListingDto(
     string Unit,
     decimal MinOrderQty,
     decimal AvailableQty,     // Available: stock now. Upcoming: estimated qty still unreserved
-    DateOnly HarvestDate);    // Available: date harvested. Upcoming: expected harvest date
+    DateOnly HarvestDate,     // Available: date harvested. Upcoming: expected harvest date
+    decimal? RatingAverage = null,   // null until the farm has RatingRules.MinRatingsToShow ratings
+    int RatingCount = 0);
 
 public record MarketplaceTabCounts(int All, int Available, int Upcoming);
 

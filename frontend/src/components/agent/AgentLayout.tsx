@@ -1,5 +1,5 @@
 import React, { useEffect, useState } from 'react';
-import { NavLink, useLocation, useNavigate } from 'react-router-dom';
+import { Link, NavLink, useLocation, useNavigate } from 'react-router-dom';
 import {
   Sprout,
   Home,
@@ -8,20 +8,21 @@ import {
   UserPlus,
   Store,
   Search,
-  Bell,
   LogOut,
+  Settings,
   FileText
 } from 'lucide-react';
 import { useAuth } from '../../context/AuthContext';
 import { agentApi } from '../../api/agentApi';
+import { NotificationBell } from '../NotificationBell';
 
 interface AgentLayoutProps {
   breadcrumb?: string;
   roleTitle?: string;
-  hasNotifications?: boolean;
   pendingVisitsCount?: number;
   searchQuery?: string;
   onSearchChange?: (value: string) => void;
+  // Kept so pages can still pass it; nothing in the sidebar is "coming soon" any more
   onComingSoon?: (featureLabel: string) => void;
   children: React.ReactNode;
 }
@@ -36,11 +37,9 @@ function getInitials(name: string): string {
 export const AgentLayout: React.FC<AgentLayoutProps> = ({
   breadcrumb = 'Overview',
   roleTitle,
-  hasNotifications = false,
   pendingVisitsCount,
   searchQuery = '',
   onSearchChange,
-  onComingSoon,
   children,
 }) => {
   const navigate = useNavigate();
@@ -92,14 +91,6 @@ export const AgentLayout: React.FC<AgentLayoutProps> = ({
       document.getElementById('my-farmers-section')?.scrollIntoView({ behavior: 'smooth' });
     } else {
       navigate('/agent/dashboard#my-farmers-section');
-    }
-  };
-
-  const handleBellClick = () => {
-    if (isOnDashboard) {
-      document.getElementById('attention-section')?.scrollIntoView({ behavior: 'smooth' });
-    } else {
-      navigate('/agent/dashboard#attention-section');
     }
   };
 
@@ -184,14 +175,19 @@ export const AgentLayout: React.FC<AgentLayoutProps> = ({
                 <span>Register farmer</span>
               </NavLink>
 
-              <button
-                type="button"
-                onClick={() => onComingSoon?.('Produce marketplace')}
-                className="w-full flex items-center gap-3 px-3 py-2.5 rounded-lg text-xs font-medium text-emerald-100/75 hover:bg-white/6 hover:text-white transition cursor-pointer"
+              <NavLink
+                to="/agent/marketplace"
+                className={({ isActive }) =>
+                  `flex items-center gap-3 px-3 py-2.5 rounded-lg text-xs font-medium transition ${
+                    isActive
+                      ? 'bg-white/12 text-white font-semibold'
+                      : 'text-emerald-100/75 hover:bg-white/6 hover:text-white'
+                  }`
+                }
               >
                 <Store className="w-4 h-4 shrink-0" />
                 <span>Marketplace</span>
-              </button>
+              </NavLink>
 
               <NavLink
                 to="/agent/audit-log"
@@ -223,14 +219,24 @@ export const AgentLayout: React.FC<AgentLayoutProps> = ({
               </div>
             </div>
 
-            <button
-              type="button"
-              onClick={handleLogout}
-              title="Sign out"
-              className="p-1.5 rounded-lg text-emerald-200/70 hover:text-white hover:bg-white/10 transition cursor-pointer shrink-0"
-            >
-              <LogOut className="w-4 h-4" />
-            </button>
+            <div className="flex items-center shrink-0">
+              <Link
+                to="/agent/account"
+                title="Account settings"
+                aria-label="Account settings"
+                className="p-1.5 rounded-lg text-emerald-200/70 hover:text-white hover:bg-white/10 transition"
+              >
+                <Settings className="w-4 h-4" />
+              </Link>
+              <button
+                type="button"
+                onClick={handleLogout}
+                title="Sign out"
+                className="p-1.5 rounded-lg text-emerald-200/70 hover:text-white hover:bg-white/10 transition cursor-pointer"
+              >
+                <LogOut className="w-4 h-4" />
+              </button>
+            </div>
           </div>
         </div>
       </aside>
@@ -257,17 +263,7 @@ export const AgentLayout: React.FC<AgentLayoutProps> = ({
               />
             </div>
 
-            <button
-              type="button"
-              onClick={handleBellClick}
-              aria-label="Needs your attention"
-              className="relative w-8 h-8 rounded-lg border border-slate-200 bg-white flex items-center justify-center text-slate-600 hover:bg-slate-50 transition cursor-pointer"
-            >
-              <Bell className="w-4 h-4" />
-              {hasNotifications && (
-                <span className="absolute top-1.5 right-1.5 w-1.5 h-1.5 rounded-full bg-red-500" />
-              )}
-            </button>
+            <NotificationBell buttonClassName="relative w-8 h-8 rounded-lg border border-slate-200 bg-white flex items-center justify-center text-slate-600 hover:bg-slate-50 transition cursor-pointer" />
 
             <span className="text-xs text-slate-500 hidden md:inline">{formattedDate}</span>
           </div>

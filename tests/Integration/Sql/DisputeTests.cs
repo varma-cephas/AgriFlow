@@ -155,7 +155,7 @@ namespace tests.Integration.Sql
             int invoiceId;
             await using (var db = fx.CreateDbContext())
                 invoiceId = await db.Invoices.Where(i => i.OrderId == order.OrderId).Select(i => i.Id).SingleAsync();
-            await FarmScenario.ExpectAsync(await buyer.PostAsJsonAsync($"/api/invoices/{invoiceId}/pay", new PayInvoiceRequest { PaymentMethod = "MTN Mobile Money" }), HttpStatusCode.OK);
+            await OrderScenario.PayAndConfirmAsync(buyer, admin, invoiceId);
 
             var response = await OrderScenario.ResolveDisputeAsync(admin, disputeId, "FarmSide");
 

@@ -33,7 +33,8 @@ namespace tests.Integration
                     PasswordHash = BCrypt.Net.BCrypt.HashPassword("TempPass123!"),
                     Role = "Agent",
                     IsActive = true,
-                    IsMfaEnabled = false
+                    IsMfaEnabled = false,
+                    MustChangePassword = true   // set by the admin "Create user" flow
                 });
                 await db.SaveChangesAsync();
             }

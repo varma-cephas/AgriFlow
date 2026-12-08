@@ -12,6 +12,9 @@ export interface MarketplaceListing {
   minOrderQty: number;
   availableQty: number;
   harvestDate: string;
+  // null until the farm has enough ratings to show
+  ratingAverage?: number | null;
+  ratingCount?: number;
 }
 
 export interface MarketplaceResponse {

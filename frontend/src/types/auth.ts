@@ -17,6 +17,7 @@ export interface RegisterFarmerRequest {
   email: string;
   phone: string;
   password: string;
+  acceptPrivacyPolicy: boolean;
   farmName: string;
   nationalId: string;
   landUpi: string;
@@ -37,12 +38,43 @@ export interface RegisterBuyerRequest {
   email: string;
   phone: string;
   password: string;
+  acceptPrivacyPolicy: boolean;
   jobTitle?: string | null;
   businessName: string;
   businessType: BusinessType;
   rdbCompanyCode: string;
   address: string;
   city: string;
+}
+
+// Corrected details sent after a rejection
+export interface ResubmitFarmRequest {
+  farmName: string;
+  /** Leave empty to keep the National ID already on file. */
+  nationalId?: string | null;
+  landUpi: string;
+  province: string;
+  district: string;
+  sector: string;
+  cell: string;
+  village: string;
+  mainCrops: string;
+  farmSizeHa?: number | null;
+}
+
+export interface ResubmitBusinessRequest {
+  businessName: string;
+  businessType: BusinessType;
+  rdbCompanyCode: string;
+  address: string;
+  city: string;
+}
+
+export interface ResubmitVerificationResponse {
+  verificationStatus: VerificationStatus;
+  rejectionCount: number;
+  maxRejections: number;
+  message: string;
 }
 
 export interface LoginRequest {
@@ -98,6 +130,8 @@ export interface UserProfileResponse {
   isMfaEnabled: boolean;
   jobTitle?: string | null;
   verificationStatus: VerificationStatus;
+  // True until the user accepts the current privacy notice (asked once after sign-in)
+  privacyAcceptanceNeeded?: boolean;
   farmerProfile?: {
     farmName: string;
     landUpi: string;
@@ -110,6 +144,9 @@ export interface UserProfileResponse {
     farmSizeHa?: number | null;
     verificationStatus: VerificationStatus;
     rejectionReason?: string | null;
+    rejectionCount: number;
+    maxRejections: number;
+    preferredLanguage?: string | null;
   } | null;
   buyerBusiness?: {
     id: number;
@@ -120,5 +157,7 @@ export interface UserProfileResponse {
     address: string;
     verificationStatus: VerificationStatus;
     rejectionReason?: string | null;
+    rejectionCount: number;
+    maxRejections: number;
   } | null;
 }

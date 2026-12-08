@@ -10,6 +10,7 @@ import type { RecordPlantingPayload, RecordPlantingResult } from '../../api/plan
 import { useAuth } from '../../context/AuthContext';
 import { toTonnes, unitName } from '../../utils/units';
 import { Modal } from './farmerUi';
+import { useT } from '../../i18n/LanguageContext';
 
 const draftKey = 'agriflow-planting-draft';
 const lowStockLimit = 10;
@@ -31,16 +32,17 @@ function readDraft(): PlantingDraft {
 
 const formatQty = (value: number) => new Intl.NumberFormat('en-RW', { maximumFractionDigits: 2 }).format(value);
 const formatRwf = (value: number) => new Intl.NumberFormat('en-RW', { maximumFractionDigits: 0 }).format(value);
-const dateAfter = (date: string, days: number) => {
+const dateAfter = (date: string, days: number, locale = 'en-GB') => {
   if (!date) return '';
   const result = new Date(`${date}T00:00:00`);
   result.setDate(result.getDate() + days);
-  return result.toLocaleDateString('en-GB', { day: '2-digit', month: 'short', year: 'numeric' });
+  return result.toLocaleDateString(locale, { day: '2-digit', month: 'short', year: 'numeric' });
 };
 
 export function RecordPlantingPage() {
   const { user, profile } = useAuth();
   const navigate = useNavigate();
+  const { t, locale } = useT();
   const [draft, setDraft] = useState<PlantingDraft>(readDraft);
   const [stocks, setStocks] = useState<SeedStockItem[]>([]);
   const [loading, setLoading] = useState(true);
@@ -60,7 +62,7 @@ export function RecordPlantingPage() {
   const expectedYield = Number(draft.expectedYield);
   const estimatedYield = Number.isFinite(expectedYield) && expectedYield > 0 ? expectedYield : 0;
   const yieldTonnes = estimatedYield > 0 ? toTonnes(draft.unit, estimatedYield) : null;
-  const expectedDate = seed ? dateAfter(draft.plantingDate, seed.maturityDays) : '';
+  const expectedDate = seed ? dateAfter(draft.plantingDate, seed.maturityDays, locale) : '';
   const price = Number(draft.price);
   const minimum = Number(draft.minimum);
   const unitOne = unitName(draft.unit, 1);
@@ -68,12 +70,13 @@ export function RecordPlantingPage() {
   const isTonneUnit = /^(t|tonnes?)$/i.test(draft.unit);
 
   useEffect(() => {
-    try { sessionStorage.setItem(draftKey, JSON.stringify(draft)); } catch { setError('Your browser could not save the planting form. Keep this page open while you review seed stock.'); }
+    try { sessionStorage.setItem(draftKey, JSON.stringify(draft)); } catch { setError(t('record.draftFailed')); }
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- save on draft changes only
   }, [draft]);
 
   useEffect(() => {
     const controller = new AbortController();
-    if (!user?.userId) { setLoadError('Your account could not be identified. Please sign in again.'); setLoading(false); return; }
+    if (!user?.userId) { setLoadError(t('common.signInAgain')); setLoading(false); return; }
     listSeedStock(controller.signal).then(result => {
       if (controller.signal.aborted) return;
       setStocks(result);
@@ -82,7 +85,7 @@ export function RecordPlantingPage() {
       if (!draft.seedStockId && result.length) setDraft(current => ({ ...current, seedStockId: String(result[0].id) }));
     }).catch(failure => {
       if (controller.signal.aborted) return;
-      setLoadError(isAxiosError<{ message?: string }>(failure) ? failure.response?.data?.message ?? 'Unable to load seed stock.' : 'Unable to load seed stock.');
+      setLoadError(isAxiosError<{ message?: string }>(failure) ? failure.response?.data?.message ?? t('record.loadSeedFailed') : t('record.loadSeedFailed'));
       setLoading(false);
     });
     return () => controller.abort();
@@ -94,17 +97,17 @@ export function RecordPlantingPage() {
 
   async function submit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
-    if (!user?.userId || !seed) { setError('Choose a seed stock item before recording planting.'); return; }
+    if (!user?.userId || !seed) { setError(t('record.chooseSeed')); return; }
     if (!hasQuantity || !draft.plantingDate || price <= 0 || minimum <= 0) {
-      setError('Enter a planting quantity, date, price and minimum order greater than zero.');
+      setError(t('record.fillRequired'));
       return;
     }
     if (estimatedYield <= 0) {
-      setError('Enter an estimated yield greater than zero.');
+      setError(t('record.yieldRequired'));
       return;
     }
     if (draft.plantingDate > kigaliToday()) {
-      setError("Planting date can't be in the future.");
+      setError(t('record.futureDate'));
       return;
     }
     const payload: RecordPlantingPayload = {
@@ -130,70 +133,70 @@ export function RecordPlantingPage() {
     } catch (failure) {
       if (isAxiosError<{ code?: string; message?: string; availableQuantity?: number; requestedQuantity?: number }>(failure) && failure.response?.status === 409 && failure.response.data?.code === 'INSUFFICIENT_SEED') {
         setInsufficient({
-          message: failure.response.data.message ?? `Not enough ${seed.cropName} · ${seed.variety} seed`,
+          message: failure.response.data.message ?? t('record.notEnoughSeed', { name: `${seed.cropName} · ${seed.variety}` }),
           available: failure.response.data.availableQuantity ?? seed.quantity,
           requested: failure.response.data.requestedQuantity ?? quantity,
           item: seed,
         });
       } else {
-        setError(isAxiosError<{ message?: string }>(failure) ? failure.response?.data?.message ?? 'Unable to record planting.' : 'Unable to record planting.');
+        setError(isAxiosError<{ message?: string }>(failure) ? failure.response?.data?.message ?? t('record.saveFailed') : t('record.saveFailed'));
       }
       setSaving(false);
     }
   }
 
-  let quantityHelp = 'Must be greater than zero and no more than the seed in stock.';
+  let quantityHelp = t('record.qtyHelp');
   let quantityTone = 'text-[#526458]';
   if (seed && remaining !== null) {
     if (remaining < 0) {
-      quantityHelp = `Only ${formatQty(seed.quantity)} ${seed.unit} in stock.`;
+      quantityHelp = t('record.qtyOnly', { qty: formatQty(seed.quantity), unit: seed.unit });
       quantityTone = 'text-[#b3392f]';
     } else if (remaining <= lowStockLimit) {
-      quantityHelp = `${formatQty(remaining)} ${seed.unit} will be left after planting (below the ${lowStockLimit} ${seed.unit} alert)`;
+      quantityHelp = t('record.qtyLow', { qty: formatQty(remaining), unit: seed.unit, limit: lowStockLimit });
       quantityTone = 'text-[#9a6b12]';
     } else {
-      quantityHelp = `${formatQty(remaining)} ${seed.unit} will be left after planting.`;
+      quantityHelp = t('record.qtyLeft', { qty: formatQty(remaining), unit: seed.unit });
     }
   }
 
-  const listingState = !verified ? 'Hidden until verified' : draft.open ? 'Open' : 'Closed';
+  const listingState = t(!verified ? 'record.listing.hidden' : draft.open ? 'record.listing.open' : 'record.listing.closed');
   const disabled = saving || loading;
 
   return <section className="space-y-6" aria-labelledby="record-planting-title">
     <header className="flex items-start gap-4">
       <span className="grid size-12 shrink-0 place-items-center rounded-xl bg-[#e4f0e7] text-[#174b31]" aria-hidden="true"><Sprout size={24} /></span>
       <div>
-        <h1 id="record-planting-title" className="text-3xl font-bold tracking-tight text-[#163a28]">Record planting</h1>
-        <p className="mt-1 text-sm text-[#526458]">Seed is deducted from stock and an upcoming listing is created for buyers to reserve.</p>
+        <h1 id="record-planting-title" className="text-3xl font-bold tracking-tight text-[#163a28]">{t('record.title')}</h1>
+        <p className="mt-1 text-sm text-[#526458]">{t('record.subtitle')}</p>
       </div>
     </header>
-    {loadError && <p role="alert" className="rounded-xl border border-[#e4b7b2] bg-[#fbeeed] p-3 text-sm text-[#8b2822]">{loadError} <Link to="/farmer/seed-stock" className="font-semibold underline">Open seed stock</Link></p>}
-    {!loading && !loadError && stocks.length === 0 && <p role="status" className="rounded-xl border border-[#e4c47f] bg-[#fef6e7] p-3 text-sm text-[#624a14]">You need seed stock before recording a planting batch. <Link to="/farmer/seed-stock" className="font-semibold underline">Add seed stock</Link>.</p>}
+    {loadError && <p role="alert" className="rounded-xl border border-[#e4b7b2] bg-[#fbeeed] p-3 text-sm text-[#8b2822]">{loadError} <Link to="/farmer/seed-stock" className="font-semibold underline">{t('record.openSeed')}</Link></p>}
+    {!loading && !loadError && stocks.length === 0 && <p role="status" className="rounded-xl border border-[#e4c47f] bg-[#fef6e7] p-3 text-sm text-[#624a14]">{t('record.needSeed')} <Link to="/farmer/seed-stock" className="font-semibold underline">{t('record.addSeed')}</Link>.</p>}
     {error && <p role="alert" className="rounded-xl border border-[#e4b7b2] bg-[#fbeeed] p-3 text-sm text-[#8b2822]">{error}</p>}
 
     <div className="grid items-start gap-6 xl:grid-cols-[minmax(0,1.5fr)_minmax(20rem,0.85fr)]">
       <form onSubmit={submit} className="space-y-6">
-        <Card title="Planting details" subtitle="What you planted, where and when.">
+        <Card title={t('record.details')} subtitle={t('record.detailsText')}>
           <fieldset disabled={disabled} className="grid gap-x-4 gap-y-4 sm:grid-cols-2">
-            <Field id="planting-seed" label="Seed stock" required className="sm:col-span-2">
+            <Field id="planting-seed" label={t('record.seed')} required className="sm:col-span-2">
               <select id="planting-seed" value={draft.seedStockId} required aria-required="true" aria-invalid={!draft.seedStockId} onChange={event => update('seedStockId', event.target.value)} className={inputClass}>
-                <option value="">Select seed stock</option>
-                {stocks.map(item => <option key={item.id} value={item.id}>{item.cropName} · {item.variety} — {formatQty(item.quantity)} {item.unit} in stock</option>)}
+                <option value="">{t('record.selectSeed')}</option>
+                {stocks.map(item => <option key={item.id} value={item.id}>{item.cropName} · {item.variety} — {t('record.inStock', { qty: formatQty(item.quantity), unit: item.unit })}</option>)}
               </select>
             </Field>
-            <Field id="planting-quantity" label="Quantity planted" required help={quantityHelp} helpClass={quantityTone}>
+            <Field id="planting-quantity" label={t('record.quantity')} required help={quantityHelp} helpClass={quantityTone}>
               <Affix suffix={seed?.unit}>
                 <input ref={quantityRef} id="planting-quantity" type="number" min="0.01" step="0.01" value={draft.quantity} required aria-required="true" aria-describedby="planting-quantity-help"
                   aria-invalid={draft.quantity !== '' && (!hasQuantity || (remaining !== null && remaining < 0))} onChange={event => update('quantity', event.target.value)} className={`${inputClass} pr-12`} />
               </Affix>
             </Field>
-            <Field id="planting-date" label="Planting date" required>
+            <Field id="planting-date" label={t('record.date')} required>
               <input id="planting-date" type="date" value={draft.plantingDate} max={kigaliToday()} required aria-required="true" onChange={event => update('plantingDate', event.target.value)} className={inputClass} />
             </Field>
-            <Field id="planting-field" label="Field">
-              <input id="planting-field" value={draft.field} maxLength={60} onChange={event => update('field', event.target.value)} className={inputClass} placeholder="e.g. North field" />
+            <Field id="planting-field" label={t('record.field')}>
+              <input id="planting-field" value={draft.field} maxLength={60} onChange={event => update('field', event.target.value)} className={inputClass} placeholder={t('record.fieldPlaceholder')} />
             </Field>
-            <Field id="planting-area" label="Area">
+            <Field id="planting-area" label={t('record.area')}>
               <Affix suffix="ha">
                 <input id="planting-area" type="number" min="0.01" step="0.01" value={draft.area} onChange={event => update('area', event.target.value)} className={`${inputClass} pr-12`} />
               </Affix>
@@ -201,35 +204,35 @@ export function RecordPlantingPage() {
           </fieldset>
         </Card>
 
-        <Card title="Listing terms for buyers" subtitle="Buyers can reserve this harvest as soon as you save.">
+        <Card title={t('record.terms')} subtitle={t('record.termsText')}>
           <fieldset disabled={disabled} className="grid gap-x-4 gap-y-4 sm:grid-cols-2">
-            <Field id="planting-unit" label="Selling unit" required>
+            <Field id="planting-unit" label={t('record.unit')} required>
               <select id="planting-unit" value={draft.unit} required aria-required="true" onChange={event => update('unit', event.target.value)} className={inputClass}>
                 {sellingUnits.map(unit => <option key={unit}>{unit}</option>)}
               </select>
             </Field>
-            <Field id="planting-grade" label="Grade" required>
+            <Field id="planting-grade" label={t('record.grade')} required>
               <select id="planting-grade" value={draft.grade} required aria-required="true" onChange={event => update('grade', event.target.value)} className={inputClass}>
-                {['A', 'B', 'C'].map(grade => <option key={grade} value={grade}>Grade {grade}</option>)}
+                {['A', 'B', 'C'].map(grade => <option key={grade} value={grade}>{t('record.gradeOption', { grade })}</option>)}
               </select>
             </Field>
-            <Field id="planting-price" label={`Price per ${unitOne}`} required>
+            <Field id="planting-price" label={t('record.price', { unit: unitOne })} required>
               <Affix prefix="RWF">
                 <input id="planting-price" type="number" min="0.01" step="0.01" value={draft.price} required aria-required="true" aria-invalid={draft.price !== '' && price <= 0}
                   onChange={event => update('price', event.target.value)} className={`${inputClass} pl-13`} />
               </Affix>
             </Field>
-            <Field id="planting-minimum" label="Minimum order" required>
+            <Field id="planting-minimum" label={t('record.minimum')} required>
               <Affix suffix={unitMany}>
                 <input id="planting-minimum" type="number" min="0.01" step="0.01" value={draft.minimum} required aria-required="true" aria-invalid={draft.minimum !== '' && minimum <= 0}
                   onChange={event => update('minimum', event.target.value)} className={`${inputClass} pr-20`} />
               </Affix>
             </Field>
-            <Field id="planting-expected-yield" label="Estimated yield" required className="sm:col-span-2"
-              help={`How much you expect to harvest, in ${unitMany}. Buyers can reserve against this amount. You enter the actual yield at harvest.`}>
+            <Field id="planting-expected-yield" label={t('record.yield')} required className="sm:col-span-2"
+              help={t('record.yieldHelp', { unit: unitMany })}>
               <Affix suffix={unitMany}>
                 <input id="planting-expected-yield" type="number" min="0.01" step="0.01" value={draft.expectedYield} required aria-required="true" aria-describedby="planting-expected-yield-help"
-                  aria-invalid={draft.expectedYield !== '' && estimatedYield <= 0} onChange={event => update('expectedYield', event.target.value)} className={`${inputClass} pr-20`} placeholder="e.g. 120" />
+                  aria-invalid={draft.expectedYield !== '' && estimatedYield <= 0} onChange={event => update('expectedYield', event.target.value)} className={`${inputClass} pr-20`} placeholder={t('record.yieldPlaceholder')} />
               </Affix>
             </Field>
             <div className="flex items-start gap-3 sm:col-span-2">
@@ -238,51 +241,51 @@ export function RecordPlantingPage() {
                 <span className={`inline-block size-5 rounded-full bg-white shadow transition-transform ${draft.open ? 'translate-x-5' : 'translate-x-0.5'}`} />
               </button>
               <label htmlFor="planting-open-reservations" className="cursor-pointer">
-                <span className="block text-sm font-semibold text-[#163a28]">Open for reservations now</span>
-                <span id="planting-open-help" className="block text-xs text-[#526458]">Turn off to keep this listing hidden until harvest.</span>
+                <span className="block text-sm font-semibold text-[#163a28]">{t('record.openNow')}</span>
+                <span id="planting-open-help" className="block text-xs text-[#526458]">{t('record.openHelp')}</span>
               </label>
             </div>
           </fieldset>
         </Card>
 
         <div className="flex flex-wrap justify-end gap-3">
-          <Link to="/farmer/planting-batches" className="inline-flex min-h-11 items-center rounded-[10px] border border-[#e2e8f0] bg-white px-5 text-sm font-semibold text-[#163a28] hover:bg-[#f5f8f5]">Cancel</Link>
+          <Link to="/farmer/planting-batches" className="inline-flex min-h-11 items-center rounded-[10px] border border-[#e2e8f0] bg-white px-5 text-sm font-semibold text-[#163a28] hover:bg-[#f5f8f5]">{t('common.cancel')}</Link>
           <button type="submit" disabled={saving || loading || !seed} className="inline-flex min-h-11 items-center gap-2 rounded-[10px] bg-[#1b5e3a] px-5 text-sm font-semibold text-white hover:bg-[#174b31] disabled:cursor-not-allowed disabled:opacity-50">
-            <Check size={17} aria-hidden="true" />{saving ? 'Saving…' : 'Save planting'}
+            <Check size={17} aria-hidden="true" />{saving ? t('common.saving') : t('record.save')}
           </button>
         </div>
       </form>
 
-      <aside className="space-y-5 xl:sticky xl:top-5" aria-label="Planting summary">
-        <Card title="Summary">
+      <aside className="space-y-5 xl:sticky xl:top-5" aria-label={t('record.summaryLabel')}>
+        <Card title={t('record.summary')}>
           <dl className="divide-y divide-[#e2e8f0] text-sm">
-            <SummaryRow label="Crop maturity" value={seed ? `${seed.maturityDays} days` : '—'} />
-            <SummaryRow label="Expected harvest" value={expectedDate || '—'} />
-            <SummaryRow label="Seed left after planting" value={remaining === null || !seed ? '—'
+            <SummaryRow label={t('record.maturity')} value={seed ? t('record.days', { count: seed.maturityDays }) : '—'} />
+            <SummaryRow label={t('record.expectedHarvest')} value={expectedDate || '—'} />
+            <SummaryRow label={t('record.seedLeft')} value={remaining === null || !seed ? '—'
               : <span className={`inline-flex items-center gap-1.5 rounded-full px-2.5 py-0.5 text-xs font-semibold ${remaining < 0 ? 'bg-[#fbe6e3] text-[#b3392f]' : remaining <= lowStockLimit ? 'bg-[#fcf0d3] text-[#775000]' : 'bg-[#e0f0e6] text-[#175c3e]'}`}>
                 <span className="size-1.5 rounded-full bg-current" aria-hidden="true" />{formatQty(remaining)} {seed.unit}
               </span>} />
-            <SummaryRow label="New batch" value={<span className="font-normal text-[#526458]">Assigned when saved</span>} />
-            <SummaryRow label="Upcoming listing" value={listingState} />
+            <SummaryRow label={t('record.newBatch')} value={<span className="font-normal text-[#526458]">{t('record.assigned')}</span>} />
+            <SummaryRow label={t('record.upcomingListing')} value={listingState} />
           </dl>
         </Card>
 
-        <Card title="Buyers will see" subtitle="Preview of the marketplace card">
+        <Card title={t('record.preview')} subtitle={t('record.previewText')}>
           <div className="rounded-xl border border-[#e2e8f0] p-4">
             <div className="flex items-start gap-3">
               <span aria-hidden="true" className="aw-red grid size-9 shrink-0 place-items-center rounded-lg text-sm font-bold">{(seed?.cropName ?? 'C').charAt(0).toUpperCase()}</span>
               <div className="min-w-0">
-                <p className="font-semibold text-[#163a28]">{seed ? `${seed.cropName} ${seed.variety}` : 'Your crop'}</p>
-                <p className="text-xs text-[#526458]">{[farm?.farmName, farm?.province ? `${farm.province} Province` : null].filter(Boolean).join(' · ') || 'Your farm'}</p>
+                <p className="font-semibold text-[#163a28]">{seed ? `${seed.cropName} ${seed.variety}` : t('record.yourCrop')}</p>
+                <p className="text-xs text-[#526458]">{[farm?.farmName, farm?.province ? t('record.provinceName', { name: farm.province }) : null].filter(Boolean).join(' · ') || t('record.yourFarm')}</p>
               </div>
             </div>
             <div className="mt-3 flex flex-wrap gap-2">
-              <span className="aw-badge aw-blue">Upcoming</span>
-              <span className="aw-badge bg-[#eef1ef] text-[#334e3f]">Grade {draft.grade}</span>
+              <span className="aw-badge aw-blue">{t('record.upcoming')}</span>
+              <span className="aw-badge bg-[#eef1ef] text-[#334e3f]">{t('record.gradeOption', { grade: draft.grade })}</span>
             </div>
             <p className="mt-3 text-xl font-bold text-[#163a28]">RWF {price > 0 ? formatRwf(price) : '—'} / {unitOne}</p>
             <p className="mt-1 text-xs text-[#526458]">
-              ≈ {formatQty(estimatedYield)} {unitName(draft.unit, estimatedYield)}{yieldTonnes !== null && !isTonneUnit ? ` (${formatQty(yieldTonnes)} t)` : ''} · min. {minimum > 0 ? formatQty(minimum) : '—'} · harvest ≈ {expectedDate || '—'}
+              ≈ {formatQty(estimatedYield)} {unitName(draft.unit, estimatedYield)}{yieldTonnes !== null && !isTonneUnit ? ` (${formatQty(yieldTonnes)} t)` : ''} · {t('record.previewLine', { min: minimum > 0 ? formatQty(minimum) : '—', date: expectedDate || '—' })}
             </p>
           </div>
         </Card>
@@ -290,23 +293,25 @@ export function RecordPlantingPage() {
         <div className="flex gap-3 rounded-xl border border-[#c6d5e8] bg-[#eef4fb] p-4 text-[#284b73]">
           <Info size={19} className="mt-0.5 shrink-0" aria-hidden="true" />
           <div className="text-xs">
-            <p className="text-sm font-semibold text-[#163a28]">What happens when you save</p>
+            <p className="text-sm font-semibold text-[#163a28]">{t('record.whatHappens')}</p>
             <p className="mt-1 text-[#526458]">
-              {seed && hasQuantity ? `${formatQty(quantity)} ${seed.unit} is deducted from ${seed.cropName} · ${seed.variety}` : 'The seed is deducted from your stock'}, a new batch is created with its expected harvest date,
-              {!verified ? ' and its listing stays hidden from buyers until your farm is verified.' : draft.open ? ' and its listing opens for reservations.' : ' and its listing is created closed to reservations.'}
+              {seed && hasQuantity
+                ? t('record.happens.seed', { qty: formatQty(quantity), unit: seed.unit, seed: `${seed.cropName} · ${seed.variety}` })
+                : t('record.happens.noSeed')}{' '}
+              {t(!verified ? 'record.happens.hidden' : draft.open ? 'record.happens.open' : 'record.happens.closed')}
             </p>
           </div>
         </div>
       </aside>
     </div>
 
-    {insufficient && <Modal title={`Not enough ${insufficient.item.cropName} · ${insufficient.item.variety} seed`} subtitle="Adjust the amount or add more seed before continuing." icon={<AlertTriangle size={21} />} tone="amber" onClose={() => setInsufficient(null)}>
-      <p className="rounded-lg border border-[#e4c47f] bg-[#fef6e7] p-3 text-sm text-[#624a14]">{insufficient.message}. You requested <strong>{formatQty(insufficient.requested)} {insufficient.item.unit}</strong>, but only <strong>{formatQty(insufficient.available)} {insufficient.item.unit}</strong> is available.</p>
-      <footer><button type="button" className="aw-button" onClick={() => { setInsufficient(null); setSaving(false); window.setTimeout(() => quantityRef.current?.focus(), 0); }}>Adjust quantity</button><Link className="aw-button aw-primary" to="/farmer/seed-stock" onClick={() => setSaving(false)}>Go to Seed Stock</Link></footer>
+    {insufficient && <Modal title={t('record.notEnoughSeed', { name: `${insufficient.item.cropName} · ${insufficient.item.variety}` })} subtitle={t('record.adjustSubtitle')} icon={<AlertTriangle size={21} />} tone="amber" onClose={() => setInsufficient(null)}>
+      <p className="rounded-lg border border-[#e4c47f] bg-[#fef6e7] p-3 text-sm text-[#624a14]">{insufficient.message}. {t('record.requested', { requested: `${formatQty(insufficient.requested)} ${insufficient.item.unit}`, available: `${formatQty(insufficient.available)} ${insufficient.item.unit}` })}</p>
+      <footer><button type="button" className="aw-button" onClick={() => { setInsufficient(null); setSaving(false); window.setTimeout(() => quantityRef.current?.focus(), 0); }}>{t('record.adjust')}</button><Link className="aw-button aw-primary" to="/farmer/seed-stock" onClick={() => setSaving(false)}>{t('record.goSeed')}</Link></footer>
     </Modal>}
-    {success && <Modal title="Planting recorded" subtitle={`${success.batchCode} · ${success.cropName} · predicted harvest ${success.predictedHarvestDate}`} icon={<CalendarDays size={20} />} onClose={() => { setSuccess(null); navigate('/farmer/planting-batches'); }}>
-      <p className="text-sm text-[#526458]">{success.unverifiedFarmNote ?? `Batch ${success.batchCode} and listing ${success.listingCode} were created. ${formatQty(success.remainingQuantity)} seed remains in stock.`}</p>
-      <footer><button type="button" className="aw-button" onClick={() => { setSuccess(null); navigate('/farmer/planting-batches'); }}>View batches</button><button type="button" className="aw-button aw-primary" onClick={() => { setSuccess(null); setDraft({ ...initialDraft(), seedStockId: stocks[0] ? String(stocks[0].id) : '' }); navigate('/farmer/planting-batches/new'); }}>Record another</button></footer>
+    {success && <Modal title={t('record.done')} subtitle={t('record.doneSubtitle', { batch: success.batchCode, crop: success.cropName, date: success.predictedHarvestDate })} icon={<CalendarDays size={20} />} onClose={() => { setSuccess(null); navigate('/farmer/planting-batches'); }}>
+      <p className="text-sm text-[#526458]">{success.unverifiedFarmNote ?? t('record.doneText', { batch: success.batchCode, listing: success.listingCode, qty: formatQty(success.remainingQuantity) })}</p>
+      <footer><button type="button" className="aw-button" onClick={() => { setSuccess(null); navigate('/farmer/planting-batches'); }}>{t('record.viewBatches')}</button><button type="button" className="aw-button aw-primary" onClick={() => { setSuccess(null); setDraft({ ...initialDraft(), seedStockId: stocks[0] ? String(stocks[0].id) : '' }); navigate('/farmer/planting-batches/new'); }}>{t('record.another')}</button></footer>
     </Modal>}
   </section>;
 }

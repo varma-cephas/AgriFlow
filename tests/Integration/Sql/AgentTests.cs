@@ -2,6 +2,7 @@ using System.Net;
 using System.Net.Http.Json;
 using backend.Models.Admin;
 using backend.Models.Agent;
+using backend.Services;
 using Microsoft.EntityFrameworkCore;
 using tests.Infrastructure;
 
@@ -126,8 +127,36 @@ namespace tests.Integration.Sql
             var farm = await db.FarmerProfiles.AsNoTracking().SingleAsync(f => f.UserId == farmerId);
             Assert.Equal("Rejected", farm.VerificationStatus);
             Assert.Equal("Nobody farms this parcel", farm.RejectionReason);
+            Assert.Equal(1, farm.RejectionCount);
             Assert.True(await db.AuditLogs.AnyAsync(a =>
                 a.Entity == "FarmVisitRequest" && a.EntityId == visitId.ToString() && a.Action == "RejectFarmVisit"));
+        }
+
+        [SkippableFact]
+        public async Task AFailedFarmVisit_CountsAsARejection_AndTheLastOneBansTheAccount()
+        {
+            fx.SkipIfNoDocker();
+            var admin = await fx.SignIn.ClientForAsync(FarmScenario.Admin);
+            var agent = await fx.SignIn.ClientForAsync(FarmScenario.Agent);
+            var (farmerId, visitId) = await RequestVisitAsync(admin);
+
+            // One rejection short of the limit
+            await using (var db = fx.CreateDbContext())
+            {
+                var farm = await db.FarmerProfiles.SingleAsync(f => f.UserId == farmerId);
+                farm.RejectionCount = AccountRules.MaxVerificationRejections - 1;
+                await db.SaveChangesAsync();
+            }
+
+            var response = await agent.PostAsJsonAsync($"/api/agents/farm-visits/{visitId}/reject", new RejectFarmVisitRequest("Parcel is someone else's"));
+
+            await FarmScenario.ExpectAsync(response, HttpStatusCode.OK);
+            await using var check = fx.CreateDbContext();
+            var user = await check.Users.Include(u => u.FarmerProfile).AsNoTracking().SingleAsync(u => u.Id == farmerId);
+            Assert.Equal(AccountRules.MaxVerificationRejections, user.FarmerProfile!.RejectionCount);
+            Assert.False(user.IsActive);
+            Assert.Equal(AccountRules.RejectionBanReason, user.SuspendedReason);
+            Assert.True(await check.AuditLogs.AnyAsync(a => a.EntityId == farmerId.ToString() && a.Action == "BanAfterRejections"));
         }
 
         [SkippableFact]

@@ -80,7 +80,9 @@ namespace backend.Controllers
             return success ? Ok(new { message }) : BadRequest(new { message });
         }
 
+        // Signed-in "who am I" call made on page loads: not a guessing target, so outside the sign-in limit
         [Authorize]
+        [DisableRateLimiting]
         [HttpGet("me")]
         public async Task<IActionResult> GetCurrentUser(CancellationToken ct)
         {
@@ -97,7 +99,7 @@ namespace backend.Controllers
             return int.TryParse(raw, out var id) ? id : null;
         }
 
-        [Authorize(Policy = "MfaPreAuthSetup")]
+        [Authorize(Policy = "MfaPreAuth")]
         [HttpPost("mfa/change-initial-password")]
         public async Task<IActionResult> ChangeInitialPassword(
             [FromBody] ChangeInitialPasswordRequest request, CancellationToken ct)

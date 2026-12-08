@@ -4,6 +4,7 @@ import { ArrowLeft, Check, ClipboardCheck, Info, Phone, Scale, TriangleAlert, Tr
 import { BuyerLayout } from '../../components/buyer/BuyerLayout';
 import { DeliveryCheckModal } from '../../components/buyer/DeliveryCheckModal';
 import { AddBuyerSideModal } from '../../components/buyer/AddBuyerSideModal';
+import { RateFarmCard } from '../../components/buyer/RateFarmCard';
 import { disputesApi } from '../../api/disputesApi';
 import type { BuyerOrderDispute } from '../../types/dispute';
 import { OUTCOME_LABELS } from '../../types/dispute';
@@ -708,6 +709,7 @@ export const BuyerOrderDetailsPage: React.FC = () => {
 
         {/* Right column */}
         <div className="flex flex-col gap-6">
+          <RateFarmCard orderId={orderId} reloadKey={reloadKey} className={cardClass} />
           <div className={`${cardClass} p-6`}>
             <h2 className="text-base font-bold text-[#1B2B22]">Order summary</h2>
             <dl className="mt-3">

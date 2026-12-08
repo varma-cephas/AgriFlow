@@ -25,16 +25,14 @@ const submitForm = () => {
 describe('RegisterPage (farmer)', () => {
   beforeEach(() => vi.mocked(authApi.registerFarmer).mockReset());
 
-  it('asks the farmer to accept the terms before sending anything', async () => {
-    const user = userEvent.setup();
+  it('asks the farmer to accept the privacy notice before sending anything', async () => {
     renderRegister();
-    const terms = screen.getByRole('checkbox', { name: /I agree to the/ });
-    expect(terms).toBeChecked(); // ticked by default
-    await user.click(terms);
+    const notice = screen.getByRole('checkbox', { name: /accept the privacy notice/ });
+    expect(notice).not.toBeChecked(); // must be ticked by the user
 
     submitForm();
 
-    expect(await screen.findByText('Please agree to the Terms and Privacy Policy to continue.')).toBeInTheDocument();
+    expect(await screen.findByText('Please accept the privacy notice to continue.')).toBeInTheDocument();
     expect(authApi.registerFarmer).not.toHaveBeenCalled();
   });
 
@@ -42,6 +40,7 @@ describe('RegisterPage (farmer)', () => {
     const user = userEvent.setup();
     renderRegister();
     await user.type(screen.getByPlaceholderText('1 1985 8 0123456 0 31'), '12345');
+    await user.click(screen.getByRole('checkbox', { name: /accept the privacy notice/ }));
 
     submitForm();
 

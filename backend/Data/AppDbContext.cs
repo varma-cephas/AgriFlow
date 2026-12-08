@@ -9,6 +9,7 @@ namespace backend.Data
         public DbSet<BuyerBusiness> BuyerBusinesses => Set<BuyerBusiness>();
         public DbSet<FarmerProfile> FarmerProfiles => Set<FarmerProfile>();
         public DbSet<AuditLog> AuditLogs => Set<AuditLog>();
+        public DbSet<LoginAttempt> LoginAttempts => Set<LoginAttempt>();
         public DbSet<AgentFarmerAssignment> AgentFarmerAssignments => Set<AgentFarmerAssignment>();
         public DbSet<FarmVisitRequest> FarmVisitRequests => Set<FarmVisitRequest>();
         public DbSet<Crop> Crops => Set<Crop>();
@@ -20,6 +21,11 @@ namespace backend.Data
         public DbSet<ListingReport> ListingReports => Set<ListingReport>();
         public DbSet<Invoice> Invoices => Set<Invoice>();
         public DbSet<Dispute> Disputes => Set<Dispute>();
+        public DbSet<Notification> Notifications => Set<Notification>();
+        public DbSet<Payment> Payments => Set<Payment>();
+        public DbSet<VerificationDocument> VerificationDocuments => Set<VerificationDocument>();
+        public DbSet<PrivacyRequest> PrivacyRequests => Set<PrivacyRequest>();
+        public DbSet<FarmRating> FarmRatings => Set<FarmRating>();
 
 
 
@@ -31,6 +37,22 @@ namespace backend.Data
         protected override void OnModelCreating(ModelBuilder modelBuilder)
         {
             base.OnModelCreating(modelBuilder);
+
+            modelBuilder.Entity<FarmRating>(entity =>
+            {
+                entity.HasIndex(r => new { r.OrderId, r.FarmerId }).IsUnique();
+                entity.HasIndex(r => r.FarmerId);
+                entity.HasOne(r => r.Order).WithMany().HasForeignKey(r => r.OrderId).OnDelete(DeleteBehavior.Restrict);
+                entity.HasOne(r => r.Farmer).WithMany().HasForeignKey(r => r.FarmerId).OnDelete(DeleteBehavior.Restrict);
+                entity.HasOne(r => r.BuyerBusiness).WithMany().HasForeignKey(r => r.BuyerBusinessId).OnDelete(DeleteBehavior.Restrict);
+            });
+
+            modelBuilder.Entity<PrivacyRequest>(entity =>
+            {
+                // One open request per user at a time
+                entity.HasIndex(r => r.UserId).IsUnique().HasFilter("[Status] = 'Pending'");
+                entity.HasOne(r => r.User).WithMany().HasForeignKey(r => r.UserId).OnDelete(DeleteBehavior.Restrict);
+            });
 
             modelBuilder.Entity<AppUser>(entity =>
             {
