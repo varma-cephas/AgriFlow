@@ -74,6 +74,8 @@ export const AccountSettings: React.FC = () => {
   if (loadError) return <p className="text-sm text-[#B3392F]">{loadError}</p>;
   if (!account) return <p className="py-14 text-center text-sm text-[#637169]">{t('acct.loading')}</p>;
 
+  const isStaff = account.role === 'Admin' || account.role === 'Agent';
+
   return (
     <div className="max-w-[760px] space-y-6">
       <div>
@@ -90,14 +92,21 @@ export const AccountSettings: React.FC = () => {
       />
       <PasswordSection onChanged={keepSession} />
       <SessionsSection onSignedOut={keepSession} />
-      <PrivacySection />
-      <CloseSection
-        account={account}
-        onClosed={() => {
-          logout();
-          navigate('/login', { replace: true });
-        }}
-      />
+      {/* Staff can't close their own account or ask for erasure: another admin deactivates them */}
+      <PrivacySection isStaff={isStaff} />
+      {isStaff ? (
+        <p className="rounded-2xl border border-[#DDE5DE] bg-[#F5F8F5] px-5 py-4 text-sm text-[#637169]">
+          {t('acct.staffManaged')}
+        </p>
+      ) : (
+        <CloseSection
+          account={account}
+          onClosed={() => {
+            logout();
+            navigate('/login', { replace: true });
+          }}
+        />
+      )}
     </div>
   );
 };
@@ -278,7 +287,7 @@ const SessionsSection: React.FC<{ onSignedOut: (r: SessionRenewedResponse) => vo
 // ---------- Close account ----------
 
 // Privacy notice, "download my data" and asking for the data to be deleted
-const PrivacySection: React.FC = () => {
+const PrivacySection: React.FC<{ isStaff: boolean }> = ({ isStaff }) => {
   const { t, locale } = useT();
   const [status, setStatus] = useState<PrivacyStatus | null>(null);
   const [downloading, setDownloading] = useState(false);
@@ -351,6 +360,7 @@ const PrivacySection: React.FC = () => {
           </button>
         </div>
 
+        {!isStaff && (
         <div className="flex flex-wrap items-center justify-between gap-3 border-t border-[#EEF2EE] pt-5">
           <div className="max-w-[440px]">
             <p className="text-sm font-semibold text-[#1B2B22]">{t('privacy.delete')}</p>
@@ -380,6 +390,7 @@ const PrivacySection: React.FC = () => {
             </button>
           )}
         </div>
+        )}
       </div>
 
       <Feedback message={message} />

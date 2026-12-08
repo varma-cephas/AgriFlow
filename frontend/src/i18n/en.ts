@@ -694,6 +694,7 @@ export const en = {
   "acct.signingOut": "Signing out…",
   "acct.signOutOthers": "Sign out other devices",
   "acct.close": "Close account",
+  "acct.staffManaged": "Staff accounts are managed by administrators. To close your account or have your data deleted, ask another admin to deactivate it from Users & roles.",
   "acct.closeText": "You will be signed out and can no longer sign in. Your orders and invoices stay on record. To come back later, contact AgriFlow and an administrator can reopen it.",
   "acct.closeMine": "Close my account",
   "acct.enterPassword": "Enter your password to confirm.",

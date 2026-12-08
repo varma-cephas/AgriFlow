@@ -5,9 +5,14 @@ import {
   ChevronLeft,
   ChevronRight,
   Download,
+  FileSearch,
+  KeyRound,
+  Pencil,
+  RotateCcw,
   Search,
   ShieldCheck,
   UserPlus,
+  UserX,
   Users,
 } from 'lucide-react';
 import type { LucideIcon } from 'lucide-react';
@@ -213,10 +218,11 @@ const STATUS_OPTIONS: { value: UserStatusFilter; label: string }[] = [
 
 const REGION_OPTIONS = [{ value: '', label: 'All' }, ...RWANDA_DISTRICTS.map((d) => ({ value: d, label: d }))];
 
+// Row actions: small outlined buttons
 const actionLinkClass =
-  'text-sm font-semibold text-[#1E6B45] hover:text-[#185A3A] hover:underline cursor-pointer whitespace-nowrap';
+  'inline-flex items-center gap-1.5 rounded-lg border border-[#DDE5DE] bg-white px-2.5 py-1.5 text-xs font-semibold text-[#1B2B22] hover:border-[#1E6B45] hover:bg-[#F5F8F5] hover:text-[#1E6B45] transition cursor-pointer whitespace-nowrap';
 const dangerLinkClass =
-  'text-sm font-semibold text-[#B3392F] hover:text-[#962E26] hover:underline cursor-pointer whitespace-nowrap';
+  'inline-flex items-center gap-1.5 rounded-lg border border-[#F1C9C3] bg-white px-2.5 py-1.5 text-xs font-semibold text-[#B3392F] hover:border-[#B3392F] hover:bg-[#FBE6E3] transition cursor-pointer whitespace-nowrap';
 
 // ---------- Page ----------
 
@@ -325,16 +331,24 @@ export const AdminUsersPage: React.FC = () => {
   const renderAction = (u: AdminUserItem) => {
     if (u.id === currentUser?.userId) return <span className="text-sm text-[#637169]">You</span>;
 
+    // Reset password, reset authenticator, unlock and sign-in history live in the Security panel
     const securityLink = (
-      <button type="button" onClick={() => setSecurityTarget(u)} className={actionLinkClass}>
-        Security
+      <button
+        type="button"
+        onClick={() => setSecurityTarget(u)}
+        className={actionLinkClass}
+        title="Reset password or authenticator, unlock sign-in, see sign-in history"
+      >
+        <KeyRound className="w-3.5 h-3.5" />
+        Password &amp; security
       </button>
     );
 
     if (u.status === 'Suspended') {
       return (
-        <div className="flex flex-wrap gap-x-3 gap-y-1">
+        <div className="flex flex-wrap gap-2">
           <button type="button" onClick={() => setReactivateTarget(u)} className={actionLinkClass}>
+            <RotateCcw className="w-3.5 h-3.5" />
             Reactivate
           </button>
           {securityLink}
@@ -343,27 +357,32 @@ export const AdminUsersPage: React.FC = () => {
     }
 
     return (
-      <div className="flex flex-wrap gap-x-3 gap-y-1">
+      <div className="flex flex-wrap gap-2">
         <button type="button" onClick={() => setEditTarget(u)} className={actionLinkClass}>
+          <Pencil className="w-3.5 h-3.5" />
           Edit
         </button>
         {securityLink}
         {(u.role === 'Agent' || u.role === 'Admin') && (
           <button type="button" onClick={() => setRoleTarget(u)} className={actionLinkClass}>
+            <ShieldCheck className="w-3.5 h-3.5" />
             Change role
           </button>
         )}
         {(u.status === 'Pending' || u.status === 'Rejected') &&
           (u.role === 'Buyer' ? (
             <Link to="/admin/verification/businesses" className={actionLinkClass}>
+              <FileSearch className="w-3.5 h-3.5" />
               Review business
             </Link>
           ) : (
             <Link to="/admin/verification/farms" className={actionLinkClass}>
+              <FileSearch className="w-3.5 h-3.5" />
               Review farm
             </Link>
           ))}
         <button type="button" onClick={() => setDeactivateTarget(u)} className={dangerLinkClass}>
+          <UserX className="w-3.5 h-3.5" />
           Deactivate
         </button>
       </div>
@@ -486,7 +505,7 @@ export const AdminUsersPage: React.FC = () => {
       {/* Table */}
       <div className={`${cardClass} mt-6 p-6`}>
         <div className="overflow-x-auto">
-          <table className="w-full min-w-[860px] text-left">
+          <table className="w-full min-w-[980px] text-left">
             <thead>
               <tr className="bg-[#F5F8F5] text-[11px] font-semibold uppercase tracking-wider text-[#637169]">
                 <th className="px-4 py-3 rounded-l-[10px]">Name</th>
