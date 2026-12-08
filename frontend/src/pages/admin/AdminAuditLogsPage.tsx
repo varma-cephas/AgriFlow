@@ -15,6 +15,9 @@ import {
   type AdminAuditLogParams,
 } from '../../api/adminAuditLogApi';
 import { downloadExport, exportErrorMessage } from '../../api/exportApi';
+import { SecurityAlertsPanel } from '../../components/admin/SecurityAlertsPanel';
+import { SignInAttemptsTable } from '../../components/admin/SignInAttemptsTable';
+import { SeverityBadge } from '../../components/admin/securityLabels';
 
 const PAGE_SIZE = 20;
 const SEARCH_DEBOUNCE_MS = 350;
@@ -44,6 +47,16 @@ const RESULT_OPTIONS = [
   { value: 'Success', label: 'Success' },
   { value: 'Blocked', label: 'Blocked' },
 ];
+
+const SEVERITY_OPTIONS = [
+  { value: '', label: 'All' },
+  { value: 'Alerts', label: 'Warning + Critical' },
+  { value: 'Critical', label: 'Critical' },
+  { value: 'Warning', label: 'Warning' },
+  { value: 'Info', label: 'Info' },
+];
+
+type Tab = 'activity' | 'signins';
 
 const AVATAR_TONES = [
   'bg-[#FFF3D6] text-[#9A6B12]',
@@ -120,11 +133,16 @@ export const AdminAuditLogsPage: React.FC = () => {
     entity: '',
     role: '',
     result: '',
+    severity: '',
     from: '',
     to: '',
     page: 1,
     pageSize: PAGE_SIZE,
   });
+
+  const [tab, setTab] = useState<Tab>('activity');
+  // Changing the key remounts the sign-in table with a new search (from an alert's "See attempts")
+  const [signInSearch, setSignInSearch] = useState({ key: 0, value: '' });
 
   const [items, setItems] = useState<AdminAuditLogItem[]>([]);
   const [totalCount, setTotalCount] = useState(0);
@@ -189,6 +207,7 @@ export const AdminAuditLogsPage: React.FC = () => {
       filters.entity ||
       filters.role ||
       filters.result ||
+      filters.severity ||
       filters.from ||
       filters.to
   );
@@ -200,11 +219,22 @@ export const AdminAuditLogsPage: React.FC = () => {
       entity: '',
       role: '',
       result: '',
+      severity: '',
       from: '',
       to: '',
       page: 1,
       pageSize: PAGE_SIZE,
     });
+  };
+
+  const showSignIns = (search: string) => {
+    setSignInSearch((prev) => ({ key: prev.key + 1, value: search }));
+    setTab('signins');
+  };
+
+  const showAlertsOnly = () => {
+    setTab('activity');
+    updateFilter('severity', 'Alerts');
   };
 
   // Server builds the CSV of every row matching the filters (not just this page)
@@ -216,6 +246,7 @@ export const AdminAuditLogsPage: React.FC = () => {
         entity: filters.entity,
         role: filters.role,
         result: filters.result,
+        severity: filters.severity,
         from: filters.from,
         to: filters.to,
       });
@@ -246,22 +277,55 @@ export const AdminAuditLogsPage: React.FC = () => {
           <div>
             <h1 className="text-[28px] font-bold leading-tight text-[#1B2B22]">Audit log</h1>
             <p className="text-sm text-[#637169] mt-1">
-              Every important action — who did it, when, and on whose behalf. Read-only.
+              Every important action and sign-in attempt — who, when, from where, and how serious. Read-only.
             </p>
           </div>
         </div>
 
-        <button
-          type="button"
-          onClick={handleExportCsv}
-          disabled={items.length === 0 || loading || exporting}
-          className="inline-flex items-center gap-2 rounded-[10px] border border-[#DDE5DE] bg-white px-4 py-2.5 text-sm font-semibold text-[#1B2B22] hover:bg-[#F5F8F5] disabled:opacity-60 cursor-pointer"
-        >
-          <Download className="w-4 h-4" />
-          {exporting ? 'Exporting…' : 'Export CSV'}
-        </button>
+        {tab === 'activity' && (
+          <button
+            type="button"
+            onClick={handleExportCsv}
+            disabled={items.length === 0 || loading || exporting}
+            className="inline-flex items-center gap-2 rounded-[10px] border border-[#DDE5DE] bg-white px-4 py-2.5 text-sm font-semibold text-[#1B2B22] hover:bg-[#F5F8F5] disabled:opacity-60 cursor-pointer"
+          >
+            <Download className="w-4 h-4" />
+            {exporting ? 'Exporting…' : 'Export CSV'}
+          </button>
+        )}
       </div>
 
+      <SecurityAlertsPanel onShowSignIns={showSignIns} onShowAlertsOnly={showAlertsOnly} />
+
+      {/* Tabs */}
+      <div className="mt-8 flex gap-1 border-b border-[#DDE5DE]" role="tablist">
+        {(
+          [
+            ['activity', 'Activity'],
+            ['signins', 'Sign-in attempts'],
+          ] as const
+        ).map(([key, label]) => (
+          <button
+            key={key}
+            type="button"
+            role="tab"
+            aria-selected={tab === key}
+            onClick={() => setTab(key)}
+            className={`-mb-px border-b-2 px-4 py-2.5 text-sm font-semibold cursor-pointer ${
+              tab === key
+                ? 'border-[#1E6B45] text-[#1E6B45]'
+                : 'border-transparent text-[#637169] hover:text-[#1B2B22]'
+            }`}
+          >
+            {label}
+          </button>
+        ))}
+      </div>
+
+      {tab === 'signins' ? (
+        <SignInAttemptsTable key={signInSearch.key} initialSearch={signInSearch.value} />
+      ) : (
+      <>
       {/* Search + Filters */}
       <div className="mt-6 flex flex-col gap-3">
         <div className="flex flex-col lg:flex-row gap-3">
@@ -271,7 +335,7 @@ export const AdminAuditLogsPage: React.FC = () => {
               type="search"
               value={searchInput}
               onChange={(e) => setSearchInput(e.target.value)}
-              placeholder="Search user, farm, record or action…"
+              placeholder="Search user, farm, record, action or IP…"
               aria-label="Search audit log"
               className="w-full rounded-[10px] border border-[#DDE5DE] bg-white pl-10 pr-3 py-2.5 text-sm text-[#1B2B22] placeholder:text-[#637169] focus:border-[#1E6B45] focus:outline-none focus:ring-1 focus:ring-[#1E6B45]"
             />
@@ -295,6 +359,12 @@ export const AdminAuditLogsPage: React.FC = () => {
               value={filters.result ?? ''}
               options={RESULT_OPTIONS}
               onChange={(v) => updateFilter('result', v)}
+            />
+            <FilterSelect
+              label="Level"
+              value={filters.severity ?? ''}
+              options={SEVERITY_OPTIONS}
+              onChange={(v) => updateFilter('severity', v)}
             />
           </div>
         </div>
@@ -357,10 +427,11 @@ export const AdminAuditLogsPage: React.FC = () => {
       {/* Table Card */}
       <div className={`${cardClass} mt-6 p-6`}>
         <div className="overflow-x-auto">
-          <table className="w-full min-w-[880px] text-left">
+          <table className="w-full min-w-[980px] text-left">
             <thead>
               <tr className="bg-[#F5F8F5] text-[11px] font-semibold uppercase tracking-wider text-[#637169]">
                 <th className="px-4 py-3 rounded-l-[10px]">Time</th>
+                <th className="px-4 py-3">Level</th>
                 <th className="px-4 py-3">Done by</th>
                 <th className="px-4 py-3">On behalf of</th>
                 <th className="px-4 py-3">Record</th>
@@ -375,13 +446,22 @@ export const AdminAuditLogsPage: React.FC = () => {
                 return (
                   <tr
                     key={item.id}
-                    className="border-b border-[#DDE5DE] last:border-b-0 align-middle hover:bg-[#F5F8F5]/60 transition-colors"
+                    className={`border-b border-[#DDE5DE] last:border-b-0 align-middle hover:bg-[#F5F8F5]/60 transition-colors ${
+                      item.severity === 'Critical' ? 'bg-[#FDF5F4]' : ''
+                    }`}
                   >
                     <td
                       className="px-4 py-4 text-sm text-[#637169] whitespace-nowrap"
                       title={toDate(item.at).toISOString()}
                     >
                       {formatTimestamp(item.at)}
+                      {item.ipAddress && (
+                        <p className="mt-0.5 font-mono text-[11px] text-[#9AA79F]">{item.ipAddress}</p>
+                      )}
+                    </td>
+
+                    <td className="px-4 py-4">
+                      <SeverityBadge severity={item.severity} />
                     </td>
 
                     <td className="px-4 py-4">
@@ -487,6 +567,9 @@ export const AdminAuditLogsPage: React.FC = () => {
         )}
       </div>
 
+      </>
+      )}
+
       {/* Immutability Notice */}
       <div className="mt-6 rounded-2xl bg-[#E4EDFB]/75 border border-[#C6D8F5] px-4 py-3.5 flex items-start gap-3">
         <Lock className="w-4 h-4 text-[#2558A8] shrink-0 mt-0.5" />
@@ -495,7 +578,9 @@ export const AdminAuditLogsPage: React.FC = () => {
             The audit log can&apos;t be edited or deleted
           </p>
           <p className="text-xs text-[#637169] mt-0.5">
-            Agent actions always record both the agent and the farmer they acted for.
+            Agent actions always record both the agent and the farmer they acted for. Levels: Critical for changes to
+            admin power and admins resetting someone’s sign-in, Warning for blocked actions, locks, exports and
+            deactivations, Info for everything else.
           </p>
         </div>
       </div>

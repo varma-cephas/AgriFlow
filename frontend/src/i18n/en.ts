@@ -64,6 +64,7 @@ export const en = {
   "mfa.step1": "Step 1 of 2 · Security setup",
   "mfa.setPasswordTitle": "Set your permanent password",
   "mfa.setPasswordText": "Welcome to AgriFlow, {email}. Replace the temporary password given by your administrator before linking your authenticator app.",
+  "mfa.resetPasswordText": "An administrator reset the password for {email}. Choose a new password, then enter the code from your authenticator app.",
   "mfa.newPassword": "New password",
   "mfa.newPasswordPlaceholder": "At least 8 characters",
   "mfa.confirmPassword": "Confirm new password",

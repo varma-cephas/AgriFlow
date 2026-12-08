@@ -1,4 +1,4 @@
-using backend.Models.Admin;
+﻿using backend.Models.Admin;
 using backend.Services.Interfaces;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
@@ -43,7 +43,7 @@ namespace backend.Controllers
             [FromQuery] string? status,
             CancellationToken ct = default)
         {
-            var result = await usersService.ExportUsersCsvAsync(role, search, district, status, ct);
+            var result = await usersService.ExportUsersCsvAsync(GetCurrentUserId(), role, search, district, status, ct);
             if (result.Outcome != AdminUsersOutcome.Success)
                 return ToActionResult(result);
 
@@ -89,5 +89,25 @@ namespace backend.Controllers
         [HttpPost("{id:int}/reactivate")]
         public async Task<IActionResult> Reactivate(int id, CancellationToken ct) =>
             ToActionResult(await usersService.ReactivateUserAsync(GetCurrentUserId(), id, ct));
+
+        // POST /api/admin/users/{id}/reset-password  – one-time temporary password, changed at next sign-in
+        [HttpPost("{id:int}/reset-password")]
+        public async Task<IActionResult> ResetPassword(int id, CancellationToken ct) =>
+            ToActionResult(await usersService.ResetPasswordAsync(GetCurrentUserId(), id, ct));
+
+        // POST /api/admin/users/{id}/reset-authenticator  – lost phone: link a new app at next sign-in
+        [HttpPost("{id:int}/reset-authenticator")]
+        public async Task<IActionResult> ResetAuthenticator(int id, CancellationToken ct) =>
+            ToActionResult(await usersService.ResetAuthenticatorAsync(GetCurrentUserId(), id, ct));
+
+        // POST /api/admin/users/{id}/unlock  – ends a lock from too many failed sign-ins
+        [HttpPost("{id:int}/unlock")]
+        public async Task<IActionResult> Unlock(int id, CancellationToken ct) =>
+            ToActionResult(await usersService.UnlockAsync(GetCurrentUserId(), id, ct));
+
+        // GET /api/admin/users/{id}/security  – sign-in state, recent attempts and activity
+        [HttpGet("{id:int}/security")]
+        public async Task<IActionResult> GetSecurity(int id, CancellationToken ct) =>
+            ToActionResult(await usersService.GetSecurityAsync(id, ct));
     }
 }

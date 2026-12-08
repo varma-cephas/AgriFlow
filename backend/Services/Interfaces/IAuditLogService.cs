@@ -7,6 +7,6 @@ namespace backend.Services.Interfaces
         /// SaveChanges (and therefore inside the caller's transaction, if any).
         /// </summary>
         void Add(int actorUserId, string entity, string? entityId, string action, string? summary,
-            string result = "Success", int? onBehalfOfFarmerId = null);
+            string result = "Success", int? onBehalfOfFarmerId = null, string? severity = null);
     }
 }

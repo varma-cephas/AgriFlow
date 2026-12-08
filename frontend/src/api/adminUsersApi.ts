@@ -1,6 +1,8 @@
 import axiosClient from './axiosClient';
 import type {
+  AdminPasswordResetResponse,
   AdminUserDetail,
+  AdminUserSecurity,
   AdminUserFilters,
   AdminUserListResponse,
   ChangeUserRolePayload,
@@ -58,6 +60,28 @@ export const adminUsersApi = {
 
   reactivate: async (userId: number) => {
     const { data } = await axiosClient.post<UserAccountActionResponse>(`${BASE}/${userId}/reactivate`);
+    return data;
+  },
+
+  // One-time temporary password; the user picks a new one at sign-in
+  resetPassword: async (userId: number) => {
+    const { data } = await axiosClient.post<AdminPasswordResetResponse>(`${BASE}/${userId}/reset-password`);
+    return data;
+  },
+
+  // Lost phone: the user links a new authenticator app at sign-in
+  resetAuthenticator: async (userId: number) => {
+    const { data } = await axiosClient.post<UserAccountActionResponse>(`${BASE}/${userId}/reset-authenticator`);
+    return data;
+  },
+
+  unlock: async (userId: number) => {
+    const { data } = await axiosClient.post<UserAccountActionResponse>(`${BASE}/${userId}/unlock`);
+    return data;
+  },
+
+  getSecurity: async (userId: number) => {
+    const { data } = await axiosClient.get<AdminUserSecurity>(`${BASE}/${userId}/security`);
     return data;
   },
 

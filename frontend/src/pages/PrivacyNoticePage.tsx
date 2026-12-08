@@ -46,7 +46,10 @@ export const PrivacyNoticePage: React.FC = () => (
           <li>For businesses: business name, type, RDB company code, address, city and phone.</li>
           <li>Documents you upload for verification, such as a land title, ID photo or RDB certificate.</li>
           <li>Your seed stock, plantings, harvests, listings, orders, invoices and payment references.</li>
-          <li>A record of important actions in your account (for example sign-ins, orders and changes).</li>
+          <li>
+            A record of important actions in your account (for example sign-ins, orders and changes), with the internet
+            address (IP) they came from, and every sign-in attempt, including failed ones.
+          </li>
         </ul>
       </Section>
 
@@ -55,6 +58,7 @@ export const PrivacyNoticePage: React.FC = () => (
           <li>To check that farms and businesses are real before they trade.</li>
           <li>To run the marketplace: listings, orders, deliveries, invoices and payments.</li>
           <li>To settle disputes and prevent fraud.</li>
+          <li>To keep accounts safe: spotting password guessing and locking sign-in after repeated failures.</li>
           <li>To keep the business records the law asks for.</li>
         </ul>
       </Section>

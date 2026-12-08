@@ -6,6 +6,7 @@
         public string? Entity { get; set; }
         public string? Role { get; set; }
         public string? Result { get; set; }
+        public string? Severity { get; set; }   // Info | Warning | Critical; "Alerts" = Warning and Critical
         public DateTime? From { get; set; }
         public DateTime? To { get; set; }
         public int Page { get; set; } = 1;
@@ -24,7 +25,9 @@
         string? EntityId,
         string Action,
         string? Summary,
-        string Result
+        string Result,
+        string Severity = "Info",
+        string? IpAddress = null
     );
 
     public record AdminAuditLogPagedResponse(

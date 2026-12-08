@@ -1,4 +1,5 @@
 import axiosClient from './axiosClient';
+import type { AuditSeverity, SecurityOverview, SignInAttemptPage } from '../types/admin';
 
 export interface AdminAuditLogItem {
   id: number;
@@ -13,6 +14,8 @@ export interface AdminAuditLogItem {
   action: string;
   summary: string | null;
   result: 'Success' | 'Blocked' | string;
+  severity: AuditSeverity;
+  ipAddress: string | null;
 }
 
 export interface AdminAuditLogPagedResponse {
@@ -27,6 +30,8 @@ export interface AdminAuditLogParams {
   entity?: string;
   role?: string;
   result?: string;
+  /** Info | Warning | Critical, or Alerts for Warning and Critical */
+  severity?: string;
   from?: string;
   to?: string;
   page?: number;
@@ -41,6 +46,19 @@ export const adminAuditLogApi = {
     const { data } = await axiosClient.get<AdminAuditLogPagedResponse>('/admin/audit-logs', {
       params: cleanParams,
     });
+    return data;
+  },
+
+  async getSecurityOverview(hours = 24): Promise<SecurityOverview> {
+    const { data } = await axiosClient.get<SecurityOverview>('/admin/security/overview', { params: { hours } });
+    return data;
+  },
+
+  async getSignIns(params: { outcome?: string; search?: string; page?: number; pageSize?: number }): Promise<SignInAttemptPage> {
+    const cleanParams = Object.fromEntries(
+      Object.entries(params).filter(([, v]) => v !== '' && v !== undefined && v !== null)
+    );
+    const { data } = await axiosClient.get<SignInAttemptPage>('/admin/security/sign-ins', { params: cleanParams });
     return data;
   },
 

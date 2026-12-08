@@ -156,7 +156,9 @@ export const MfaAuthenticatorStep: React.FC<MfaAuthenticatorStepProps> = ({
             </span>
             <h2 className="text-base font-bold text-[#1b2b22]">{t('mfa.setPasswordTitle')}</h2>
             <p className="text-xs text-[#637169] mt-0.5 leading-relaxed">
-              {t('mfa.setPasswordText', { email: challenge.email })}
+              {challenge.requiresMfaSetup
+                ? t('mfa.setPasswordText', { email: challenge.email })
+                : t('mfa.resetPasswordText', { email: challenge.email })}
             </p>
           </div>
         </div>

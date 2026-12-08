@@ -186,6 +186,9 @@ export interface AdminUserItem {
   lastLoginAt: string | null;
   /** Only set while the account is deactivated. */
   suspendedReason: string | null;
+  mfaEnabled: boolean;
+  /** Only set while sign-in is locked after too many failed attempts. */
+  lockedUntil: string | null;
 }
 
 export interface UserRoleCounts {
@@ -296,6 +299,96 @@ export interface UpdateAdminUserPayload {
 export interface UserAccountActionResponse {
   user: AdminUserItem;
   message: string;
+}
+
+// ---------- Sign-in help and security panel ----------
+
+export interface AdminPasswordResetResponse {
+  user: AdminUserItem;
+  temporaryPassword: string;
+  message: string;
+}
+
+export type SignInOutcome = 'Success' | 'WrongPassword' | 'UnknownAccount' | 'Locked' | 'Suspended' | 'WrongCode';
+
+export interface SignInAttempt {
+  id: number;
+  at: string;
+  email: string;
+  ipAddress: string | null;
+  outcome: SignInOutcome;
+}
+
+export type AuditSeverity = 'Info' | 'Warning' | 'Critical';
+
+export interface UserActivity {
+  id: number;
+  at: string;
+  actorName: string;
+  action: string;
+  summary: string | null;
+  result: string;
+  severity: AuditSeverity;
+  ipAddress: string | null;
+}
+
+export interface AdminUserSecurity {
+  userId: number;
+  canSignIn: boolean;
+  mfaEnabled: boolean;
+  mustChangePassword: boolean;
+  lockedUntil: string | null;
+  failedLoginCount: number;
+  lastLoginAt: string | null;
+  failedLast30Days: number;
+  recentSignIns: SignInAttempt[];
+  recentActivity: UserActivity[];
+}
+
+// ---------- Security alerts (audit log page) ----------
+
+export type SecurityAlertType =
+  | 'PasswordGuessing'
+  | 'ManyAccountsOneAddress'
+  | 'AdminPower'
+  | 'AccessViolations'
+  | 'DataAccess';
+
+export interface SecurityAlert {
+  key: string;
+  type: SecurityAlertType;
+  severity: 'Warning' | 'Critical';
+  title: string;
+  detail: string;
+  count: number;
+  firstSeen: string;
+  lastSeen: string;
+  userId: number | null;
+  email: string | null;
+  ipAddress: string | null;
+}
+
+export interface SecurityOverview {
+  hours: number;
+  since: string;
+  failedSignIns: number;
+  lockedAccounts: number;
+  criticalEvents: number;
+  warningEvents: number;
+  alerts: SecurityAlert[];
+}
+
+export interface SignInAttemptItem extends SignInAttempt {
+  userId: number | null;
+  userName: string | null;
+  userRole: string | null;
+}
+
+export interface SignInAttemptPage {
+  items: SignInAttemptItem[];
+  totalCount: number;
+  page: number;
+  pageSize: number;
 }
 
 

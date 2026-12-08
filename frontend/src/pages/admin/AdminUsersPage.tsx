@@ -17,6 +17,7 @@ import { ChangeRoleModal } from '../../components/admin/ChangeRoleModal';
 import { ConfirmApproveModal } from '../../components/admin/ConfirmApproveModal';
 import { DeactivateUserModal } from '../../components/admin/DeactivateUserModal';
 import { EditUserModal } from '../../components/admin/EditUserModal';
+import { UserSecurityModal } from '../../components/admin/UserSecurityModal';
 import { adminUsersApi } from '../../api/adminUsersApi';
 import { RWANDA_DISTRICTS } from '../../data/rwandaDistricts';
 import { useAuth } from '../../context/AuthContext';
@@ -162,6 +163,9 @@ const StatusCell: React.FC<{ user: AdminUserItem }> = ({ user }) => {
         {user.status}
       </span>
       {note && <p className="mt-1 text-xs text-[#637169] leading-snug">{note}</p>}
+      {user.lockedUntil && (
+        <p className="mt-1 text-xs font-semibold text-[#B3392F] leading-snug">Sign-in locked</p>
+      )}
     </div>
   );
 };
@@ -236,6 +240,7 @@ export const AdminUsersPage: React.FC = () => {
   const [editTarget, setEditTarget] = useState<AdminUserItem | null>(null);
   const [deactivateTarget, setDeactivateTarget] = useState<AdminUserItem | null>(null);
   const [reactivateTarget, setReactivateTarget] = useState<AdminUserItem | null>(null);
+  const [securityTarget, setSecurityTarget] = useState<AdminUserItem | null>(null);
   const [toast, setToast] = useState<string | null>(null);
   const [reloadKey, setReloadKey] = useState(0);
 
@@ -320,11 +325,20 @@ export const AdminUsersPage: React.FC = () => {
   const renderAction = (u: AdminUserItem) => {
     if (u.id === currentUser?.userId) return <span className="text-sm text-[#637169]">You</span>;
 
+    const securityLink = (
+      <button type="button" onClick={() => setSecurityTarget(u)} className={actionLinkClass}>
+        Security
+      </button>
+    );
+
     if (u.status === 'Suspended') {
       return (
-        <button type="button" onClick={() => setReactivateTarget(u)} className={actionLinkClass}>
-          Reactivate
-        </button>
+        <div className="flex flex-wrap gap-x-3 gap-y-1">
+          <button type="button" onClick={() => setReactivateTarget(u)} className={actionLinkClass}>
+            Reactivate
+          </button>
+          {securityLink}
+        </div>
       );
     }
 
@@ -333,6 +347,7 @@ export const AdminUsersPage: React.FC = () => {
         <button type="button" onClick={() => setEditTarget(u)} className={actionLinkClass}>
           Edit
         </button>
+        {securityLink}
         {(u.role === 'Agent' || u.role === 'Admin') && (
           <button type="button" onClick={() => setRoleTarget(u)} className={actionLinkClass}>
             Change role
@@ -365,7 +380,9 @@ export const AdminUsersPage: React.FC = () => {
           </div>
           <div>
             <h1 className="text-[28px] font-bold leading-tight text-[#1B2B22]">Users &amp; roles</h1>
-            <p className="text-sm text-[#637169] mt-1">Create agent and admin accounts and change roles.</p>
+            <p className="text-sm text-[#637169] mt-1">
+              Create agent and admin accounts, change roles, and help users who can’t sign in.
+            </p>
           </div>
         </div>
 
@@ -588,6 +605,17 @@ export const AdminUsersPage: React.FC = () => {
             reload();
           }}
           onClose={() => setDeactivateTarget(null)}
+        />
+      )}
+
+      {securityTarget && (
+        <UserSecurityModal
+          user={securityTarget}
+          onChanged={(message) => {
+            showToast(message);
+            reload();
+          }}
+          onClose={() => setSecurityTarget(null)}
         />
       )}
 

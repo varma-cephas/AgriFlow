@@ -1,4 +1,4 @@
-namespace backend.Models.Admin
+﻿namespace backend.Models.Admin
 {
     // ---------- Requests ----------
 
@@ -70,7 +70,9 @@ namespace backend.Models.Admin
         string Status,             // Active | Pending | Rejected | Suspended
         DateTime CreatedAt,
         DateTime? LastLoginAt,
-        string? SuspendedReason = null   // only set while the account is deactivated
+        string? SuspendedReason = null,  // only set while the account is deactivated
+        bool MfaEnabled = false,
+        DateTime? LockedUntil = null     // only set while sign-in is locked
     );
 
     public record UserRoleCountsDto(int All, int Farmer, int Buyer, int Agent, int Admin);
@@ -146,6 +148,32 @@ namespace backend.Models.Admin
     public record UserAccountActionResponse(
         AdminUserItemDto User,
         string Message
+    );
+
+    // ---------- Sign-in help and security panel ----------
+
+    public record AdminPasswordResetResponse(
+        AdminUserItemDto User,
+        string TemporaryPassword,  // shown once – never stored in plain text
+        string Message
+    );
+
+    public record SignInAttemptDto(long Id, DateTime At, string Email, string? IpAddress, string Outcome);
+
+    public record UserActivityDto(
+        long Id, DateTime At, string ActorName, string Action, string? Summary, string Result, string Severity, string? IpAddress);
+
+    public record AdminUserSecurityDto(
+        int UserId,
+        bool CanSignIn,             // false for agent-managed farmers
+        bool MfaEnabled,
+        bool MustChangePassword,
+        DateTime? LockedUntil,
+        int FailedLoginCount,       // wrong passwords / codes in a row right now
+        DateTime? LastLoginAt,
+        int FailedLast30Days,
+        IReadOnlyList<SignInAttemptDto> RecentSignIns,
+        IReadOnlyList<UserActivityDto> RecentActivity
     );
 
     // ---------- Service result ----------

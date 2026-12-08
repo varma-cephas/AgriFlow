@@ -13,8 +13,12 @@ namespace backend.Services
         ITotpMfaService totpService,
         ITokenService tokenService,
         IAuditLogService audit,
-        INotificationService notifications) : IAuthService
+        INotificationService notifications,
+        ILoginGuard loginGuard) : IAuthService
     {
+        // Checked when the email has no account, so a wrong email takes as long as a wrong password
+        private static readonly string DummyHash = BCrypt.Net.BCrypt.HashPassword(Guid.NewGuid().ToString());
+
         public async Task<(RegistrationOutcome Outcome, string Message, LoginChallengeResponse? Challenge)> RegisterFarmerAsync(
             RegisterFarmerRequest req, CancellationToken ct = default)
         {
@@ -193,25 +197,53 @@ namespace backend.Services
         public async Task<(bool Success, string Message, LoginChallengeResponse? Data)> LoginAsync(
             LoginRequest req, CancellationToken ct = default)
         {
+            const string invalid = "Invalid email or password.";
             var email = req.Email.Trim().ToLowerInvariant();
-            var user = await db.Users
-                .AsNoTracking()
-                .FirstOrDefaultAsync(u => u.Email == email, ct);
+            var now = DateTime.UtcNow;
+            var user = await db.Users.FirstOrDefaultAsync(u => u.Email == email, ct);
 
-            if (user is null || string.IsNullOrEmpty(user.PasswordHash) ||
-                !BCrypt.Net.BCrypt.Verify(req.Password, user.PasswordHash))
+            if (user is null || string.IsNullOrEmpty(user.PasswordHash))
             {
-                return (false, "Invalid email or password.", null);
+                BCrypt.Net.BCrypt.Verify(req.Password, DummyHash);
+                loginGuard.Record(email, user?.Id, LoginOutcome.UnknownAccount);
+                await db.SaveChangesAsync(ct);
+                return (false, invalid, null);
+            }
+
+            // Checked before the password, so a locked account can't keep being guessed
+            if (SecurityRules.IsLocked(user.LockedUntil, now))
+            {
+                loginGuard.Record(email, user.Id, LoginOutcome.Locked);
+                await db.SaveChangesAsync(ct);
+                return (false, SecurityRules.LockedMessage(user.LockedUntil!.Value, now), null);
+            }
+
+            if (!PasswordMatches(req.Password, user.PasswordHash))
+            {
+                var locked = loginGuard.Fail(user, LoginOutcome.WrongPassword);
+                await db.SaveChangesAsync(ct);
+                return (false, locked ? SecurityRules.LockedMessage(user.LockedUntil!.Value, now) : invalid, null);
             }
 
             if (!user.IsActive)
+            {
+                loginGuard.Record(email, user.Id, LoginOutcome.Suspended);
+                await db.SaveChangesAsync(ct);
                 return (false, $"Account suspended: {user.SuspendedReason ?? "Contact support."}", null);
+            }
+
+            // The password was right: the run of failures ends here (the code step can start a new one)
+            if (user.FailedLoginCount != 0)
+            {
+                user.FailedLoginCount = 0;
+                await db.SaveChangesAsync(ct);
+            }
 
             // Mandatory MFA: un-enrolled users enter initial setup; admin-provisioned staff also replace their temporary password
+            var requiresPasswordChange = user.MustChangePassword;
             if (!user.IsMfaEnabled || string.IsNullOrWhiteSpace(user.TotpSecretEncrypted))
             {
                 var setupToken = tokenService.GenerateMfaPreAuthToken(user, isEnrollment: true);
-                var requiresPasswordChange = (user.Role is "Agent" or "Admin") && !user.IsMfaEnabled;
 
                 return (
                     true,
@@ -232,20 +264,36 @@ namespace backend.Services
                 );
             }
 
+            // After an admin password reset: replace the temporary password, then enter the code as usual
             var verifyToken = tokenService.GenerateMfaPreAuthToken(user, isEnrollment: false);
             return (
                 true,
-                "Authenticator verification required.",
+                requiresPasswordChange ? "Password update required." : "Authenticator verification required.",
                 new LoginChallengeResponse(
                     RequiresMfa: true,
                     RequiresMfaSetup: false,
-                    RequiresPasswordChange: false,
+                    RequiresPasswordChange: requiresPasswordChange,
                     MfaToken: verifyToken,
                     Email: user.Email!,
                     Role: user.Role,
-                    Message: "Enter the 6-digit code from your authenticator app."
+                    Message: requiresPasswordChange
+                        ? "An admin reset your password. Choose a new one, then enter the code from your authenticator app."
+                        : "Enter the 6-digit code from your authenticator app."
                 )
             );
+        }
+
+        // Agent-registered farmers have a random placeholder instead of a BCrypt hash: never a match
+        private static bool PasswordMatches(string password, string hash)
+        {
+            try
+            {
+                return BCrypt.Net.BCrypt.Verify(password, hash);
+            }
+            catch (BCrypt.Net.SaltParseException)
+            {
+                return false;
+            }
         }
 
         public async Task<(bool Success, string Message)> ChangeInitialPasswordAsync(
@@ -255,8 +303,9 @@ namespace backend.Services
             if (user is null)
                 return (false, "User account not found or inactive.");
 
-            if (user.IsMfaEnabled)
-                return (false, "Initial onboarding has already been completed.");
+            // Only while a temporary password is in use (new staff account or admin reset)
+            if (!user.MustChangePassword)
+                return (false, "Your password doesn't need to be changed here. Use account settings instead.");
 
             if (!string.IsNullOrEmpty(user.PasswordHash) &&
                 BCrypt.Net.BCrypt.Verify(newPassword, user.PasswordHash))
@@ -265,11 +314,14 @@ namespace backend.Services
             }
 
             user.PasswordHash = BCrypt.Net.BCrypt.HashPassword(newPassword);
+            user.MustChangePassword = false;
 
-            audit.Add(user.Id, "AppUser", user.Id.ToString(), "ChangedInitialPassword", $"{user.FullName} replaced their temporary password during first sign-in.");
+            audit.Add(user.Id, "AppUser", user.Id.ToString(), "ChangedInitialPassword", $"{user.FullName} replaced their temporary password.");
 
             await db.SaveChangesAsync(ct);
-            return (true, "Password updated. Now set up your authenticator app.");
+            return (true, user.IsMfaEnabled
+                ? "Password updated. Now enter the code from your authenticator app."
+                : "Password updated. Now set up your authenticator app.");
         }
 
         public async Task<(bool Success, string Message, MfaSetupResponse? Data)> BeginMfaSetupAsync(
@@ -309,14 +361,28 @@ namespace backend.Services
             if (user is null || string.IsNullOrWhiteSpace(user.TotpSecretEncrypted))
                 return (false, "MFA setup has not been initialized.", null);
 
+            if (user.MustChangePassword)
+                return (false, "Choose a new password first.", null);
+
+            var now = DateTime.UtcNow;
+            if (SecurityRules.IsLocked(user.LockedUntil, now))
+                return (false, SecurityRules.LockedMessage(user.LockedUntil!.Value, now), null);
+
             if (!totpService.VerifyCode(user.TotpSecretEncrypted, code))
-                return (false, "Invalid 6-digit authenticator code. Ensure your device time is synced and try again.", null);
+            {
+                var locked = loginGuard.Fail(user, LoginOutcome.WrongCode);
+                await db.SaveChangesAsync(ct);
+                return (false, locked
+                    ? SecurityRules.LockedMessage(user.LockedUntil!.Value, now)
+                    : "Invalid 6-digit authenticator code. Ensure your device time is synced and try again.", null);
+            }
 
             var (plainRecoveryCodes, hashedRecoveryJson) = totpService.GenerateRecoveryCodes();
 
             user.IsMfaEnabled = true;
             user.MfaRecoveryCodesHash = hashedRecoveryJson;
             user.LastLoginAt = DateTime.UtcNow;
+            loginGuard.Succeed(user);
 
             audit.Add(user.Id, "AppUser", user.Id.ToString(), "EnabledAuthenticatorMfa", $"{user.FullName} enrolled in mandatory TOTP authenticator MFA.");
 
@@ -349,6 +415,13 @@ namespace backend.Services
             if (!user.IsMfaEnabled || string.IsNullOrWhiteSpace(user.TotpSecretEncrypted))
                 return (false, "Authenticator MFA is not configured on this account.", null);
 
+            if (user.MustChangePassword)
+                return (false, "Choose a new password first.", null);
+
+            var now = DateTime.UtcNow;
+            if (SecurityRules.IsLocked(user.LockedUntil, now))
+                return (false, SecurityRules.LockedMessage(user.LockedUntil!.Value, now), null);
+
             var validTotp = totpService.VerifyCode(user.TotpSecretEncrypted, req.Code);
             var usedRecovery = false;
 
@@ -358,13 +431,20 @@ namespace backend.Services
                     user.MfaRecoveryCodesHash, req.Code, out var updatedHashes);
 
                 if (!usedRecovery)
-                    return (false, "Invalid authenticator or recovery code.", null);
+                {
+                    var locked = loginGuard.Fail(user, LoginOutcome.WrongCode);
+                    await db.SaveChangesAsync(ct);
+                    return (false, locked
+                        ? SecurityRules.LockedMessage(user.LockedUntil!.Value, now)
+                        : "Invalid authenticator or recovery code.", null);
+                }
 
                 user.MfaRecoveryCodesHash = updatedHashes;
                 audit.Add(user.Id, "AppUser", user.Id.ToString(), "UsedMfaRecoveryCode", $"{user.FullName} signed in using a one-time MFA recovery code.");
             }
 
             user.LastLoginAt = DateTime.UtcNow;
+            loginGuard.Succeed(user);
             await db.SaveChangesAsync(ct);
 
             var status = ResolveVerificationStatus(user);
@@ -388,7 +468,20 @@ namespace backend.Services
                 .FirstOrDefaultAsync(u => u.Email == normalizedEmail && u.IsActive, ct);
 
             if (user is null || !user.IsMfaEnabled || string.IsNullOrWhiteSpace(user.TotpSecretEncrypted))
+            {
+                loginGuard.Record(normalizedEmail, user?.Id, LoginOutcome.UnknownAccount);
+                await db.SaveChangesAsync(ct);
                 return (false, "Invalid email or authenticator code.");
+            }
+
+            // The code alone resets the password, so wrong codes count towards the same lock as sign-in
+            var now = DateTime.UtcNow;
+            if (SecurityRules.IsLocked(user.LockedUntil, now))
+            {
+                loginGuard.Record(normalizedEmail, user.Id, LoginOutcome.Locked);
+                await db.SaveChangesAsync(ct);
+                return (false, SecurityRules.LockedMessage(user.LockedUntil!.Value, now));
+            }
 
             var validTotp = totpService.VerifyCode(user.TotpSecretEncrypted, req.Code);
             var usedRecovery = false;
@@ -399,12 +492,21 @@ namespace backend.Services
                     user.MfaRecoveryCodesHash, req.Code, out var updatedHashes);
 
                 if (!usedRecovery)
-                    return (false, "Invalid authenticator or recovery code.");
+                {
+                    var locked = loginGuard.Fail(user, LoginOutcome.WrongCode);
+                    await db.SaveChangesAsync(ct);
+                    return (false, locked
+                        ? SecurityRules.LockedMessage(user.LockedUntil!.Value, now)
+                        : "Invalid authenticator or recovery code.");
+                }
 
                 user.MfaRecoveryCodesHash = updatedHashes;
+                audit.Add(user.Id, "AppUser", user.Id.ToString(), "UsedMfaRecoveryCode", $"{user.FullName} reset their password using a one-time MFA recovery code.");
             }
 
             user.PasswordHash = BCrypt.Net.BCrypt.HashPassword(req.NewPassword);
+            user.MustChangePassword = false;
+            user.FailedLoginCount = 0;
             user.SessionVersion++;   // sign out every device that used the old password
 
             audit.Add(user.Id, "AppUser", user.Id.ToString(), "ResetPassword", $"{user.FullName} reset their password using authenticator MFA.");

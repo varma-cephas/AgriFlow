@@ -50,6 +50,14 @@ namespace backend.Data.Entities
 
         public DateTime? PrivacyAcceptedAt { get; set; }
 
+        // Next sign-in must replace the password (new staff, admin password reset)
+        public bool MustChangePassword { get; set; }
+
+        // Wrong passwords / codes in a row; reaching SecurityRules.MaxFailedLogins locks sign-in until LockedUntil
+        public int FailedLoginCount { get; set; }
+
+        public DateTime? LockedUntil { get; set; }
+
         // Navigation properties
         [ForeignKey(nameof(BuyerBusinessId))]
         public BuyerBusiness? BuyerBusiness { get; set; }

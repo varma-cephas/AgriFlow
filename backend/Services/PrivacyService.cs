@@ -1,4 +1,4 @@
-using System.Security.Cryptography;
+﻿using System.Security.Cryptography;
 using backend.Data;
 using backend.Data.Entities;
 using backend.Models.Privacy;
@@ -132,6 +132,9 @@ namespace backend.Services
                 ActivityLog = await db.AuditLogs.AsNoTracking().Where(a => a.ActorUserId == userId || a.OnBehalfOfFarmerId == userId)
                     .OrderByDescending(a => a.At).Take(1000)
                     .Select(a => new { a.At, a.Action, a.Summary, a.Result }).ToListAsync(ct),
+                SignInHistory = await db.LoginAttempts.AsNoTracking().Where(a => a.UserId == userId)
+                    .OrderByDescending(a => a.At).Take(200)
+                    .Select(a => new { a.At, a.IpAddress, a.Outcome }).ToListAsync(ct),
                 PrivacyRequests = await db.PrivacyRequests.AsNoTracking().Where(r => r.UserId == userId)
                     .Select(r => new { r.Type, r.Status, r.Reason, r.RequestedAt, r.ReviewedAt, r.ReviewNote }).ToListAsync(ct),
             };
@@ -237,11 +240,15 @@ namespace backend.Services
                 .ToListAsync(ct);
             var storageKeys = documents.Select(d => d.StorageKey).ToList();
 
+            var email = user.Email;
+
             await using var tx = await db.Database.BeginTransactionAsync(ct);
 
             Erase(user);
             db.VerificationDocuments.RemoveRange(documents);
             await db.Notifications.Where(n => n.UserId == user.Id).ExecuteDeleteAsync(ct);
+            // Sign-in history holds the email and IP addresses
+            await db.LoginAttempts.Where(a => a.UserId == user.Id || (email != null && a.Email == email)).ExecuteDeleteAsync(ct);
 
             request.Status = "Completed";
             request.ReviewedByUserId = adminId;
@@ -279,6 +286,9 @@ namespace backend.Services
             user.IsActive = false;
             user.SuspendedReason = "Personal data deleted on request";
             user.SessionVersion++;
+            user.MustChangePassword = false;
+            user.FailedLoginCount = 0;
+            user.LockedUntil = null;
 
             if (user.FarmerProfile is { } farm)
             {

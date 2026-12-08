@@ -35,7 +35,12 @@ CREATE TABLE app_user (
     SessionVersion       INT            NOT NULL CONSTRAINT DF_user_session DEFAULT 0,
     -- Privacy notice the user accepted (null: asked after sign-in)
     PrivacyPolicyVersion NVARCHAR(20)   NULL,
-    PrivacyAcceptedAt    DATETIME2      NULL
+    PrivacyAcceptedAt    DATETIME2      NULL,
+    -- Next sign-in must replace the password (new staff, admin password reset)
+    MustChangePassword   BIT            NOT NULL CONSTRAINT DF_u_must_change DEFAULT 0,
+    -- 5 wrong passwords or codes in a row lock sign-in for 15 minutes
+    FailedLoginCount     INT            NOT NULL CONSTRAINT DF_u_failed_logins DEFAULT 0,
+    LockedUntil          DATETIME2      NULL
 );
 CREATE UNIQUE INDEX UX_user_email ON app_user(Email) WHERE Email IS NOT NULL;
 
@@ -386,10 +391,29 @@ CREATE TABLE audit_log (
     Action             NVARCHAR(60)  NOT NULL,       -- e.g. Updated seed stock
     Summary            NVARCHAR(500) NULL,           -- e.g. Tomato · Roma: 12 kg → 8 kg
     Result             NVARCHAR(10)  NOT NULL CONSTRAINT DF_a_result DEFAULT 'Success'
-                       CONSTRAINT CK_a_result CHECK (Result IN ('Success','Blocked'))
+                       CONSTRAINT CK_a_result CHECK (Result IN ('Success','Blocked')),
+    Severity           NVARCHAR(10)  NOT NULL CONSTRAINT DF_a_severity DEFAULT 'Info'
+                       CONSTRAINT CK_a_severity CHECK (Severity IN ('Info','Warning','Critical')),
+    IpAddress          NVARCHAR(45)  NULL
 );
 CREATE INDEX IX_a_at ON audit_log(At DESC);
 CREATE INDEX IX_a_actor ON audit_log(ActorUserId, At DESC);
+CREATE INDEX IX_a_severity ON audit_log(Severity, At DESC);
+
+-- Every sign-in attempt (also for unknown emails); feeds the admin security alerts
+CREATE TABLE login_attempt (
+    Id         BIGINT IDENTITY(1,1) PRIMARY KEY,
+    At         DATETIME2     NOT NULL CONSTRAINT DF_la_at DEFAULT SYSUTCDATETIME(),
+    Email      NVARCHAR(256) NOT NULL,
+    UserId     INT           NULL REFERENCES app_user(Id),
+    IpAddress  NVARCHAR(45)  NULL,
+    Outcome    NVARCHAR(20)  NOT NULL
+               CONSTRAINT CK_la_outcome CHECK (Outcome IN
+                   ('Success','WrongPassword','UnknownAccount','Locked','Suspended','WrongCode'))
+);
+CREATE INDEX IX_la_at ON login_attempt(At DESC);
+CREATE INDEX IX_la_email ON login_attempt(Email, At DESC);
+CREATE INDEX IX_la_ip ON login_attempt(IpAddress, At DESC);
 
 -- In-app notifications (bell in every workspace)
 CREATE TABLE notification (

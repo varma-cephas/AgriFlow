@@ -1,4 +1,4 @@
-using System.Text;
+﻿using System.Text;
 using System.Threading.RateLimiting;
 using System.Security.Claims;
 using backend.Controllers;
@@ -75,6 +75,8 @@ else
         new LocalFileStorage(fileStorage.LocalPath, sp.GetRequiredService<IWebHostEnvironment>()));
 }
 builder.Services.AddHttpContextAccessor();
+builder.Services.AddScoped<ILoginGuard, LoginGuard>();
+builder.Services.AddScoped<IAdminSecurityService, AdminSecurityService>();
 builder.Services.AddScoped<IFarmerAccessService, FarmerAccessService>();
 builder.Services.AddScoped<IAgentService, AgentService>();
 builder.Services.AddScoped<IListingReportService, ListingReportService>();
@@ -99,13 +101,17 @@ builder.Services.AddScoped<IAdminAuditLogService, AdminAuditLogService>();
 builder.Services.AddRateLimiter(options =>
 {
     options.RejectionStatusCode = StatusCodes.Status429TooManyRequests;
-    options.AddFixedWindowLimiter("auth", limiter =>
-    {
-        limiter.PermitLimit = 10;
-        limiter.Window = TimeSpan.FromMinutes(1);
-        limiter.QueueProcessingOrder = QueueProcessingOrder.OldestFirst;
-        limiter.QueueLimit = 0;
-    });
+    // Per client address, so one guesser can't use up everyone's sign-ins (accounts also lock: SecurityRules)
+    options.AddPolicy("auth", httpContext =>
+        RateLimitPartition.GetFixedWindowLimiter(
+            SecurityRules.ClientIp(httpContext) ?? "unknown",
+            _ => new FixedWindowRateLimiterOptions
+            {
+                PermitLimit = 10,
+                Window = TimeSpan.FromMinutes(1),
+                QueueProcessingOrder = QueueProcessingOrder.OldestFirst,
+                QueueLimit = 0
+            }));
 
     // Account actions that check the current password (change password, close account): per signed-in user,
     // so someone with a stolen session can't guess the password, and one user can't use up another's limit
@@ -176,7 +182,12 @@ builder.Services.AddAuthentication(JwtBearerDefaults.AuthenticationScheme)
         };
 
         // Deactivated accounts are signed out on their next request
-        options.Events = new JwtBearerEvents { OnTokenValidated = ActiveAccountCheck.OnTokenValidated };
+        // Signed-in requests refused for missing rights are logged as AccessDenied (security alerts)
+        options.Events = new JwtBearerEvents
+        {
+            OnTokenValidated = ActiveAccountCheck.OnTokenValidated,
+            OnForbidden = AccessDeniedLog.OnForbidden
+        };
     });
 
 builder.Services.AddAuthorization(options =>
@@ -193,6 +204,11 @@ builder.Services.AddAuthorization(options =>
         policy.RequireAuthenticatedUser()
               .RequireClaim("token_use", "mfa_preauth")
               .RequireClaim("mfa_purpose", "mfa_setup"));
+
+    // Any sign-in step after the password (setup or code entry): replacing a temporary password
+    options.AddPolicy("MfaPreAuth", policy =>
+        policy.RequireAuthenticatedUser()
+              .RequireClaim("token_use", "mfa_preauth"));
 });
 
 var app = builder.Build();

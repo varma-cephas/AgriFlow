@@ -9,6 +9,7 @@ namespace backend.Data
         public DbSet<BuyerBusiness> BuyerBusinesses => Set<BuyerBusiness>();
         public DbSet<FarmerProfile> FarmerProfiles => Set<FarmerProfile>();
         public DbSet<AuditLog> AuditLogs => Set<AuditLog>();
+        public DbSet<LoginAttempt> LoginAttempts => Set<LoginAttempt>();
         public DbSet<AgentFarmerAssignment> AgentFarmerAssignments => Set<AgentFarmerAssignment>();
         public DbSet<FarmVisitRequest> FarmVisitRequests => Set<FarmVisitRequest>();
         public DbSet<Crop> Crops => Set<Crop>();

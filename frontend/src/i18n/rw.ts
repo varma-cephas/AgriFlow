@@ -66,6 +66,7 @@ export const rw: Partial<Record<MessageKey, string>> = {
   "mfa.step1": "Intambwe ya 1 kuri 2 · Umutekano",
   "mfa.setPasswordTitle": "Shyiraho ijambo ry'ibanga rihoraho",
   "mfa.setPasswordText": "Murakaza neza kuri AgriFlow, {email}. Simbuza ijambo ry'ibanga ry'agateganyo wahawe n'umuyobozi mbere yo guhuza porogaramu y'imibare (authenticator).",
+  "mfa.resetPasswordText": "Umuyobozi yasubiyeho ijambo ry'ibanga rya {email}. Hitamo ijambo ry'ibanga rishya, hanyuma wandike umubare uri muri porogaramu y'imibare (authenticator).",
   "mfa.newPassword": "Ijambo ry'ibanga rishya",
   "mfa.newPasswordPlaceholder": "Nibura inyuguti 8",
   "mfa.confirmPassword": "Emeza ijambo ry'ibanga rishya",
