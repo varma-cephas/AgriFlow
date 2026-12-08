@@ -696,6 +696,7 @@ export const rw: Partial<Record<MessageKey, string>> = {
   "acct.signingOut": "Birimo gusohoka…",
   "acct.signOutOthers": "Sohoka ku bindi bikoresho",
   "acct.close": "Funga konti",
+  "acct.staffManaged": "Konti z'abakozi zicungwa n'abayobozi. Kugira ngo ufunge konti yawe cyangwa amakuru yawe asibwe, saba undi muyobozi kuyihagarika muri Users & roles.",
   "acct.closeText": "Uzasohorwa kandi ntuzongera kwinjira. Komande n'inyemezabuguzi zawe ziguma mu nyandiko. Nushaka kugaruka, vugana na AgriFlow, umuyobozi azayongera kuyifungura.",
   "acct.closeMine": "Funga konti yanjye",
   "acct.enterPassword": "Andika ijambo ry'ibanga kugira ngo wemeze.",
