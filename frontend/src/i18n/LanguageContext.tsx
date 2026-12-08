@@ -69,8 +69,7 @@ export const LanguageProvider: React.FC<{ children: React.ReactNode }> = ({ chil
 
   const t = useCallback(
     (key: MessageKey, vars?: TranslateVars) => {
-      const text = dictionaries[language][key] ?? en[key] ?? key;
-      return vars ? text.replace(/\{(\w+)\}/g, (match, name) => (name in vars ? String(vars[name]) : match)) : text;
+      return fill(dictionaries[language][key] ?? en[key] ?? key, vars);
     },
     [language]
   );
@@ -80,8 +79,17 @@ export const LanguageProvider: React.FC<{ children: React.ReactNode }> = ({ chil
   return <LanguageContext.Provider value={value}>{children}</LanguageContext.Provider>;
 };
 
+const fill = (text: string, vars?: TranslateVars) =>
+  vars ? text.replace(/\{(\w+)\}/g, (match, name) => (name in vars ? String(vars[name]) : match)) : text;
+
+// Outside a provider (e.g. a component rendered on its own in a test) everything shows in English
+const englishOnly: LanguageContextValue = {
+  language: 'en',
+  setLanguage: () => undefined,
+  t: (key, vars) => fill(en[key] ?? key, vars),
+  locale: 'en-GB',
+};
+
 export function useT() {
-  const ctx = useContext(LanguageContext);
-  if (!ctx) throw new Error('useT must be used inside LanguageProvider');
-  return ctx;
+  return useContext(LanguageContext) ?? englishOnly;
 }

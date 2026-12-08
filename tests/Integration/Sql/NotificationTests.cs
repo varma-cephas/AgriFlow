@@ -55,7 +55,7 @@ namespace tests.Integration.Sql
 
             await FarmScenario.ExpectAsync(await farmer.PostAsync($"/api/notifications/{note.Id}/read", null), HttpStatusCode.NoContent);
 
-            var count = await farmer.GetFromJsonAsync<UnreadCount>("/api/notifications/unread-count");
+            var count = await farmer.GetFromJsonAsync<UnreadCountResponse>("/api/notifications/unread-count");
             Assert.Equal(0, count!.UnreadCount);
         }
 
@@ -97,6 +97,6 @@ namespace tests.Integration.Sql
             await FarmScenario.ExpectAsync(await anonymous.GetAsync("/api/notifications"), HttpStatusCode.Unauthorized);
         }
 
-        private sealed record UnreadCount(int UnreadCount);
+        private sealed record UnreadCountResponse(int UnreadCount);
     }
 }

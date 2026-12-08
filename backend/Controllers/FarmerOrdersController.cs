@@ -107,7 +107,7 @@ public class FarmerOrdersController(AppDbContext db, IFarmerAccessService farmer
 
         var item = await db.OrderItems.FirstOrDefaultAsync(i => i.Id == itemId, ct);
         if (item is null) return NotFound(new { message = OrderItemNotFound });
-        var listing = await db.Listings.FirstOrDefaultAsync(l => l.Id == item.ListingId && l.FarmerId == actor, ct);
+        var listing = await db.Listings.Include(l => l.Crop).FirstOrDefaultAsync(l => l.Id == item.ListingId && l.FarmerId == actor, ct);
         if (listing is null) return this.Forbidden(NotThisFarmsOrder);
         var order = await db.Orders.FirstAsync(o => o.Id == item.OrderId, ct);
         if (item.Status == "Reserved") return Conflict(new { message = "Reservations are confirmed automatically at harvest." });
@@ -125,7 +125,7 @@ public class FarmerOrdersController(AppDbContext db, IFarmerAccessService farmer
         order.Status = "Confirmed";
         audit.Add(GetUserId()!.Value, "OrderItem", itemId.ToString(), "FarmerOrderConfirmed", $"Confirmed {request.QuantityToSupply} of {item.QtyRequested}; returned {returned} to listing.", onBehalfOfFarmerId: actor);
         await notifications.NotifyBusinessAsync(order.BuyerBusinessId, "OrderConfirmed", $"Order {order.OrderNumber} confirmed",
-            $"{listing.CropName}: {request.QuantityToSupply:0.##} {listing.Unit} of {item.QtyRequested:0.##} confirmed, delivery {order.DeliveryDate:dd MMM}.",
+            $"{listing.Crop.Name}: {request.QuantityToSupply:0.##} {listing.Unit} of {item.QtyRequested:0.##} confirmed, delivery {order.DeliveryDate:dd MMM}.",
             $"/buyer/orders/{order.Id}", ct);
         await db.SaveChangesAsync(ct);
         await tx.CommitAsync(ct);
@@ -139,7 +139,7 @@ public class FarmerOrdersController(AppDbContext db, IFarmerAccessService farmer
         if (accessError is not null) return accessError;
         var item = await db.OrderItems.FirstOrDefaultAsync(i => i.Id == itemId, ct);
         if (item is null) return NotFound(new { message = OrderItemNotFound });
-        var listing = await db.Listings.AsNoTracking().FirstOrDefaultAsync(l => l.Id == item.ListingId, ct);
+        var listing = await db.Listings.AsNoTracking().Include(l => l.Crop).FirstOrDefaultAsync(l => l.Id == item.ListingId, ct);
         if (listing is null) return NotFound(new { message = "Listing not found." });
         if (listing.FarmerId != actor) return this.Forbidden(NotThisFarmsOrder);
         if (item.Status != "Confirmed") return Conflict(new { message = "Only confirmed orders can be dispatched." });
@@ -154,7 +154,7 @@ public class FarmerOrdersController(AppDbContext db, IFarmerAccessService farmer
         order.UpdatedAt = DateTime.UtcNow;
         audit.Add(GetUserId()!.Value, "OrderItem", itemId.ToString(), "FarmerOrderDispatched", "Order item dispatched.", onBehalfOfFarmerId: actor);
         await notifications.NotifyBusinessAsync(order.BuyerBusinessId, "OrderDispatched", $"Order {order.OrderNumber} is on its way",
-            $"{listing.CropName}: {item.QtyDispatched:0.##} {listing.Unit} dispatched{(string.IsNullOrEmpty(item.VehicleInfo) ? "" : $" ({item.VehicleInfo})")}. Check the delivery when it arrives.",
+            $"{listing.Crop.Name}: {item.QtyDispatched:0.##} {listing.Unit} dispatched{(string.IsNullOrEmpty(item.VehicleInfo) ? "" : $" ({item.VehicleInfo})")}. Check the delivery when it arrives.",
             $"/buyer/orders/{order.Id}", ct);
         await db.SaveChangesAsync(ct);
         await tx.CommitAsync(ct);
@@ -169,7 +169,7 @@ public class FarmerOrdersController(AppDbContext db, IFarmerAccessService farmer
         if (!ModelState.IsValid || string.IsNullOrWhiteSpace(request.Reason)) return BadRequest(new { message = "A cancellation reason is required." });
         var item = await db.OrderItems.FirstOrDefaultAsync(i => i.Id == itemId, ct);
         if (item is null) return NotFound(new { message = OrderItemNotFound });
-        var listing = await db.Listings.FirstOrDefaultAsync(l => l.Id == item.ListingId && l.FarmerId == actor, ct);
+        var listing = await db.Listings.Include(l => l.Crop).FirstOrDefaultAsync(l => l.Id == item.ListingId && l.FarmerId == actor, ct);
         if (listing is null) return this.Forbidden(NotThisFarmsOrder);
         if (item.Status == "Dispatched" || item.Status == "Delivered" || item.Status == "Cancelled") return Conflict(new { message = "This order cannot be cancelled after dispatch." });
 
@@ -207,7 +207,7 @@ public class FarmerOrdersController(AppDbContext db, IFarmerAccessService farmer
 
         audit.Add(GetUserId()!.Value, "OrderItem", itemId.ToString(), "FarmerOrderCancelled", reason, onBehalfOfFarmerId: actor);
         await notifications.NotifyBusinessAsync(order.BuyerBusinessId, "OrderCancelledByFarmer", $"Order {order.OrderNumber} cancelled by the farm",
-            $"{listing.CropName}. Reason: {reason}", $"/buyer/orders/{order.Id}", ct);
+            $"{listing.Crop.Name}. Reason: {reason}", $"/buyer/orders/{order.Id}", ct);
         await db.SaveChangesAsync(ct);
         await tx.CommitAsync(ct);
         return Ok(new { itemId, status = item.Status, returnedQty = wasReserved ? 0 : quantityToReturn, orderStatus = order.Status });

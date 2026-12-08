@@ -58,6 +58,7 @@ public class ReservationService(AppDbContext db, IAuditLogService audit, INotifi
                 l.EstimatedQty,
                 l.ReservedQty,
                 CropName = l.Crop.Name,
+                l.FarmerId,
                 ExpectedHarvest = l.Batch.PredictedHarvestDate
             })
             .FirstOrDefaultAsync(ct);

@@ -49,7 +49,8 @@ public class OrderService(AppDbContext db, IAuditLogService audit, INotification
                 l.Unit,
                 l.MinOrderQty,
                 l.AvailableQty,
-                CropName = l.Crop.Name
+                CropName = l.Crop.Name,
+                l.FarmerId
             })
             .FirstOrDefaultAsync(ct);
 
