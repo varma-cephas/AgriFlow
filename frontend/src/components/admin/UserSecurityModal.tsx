@@ -123,7 +123,7 @@ export const UserSecurityModal: React.FC<UserSecurityModalProps> = ({ user, onCh
           </div>
           <div>
             <h3 id="user-security-title" className="text-xl font-bold text-[#1B2B22]">
-              Security · {user.fullName}
+              Password &amp; security · {user.fullName}
             </h3>
             <p className="mt-1 text-sm text-[#637169]">
               {user.role} · {user.email ?? 'no email'}
