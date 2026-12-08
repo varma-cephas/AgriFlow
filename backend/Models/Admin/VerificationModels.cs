@@ -1,3 +1,5 @@
+using backend.Models.Auth;
+
 namespace backend.Models.Admin
 {
     // ---------- Requests ----------
@@ -35,13 +37,16 @@ namespace backend.Models.Admin
         int? VerifiedByUserId,
         DateTime? VerifiedAt,
         string? RejectionReason,
-        BusinessChecksDto Checks
+        BusinessChecksDto Checks,
+        int RejectionCount,         // previous rejections; the MaxRejections-th one bans the account
+        List<VerificationDocumentDto> Documents   // RDB certificate, if uploaded
     );
 
     // Extra numbers for the KPI card subtitles (D2)
     public record BusinessStatsDto(int VerifiedThisMonth, int RejectedLast90Days);
 
     public record BusinessVerificationListResponse(
+        int MaxRejections,
         string Status,
         BusinessStatusCountsDto Counts,
         BusinessStatsDto Stats,
@@ -76,7 +81,22 @@ namespace backend.Models.Admin
         DateTime? VerifiedAt,
         string? RejectionReason,
         int OpenVisitRequests,
-        FarmChecksDto Checks
+        FarmChecksDto Checks,
+        int RejectionCount,         // previous rejections; the MaxRejections-th one bans the account
+        List<VerificationDocumentDto> Documents,  // land title / ID photo, if uploaded
+        List<FarmVisitHistoryDto> Visits   // newest first
+    );
+
+    // One agent visit for a farm. Note is the admin's note while Requested,
+    // the agent's findings once Done, or the agent's reason once Cancelled (couldn't verify).
+    public record FarmVisitHistoryDto(
+        int Id,
+        string AgentName,
+        DateOnly VisitBy,
+        string Status,              // Requested | Done | Cancelled
+        string? Note,
+        DateTime RequestedAt,
+        DateTime? CompletedAt
     );
 
     // Extra numbers for the KPI card subtitles (D2b).
@@ -90,6 +110,7 @@ namespace backend.Models.Admin
     );
 
     public record FarmVerificationListResponse(
+        int MaxRejections,
         string Status,
         FarmStatusCountsDto Counts,
         int OpenVisitRequests,
@@ -105,7 +126,8 @@ namespace backend.Models.Admin
         int? VerifiedByUserId,
         DateTime? VerifiedAt,
         string? RejectionReason,
-        string Message
+        string Message,
+        bool AccountBanned = false   // true when this rejection reached the limit and deactivated the account
     );
 
     public record AgentOptionDto(int Id, string FullName, string? JobTitle);

@@ -41,6 +41,23 @@ namespace backend.Data.Entities
 
         public DateTime? LastLoginAt { get; set; }
 
+        // Goes up on password change / "sign out other devices"; tokens carrying an older value are refused
+        public int SessionVersion { get; set; }
+
+        // Which privacy notice the user accepted, and when (null: not yet; asked after sign-in)
+        [MaxLength(20)]
+        public string? PrivacyPolicyVersion { get; set; }
+
+        public DateTime? PrivacyAcceptedAt { get; set; }
+
+        // Next sign-in must replace the password (new staff, admin password reset)
+        public bool MustChangePassword { get; set; }
+
+        // Wrong passwords / codes in a row; reaching SecurityRules.MaxFailedLogins locks sign-in until LockedUntil
+        public int FailedLoginCount { get; set; }
+
+        public DateTime? LockedUntil { get; set; }
+
         // Navigation properties
         [ForeignKey(nameof(BuyerBusinessId))]
         public BuyerBusiness? BuyerBusiness { get; set; }

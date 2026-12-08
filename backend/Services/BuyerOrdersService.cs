@@ -9,7 +9,7 @@ using System.Text;
 
 namespace backend.Services
 {
-    public class BuyerOrdersService(AppDbContext db, IAuditLogService audit) : IBuyerOrdersService
+    public class BuyerOrdersService(AppDbContext db, IAuditLogService audit, INotificationService notifications) : IBuyerOrdersService
     {
         private const int PageSize = 10;
         private const string AuditEntity = "Order";
@@ -243,6 +243,9 @@ namespace backend.Services
 
             var summary = $"Buyer cancelled order {order.OrderNumber}. Reason: {reason}. Restored {string.Join("; ", restored)}.";
             audit.Add(buyerUserId, AuditEntity, order.Id.ToString(), "Cancelled order", summary);
+            foreach (var farmerId in items.Select(i => i.Listing.FarmerId).Distinct())
+                notifications.Notify(farmerId, "OrderCancelledByBuyer", $"Order {order.OrderNumber} cancelled by the buyer",
+                    $"Reason: {reason}. The quantity is back on sale.", "/farmer/orders");
 
             try
             {
@@ -431,6 +434,9 @@ namespace backend.Services
             var summary = $"Delivery checked for order {order.OrderNumber}: {string.Join("; ", summaryParts)}. " +
                           $"Invoice {invoice.InvoiceNumber} for {invoice.Amount:0.##} RWF.";
             audit.Add(buyerUserId, AuditEntity, order.Id.ToString(), "Delivery checked", summary);
+            foreach (var farmerId in items.Select(i => i.Listing.FarmerId).Distinct())
+                notifications.Notify(farmerId, "InvoiceIssued", $"Delivery checked for order {order.OrderNumber}",
+                    $"Invoice {invoice.InvoiceNumber} for {invoice.Amount:N0} RWF is due {invoice.DueDate:dd MMM}.", "/farmer/invoices");
 
             try
             {

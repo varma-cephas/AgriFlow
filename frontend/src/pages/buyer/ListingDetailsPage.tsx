@@ -2,6 +2,7 @@ import React, { useCallback, useEffect, useState } from 'react';
 import { Link, useNavigate, useParams } from 'react-router-dom';
 import { ArrowLeft, CalendarDays, CircleCheck, Flag, MapPin, Package, Sprout, Store } from 'lucide-react';
 import { BuyerLayout } from '../../components/buyer/BuyerLayout';
+import { Stars } from '../../components/Stars';
 import ReserveModal from '../../components/buyer/ReserveModal';
 import { OrderPlacedModal } from '../../components/buyer/OrderPlacedModal';
 import { ReportListingModal } from '../../components/buyer/ReportListingModal';
@@ -469,7 +470,33 @@ export const ListingDetailsPage: React.FC = () => {
                 label="Rejected on delivery"
                 value={track.rejectedPercent === null ? '—' : `${track.rejectedPercent}%`}
               />
+              <DetailRow
+                label="Buyer rating"
+                value={
+                  l.farm.rating?.average != null ? (
+                    <span className="inline-flex items-center gap-1.5">
+                      <Stars value={l.farm.rating.average} size={13} /> {l.farm.rating.average.toFixed(1)} · {l.farm.rating.count} ratings
+                    </span>
+                  ) : (
+                    'Not enough ratings yet'
+                  )
+                }
+              />
             </dl>
+            {l.farm.rating && l.farm.rating.recent.length > 0 && (
+              <div className="mt-4 space-y-3 border-t border-[#EEF2EE] pt-4">
+                <h3 className="text-xs font-semibold uppercase tracking-wider text-[#637169]">What buyers say</h3>
+                {l.farm.rating.recent.map((r, i) => (
+                  <figure key={i}>
+                    <Stars value={r.stars} size={11} />
+                    <blockquote className="mt-1 text-sm text-[#1B2B22]">“{r.comment}”</blockquote>
+                    <figcaption className="mt-0.5 text-xs text-[#637169]">
+                      {r.buyer} · {fmtDate(r.createdAt.slice(0, 10))}
+                    </figcaption>
+                  </figure>
+                ))}
+              </div>
+            )}
           </section>
         </div>
       </div>

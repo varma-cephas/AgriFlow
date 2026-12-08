@@ -13,6 +13,9 @@ import {
   Users,
 } from 'lucide-react';
 import type { LucideIcon } from 'lucide-react';
+import type { FarmVisitHistoryItem } from '../../types/admin';
+import { DOCUMENT_TYPE_LABELS, type VerificationDocument, type VerificationDocumentType } from '../../types/verificationDocuments';
+import { openVerificationDocument } from '../../api/verificationDocumentsApi';
 import { AdminLayout } from '../../components/admin/AdminLayout';
 import { ConfirmApproveModal } from '../../components/admin/ConfirmApproveModal';
 import { RejectModal } from '../../components/admin/RejectModal';
@@ -67,6 +70,100 @@ function shortDate(iso: string): string {
     month: 'short',
   });
 }
+
+// For DateOnly values such as "2026-12-10"
+function shortDay(day: string): string {
+  return new Date(`${day}T00:00:00Z`).toLocaleDateString('en-GB', { day: 'numeric', month: 'short', timeZone: 'UTC' });
+}
+
+const VISIT_STATUS: Record<FarmVisitHistoryItem['status'], { label: string; pill: string; noteLabel: string }> = {
+  Requested: { label: 'Waiting for visit', pill: 'bg-[#FFF3D6] text-[#9A6B12]', noteLabel: 'Admin note' },
+  Done: { label: 'Verified by agent', pill: 'bg-[#E3F1E7] text-[#1E6B45]', noteLabel: 'Findings' },
+  Cancelled: { label: "Couldn't verify", pill: 'bg-[#FBE6E3] text-[#B3392F]', noteLabel: 'Reason' },
+};
+
+// Agent visits for one farm, newest first
+const VisitHistory: React.FC<{ visits: FarmVisitHistoryItem[] }> = ({ visits }) =>
+  visits.length === 0 ? null : (
+    <>
+      <p className="mt-5 mb-3 text-[11px] font-semibold uppercase tracking-wider text-[#1E6B45]">Agent visits</p>
+      <ul className="space-y-2.5">
+        {visits.map((v) => {
+          const tone = VISIT_STATUS[v.status] ?? VISIT_STATUS.Requested;
+          const note = v.status === 'Cancelled' ? v.note?.replace(/^Couldn't verify:\s*/, '') : v.note;
+          return (
+            <li key={v.id} className="rounded-xl border border-[#DDE5DE] px-3.5 py-3 text-sm">
+              <div className="flex items-center justify-between gap-3">
+                <span className="font-semibold text-[#1B2B22]">{v.agentName}</span>
+                <span className={`rounded-full px-2.5 py-0.5 text-xs font-semibold ${tone.pill}`}>{tone.label}</span>
+              </div>
+              <p className="mt-1 text-xs text-[#637169]">
+                Asked {shortDate(v.requestedAt)} · visit by {shortDay(v.visitBy)}
+                {v.completedAt && ` · done ${shortDate(v.completedAt)}`}
+              </p>
+              {note && (
+                <p className="mt-1.5 text-xs text-[#1B2B22] leading-relaxed">
+                  <span className="font-semibold">{tone.noteLabel}:</span> {note}
+                </p>
+              )}
+            </li>
+          );
+        })}
+      </ul>
+    </>
+  );
+
+// Uploaded documents; each expected type shows as missing until the applicant uploads it
+const DocumentList: React.FC<{
+  documents: VerificationDocument[];
+  expected: VerificationDocumentType[];
+  onError: (message: string) => void;
+}> = ({ documents, expected, onError }) => (
+  <>
+    <p className="mt-5 mb-3 text-[11px] font-semibold uppercase tracking-wider text-[#1E6B45]">Documents</p>
+    <ul className="space-y-2">
+      {expected.map((type) => {
+        const doc = documents.find((d) => d.type === type);
+        return (
+          <li
+            key={type}
+            className="flex items-center justify-between gap-3 rounded-xl border border-[#DDE5DE] px-3.5 py-2.5 text-sm"
+          >
+            <div className="min-w-0">
+              <p className="font-semibold text-[#1B2B22]">{DOCUMENT_TYPE_LABELS[type]}</p>
+              <p className="text-xs text-[#637169] truncate">
+                {doc ? `${doc.fileName} · uploaded ${shortDate(doc.uploadedAt)}` : 'Not uploaded'}
+              </p>
+            </div>
+            {doc ? (
+              <button
+                type="button"
+                onClick={() => openVerificationDocument(doc.id).catch(() => onError('Unable to open the document.'))}
+                className="shrink-0 text-sm font-semibold text-[#1E6B45] hover:underline cursor-pointer"
+              >
+                Open
+              </button>
+            ) : (
+              <span className="shrink-0 rounded-full bg-[#FFF3D6] px-2.5 py-0.5 text-xs font-semibold text-[#9A6B12]">Missing</span>
+            )}
+          </li>
+        );
+      })}
+    </ul>
+  </>
+);
+
+// Approval needs every expected document (the API refuses otherwise)
+function missingDocuments(documents: VerificationDocument[], expected: VerificationDocumentType[]): string[] {
+  return expected.filter((type) => !documents.some((d) => d.type === type)).map((type) => DOCUMENT_TYPE_LABELS[type]);
+}
+
+const MissingDocumentsNote: React.FC<{ missing: string[]; who: string }> = ({ missing, who }) =>
+  missing.length === 0 ? null : (
+    <p className="mt-3 rounded-xl bg-[#FFF3D6] px-3.5 py-2.5 text-xs text-[#9A6B12] leading-relaxed">
+      Can&apos;t approve until {who} uploads: {missing.join(' and ')}. They can upload it from their pending page; the request stays open until then.
+    </p>
+  );
 
 function ageLabel(iso: string): string {
   const d = daysAgo(iso);
@@ -133,6 +230,8 @@ interface CheckRowProps {
   text: string;
   tone?: 'warning' | 'danger' | 'info';
 }
+
+const ordinal = (n: number) => `${n}${n === 1 ? 'st' : n === 2 ? 'nd' : n === 3 ? 'rd' : 'th'}`;
 
 const CheckRow: React.FC<CheckRowProps> = ({ ok, text, tone = 'warning' }) => {
   if (ok) {
@@ -290,13 +389,36 @@ export const AdminVerificationPage: React.FC = () => {
 
   const rejectSelected = async (reason: string) => {
     if (tab === 'businesses' && selectedBusiness) {
-      await adminVerificationApi.rejectBusiness(selectedBusiness.id, reason);
-      await afterAction(`${selectedBusiness.name} rejected.`);
+      const result = await adminVerificationApi.rejectBusiness(selectedBusiness.id, reason);
+      await afterAction(
+        result.accountBanned
+          ? `${selectedBusiness.name} rejected. The account is now deactivated.`
+          : `${selectedBusiness.name} rejected.`
+      );
     } else if (tab === 'farms' && selectedFarm) {
-      await adminVerificationApi.rejectFarm(selectedFarm.farmerId, reason);
-      await afterAction(`${selectedFarm.farmName} rejected.`);
+      const result = await adminVerificationApi.rejectFarm(selectedFarm.farmerId, reason);
+      await afterAction(
+        result.accountBanned
+          ? `${selectedFarm.farmName} rejected. The account is now deactivated.`
+          : `${selectedFarm.farmName} rejected.`
+      );
     }
   };
+
+  // Shown under the checks once an applicant has been rejected before
+  const rejectionHistory = (rejectionCount: number, maxRejections: number | undefined) =>
+    rejectionCount > 0 && maxRejections ? (
+      <CheckRow
+        ok={false}
+        text={`Rejected ${rejectionCount} of ${maxRejections} times before. The ${maxRejections === rejectionCount + 1 ? 'next' : `${ordinal(maxRejections)}`} rejection deactivates the account.`}
+      />
+    ) : null;
+
+  // Added to the reject pop-up when this rejection will deactivate the account
+  const banWarning = (rejectionCount: number, maxRejections: number | undefined) =>
+    maxRejections && rejectionCount + 1 >= maxRejections
+      ? ` This is rejection ${maxRejections} of ${maxRejections}, so the account will be deactivated.`
+      : '';
 
   const businessCounts = businessData?.counts ?? { pending: 0, verified: 0, rejected: 0 };
   const farmCounts = farmData?.counts ?? { unverified: 0, verified: 0, rejected: 0 };
@@ -544,7 +666,10 @@ export const AdminVerificationPage: React.FC = () => {
             ok={!b.checks.duplicateName}
             text={b.checks.duplicateName ? 'Another business uses the same name' : 'Not a duplicate of an existing buyer'}
           />
+          {rejectionHistory(b.rejectionCount, businessData?.maxRejections)}
         </ul>
+
+        <DocumentList documents={b.documents} expected={['RdbCertificate']} onError={showToast} />
 
         {decisionInfo(b)}
 
@@ -556,11 +681,17 @@ export const AdminVerificationPage: React.FC = () => {
                 <CircleX className="w-4 h-4" />
                 Reject
               </button>
-              <button type="button" onClick={() => setModal('approve')} className={primaryBtn}>
+              <button
+                type="button"
+                onClick={() => setModal('approve')}
+                disabled={missingDocuments(b.documents, ['RdbCertificate']).length > 0}
+                className={`${primaryBtn} disabled:opacity-50 disabled:cursor-not-allowed`}
+              >
                 <Check className="w-4 h-4" />
                 Approve buyer
               </button>
             </div>
+            <MissingDocumentsNote missing={missingDocuments(b.documents, ['RdbCertificate'])} who="the business" />
             <p className="mt-4 text-xs text-[#637169] leading-relaxed">
               Approving unlocks reserving and ordering and is recorded in the audit log.
             </p>
@@ -621,6 +752,7 @@ export const AdminVerificationPage: React.FC = () => {
             tone="danger"
             text={f.checks.upiUsedElsewhere ? 'Land UPI is linked to another farm' : 'Land UPI not linked to another farm'}
           />
+          {rejectionHistory(f.rejectionCount, farmData?.maxRejections)}
           {f.openVisitRequests > 0 && (
             <CheckRow
               ok={false}
@@ -629,6 +761,10 @@ export const AdminVerificationPage: React.FC = () => {
             />
           )}
         </ul>
+
+        <DocumentList documents={f.documents} expected={['LandTitle', 'NationalId']} onError={showToast} />
+
+        <VisitHistory visits={f.visits} />
 
         {decisionInfo(f)}
 
@@ -645,10 +781,16 @@ export const AdminVerificationPage: React.FC = () => {
                 Ask agent to visit
               </button>
             </div>
-            <button type="button" onClick={() => setModal('approve')} className={`${primaryBtn} w-full mt-3`}>
+            <button
+              type="button"
+              onClick={() => setModal('approve')}
+              disabled={missingDocuments(f.documents, ['LandTitle', 'NationalId']).length > 0}
+              className={`${primaryBtn} w-full mt-3 disabled:opacity-50 disabled:cursor-not-allowed`}
+            >
               <Check className="w-4 h-4" />
               Approve farm
             </button>
+            <MissingDocumentsNote missing={missingDocuments(f.documents, ['LandTitle', 'NationalId'])} who="the farmer" />
             <p className="mt-4 text-xs text-[#637169] leading-relaxed">
               Approving shows this farmer&apos;s listings to buyers with the Verified farm badge. The decision is
               recorded in the audit log.
@@ -679,14 +821,14 @@ export const AdminVerificationPage: React.FC = () => {
     tab === 'businesses' && selectedBusiness
       ? {
           title: `Reject ${selectedBusiness.name}?`,
-          description: `The business can't reserve or order. ${selectedBusiness.contactName ?? 'The contact person'} will see your reason and can correct the details and resubmit.`,
+          description: `The business can't reserve or order. ${selectedBusiness.contactName ?? 'The contact person'} will see your reason and can correct the details and resubmit.${banWarning(selectedBusiness.rejectionCount, businessData?.maxRejections)}`,
           reasonLabel: 'Reason (shared with the business)',
           confirmLabel: 'Reject business',
         }
       : selectedFarm
         ? {
             title: `Reject ${selectedFarm.farmName}?`,
-            description: `${selectedFarm.farmerName} can't sell on AgriFlow until the details are corrected. They will see your reason.`,
+            description: `${selectedFarm.farmerName} can't sell on AgriFlow until the details are corrected. They will see your reason and can resubmit.${banWarning(selectedFarm.rejectionCount, farmData?.maxRejections)}`,
             reasonLabel: 'Reason (shared with the farmer)',
             confirmLabel: 'Reject farm',
           }

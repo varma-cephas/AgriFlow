@@ -34,6 +34,14 @@ The AWS role only trusts `main`, so other branches can't deploy.
    `AWS_REGION`, `AWS_DEPLOY_ROLE_ARN`, `ECR_REPOSITORY`, `EC2_INSTANCE_ID`.
 2. **DNS** at the domain registrar: A records for `@` and `www` pointing to the Elastic IP `108.132.188.156`.
 3. **First deploy**: merge to `main` (or run the workflow by hand).
+4. **Uploaded documents (S3)** – land titles, ID photos and RDB certificates:
+   - Create a private bucket (e.g. `agriflow-prod-documents`) in the same region: *Block all public access* on,
+     default encryption on, versioning on (so a deleted file can be recovered).
+   - Give the EC2 instance role `s3:PutObject`, `s3:GetObject` and `s3:DeleteObject` on `arn:aws:s3:::<bucket>/*`.
+   - The API runs in Docker, so the instance metadata hop limit must be 2 for it to reach the role's credentials:
+     `aws ec2 modify-instance-metadata-options --instance-id <id> --http-put-response-hop-limit 2 --http-endpoint enabled`.
+   - Add to Parameter Store under `/agriflow/prod/`: `FileStorage__Provider` = `S3`, `FileStorage__S3Bucket` = the
+     bucket name, `FileStorage__S3Region` = the region. Then deploy (render-env.py picks them up).
 
 ## Everyday tasks (on the server, after `aws ssm start-session …` and `sudo -i`)
 
@@ -49,6 +57,8 @@ The AWS role only trusts `main`, so other branches can't deploy.
 - **`/opt/agriflow/keys` must never be deleted.** It holds the Data Protection keys that encrypt
   National IDs and authenticator secrets. Without them, every user has to set up MFA again and
   stored National IDs can't be read.
+- **Uploaded documents** live in the S3 bucket, not on the server. Without the `FileStorage__*` settings the API
+  falls back to a folder inside the container, which is lost on every deploy.
 - **Database:** `AgriFlowDb` on RDS was created once with `backend/docs/agriFlow_schema.sql`, the `docs/sql/0xx`
   scripts and `seed.sql`. Automatic backups are on (1 day); take a manual snapshot before risky changes.
 - **Changing the domain:** point the new name at the Elastic IP (A records for `@` and `www`), change

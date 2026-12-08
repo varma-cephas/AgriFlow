@@ -12,6 +12,8 @@ vi.mock('../api/adminAuditLogApi', () => ({
   adminAuditLogApi: {
     getAuditLogs: vi.fn(),
     getRecentActivity: vi.fn(),
+    getSecurityOverview: vi.fn(),
+    getSignIns: vi.fn(),
   },
 }));
 
@@ -40,6 +42,8 @@ const sampleResponse: AdminAuditLogPagedResponse = {
       action: 'Updated seed stock',
       summary: 'Tomato · Roma: 12 kg → 8 kg',
       result: 'Success',
+      severity: 'Info',
+      ipAddress: '41.186.10.20',
     },
     {
       id: 100,
@@ -54,6 +58,8 @@ const sampleResponse: AdminAuditLogPagedResponse = {
       action: 'Publish listing blocked',
       summary: 'Unverified farms cannot publish listings',
       result: 'Blocked',
+      severity: 'Warning',
+      ipAddress: null,
     },
   ],
 };
@@ -70,6 +76,54 @@ describe('AdminAuditLogsPage', () => {
   beforeEach(() => {
     vi.clearAllMocks();
     vi.mocked(adminAuditLogApi.getAuditLogs).mockResolvedValue(sampleResponse);
+    vi.mocked(adminAuditLogApi.getSecurityOverview).mockResolvedValue({
+      hours: 24,
+      since: '2026-12-01T14:30:00Z',
+      failedSignIns: 0,
+      lockedAccounts: 0,
+      criticalEvents: 0,
+      warningEvents: 0,
+      alerts: [],
+    });
+  });
+
+  it('shows security alerts and filters the log to warnings and critical entries', async () => {
+    vi.mocked(adminAuditLogApi.getSecurityOverview).mockResolvedValue({
+      hours: 24,
+      since: '2026-12-01T14:30:00Z',
+      failedSignIns: 7,
+      lockedAccounts: 1,
+      criticalEvents: 1,
+      warningEvents: 3,
+      alerts: [
+        {
+          key: 'spray:203.0.113.9',
+          type: 'ManyAccountsOneAddress',
+          severity: 'Critical',
+          title: 'One address trying many accounts',
+          detail: '203.0.113.9 failed to sign in to 4 different accounts (7 attempts).',
+          count: 7,
+          firstSeen: '2026-12-02T10:00:00Z',
+          lastSeen: '2026-12-02T10:05:00Z',
+          userId: null,
+          email: null,
+          ipAddress: '203.0.113.9',
+        },
+      ],
+    });
+    const user = userEvent.setup();
+    renderPage();
+
+    expect(await screen.findByText('One address trying many accounts')).toBeInTheDocument();
+    expect(screen.getByText(/failed to sign in to 4 different accounts/)).toBeInTheDocument();
+
+    await user.click(screen.getByRole('button', { name: /critical events/i }));
+
+    await waitFor(() => {
+      expect(adminAuditLogApi.getAuditLogs).toHaveBeenLastCalledWith(
+        expect.objectContaining({ severity: 'Alerts', page: 1 })
+      );
+    });
   });
 
   it('renders audit entries with proxy farm badges and result statuses', async () => {

@@ -42,7 +42,7 @@ namespace backend.Controllers
         public async Task<IActionResult> GetInvoice(int id, CancellationToken ct) =>
             ToActionResult(await invoicesService.GetInvoiceDetailsAsync(GetCurrentUserId(), GetCurrentRole(), id, ct));
 
-        // POST /api/invoices/{id}/pay  – { paymentMethod }; simulated, Unpaid only
+        // POST /api/invoices/{id}/pay  – { paymentMethod, reference, paidOn }; records a Pending payment for an admin to confirm
         [HttpPost("api/invoices/{id:int}/pay")]
         [Authorize(Roles = "Buyer")]
         public async Task<IActionResult> PayInvoice(int id, [FromBody] PayInvoiceRequest req, CancellationToken ct) =>

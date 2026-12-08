@@ -33,7 +33,7 @@ public class ListingReportService(AppDbContext db, IAuditLogService audit) : ILi
         // ---------- The listing must exist and be visible to buyers ----------
         var listing = await db.Listings.AsNoTracking()
             .Where(l => l.Id == req.ListingId
-                     && l.Farmer.VerificationStatus == "Verified"
+                     && l.Farmer.VerificationStatus == "Verified" && l.Farmer.User.IsActive
                      && l.Status != "Hidden")
             .Select(l => new { l.Id, l.ListingCode })
             .FirstOrDefaultAsync(ct);

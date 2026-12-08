@@ -17,6 +17,7 @@ namespace tests.Integration.Sql
 
             var response = await SeedUserSignIn.PostAuthAsync(fx.Factory.CreateClient(), "/api/auth/register/buyer", new RegisterBuyerRequest
             {
+                AcceptPrivacyPolicy = true,
                 FullName = "Someone Else",
                 Email = "BUYER@agriflow.test",          // same as the seed buyer, different case
                 Phone = "078 555 0999",

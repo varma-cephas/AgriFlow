@@ -2,6 +2,7 @@ import { useEffect, useState } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
 import { Info, MapPin, Search, Store } from 'lucide-react';
 import { BuyerLayout } from '../../components/buyer/BuyerLayout';
+import { Stars } from '../../components/Stars';
 import ReserveModal from '../../components/buyer/ReserveModal';
 import { useAuth } from '../../context/AuthContext';
 import { getMarketplace } from '../../api/marketplaceApi';
@@ -157,6 +158,13 @@ export default function MarketplacePage() {
                     <p className="flex items-center gap-1 text-[11px] text-gray-500">
                       <MapPin size={10} /> {l.farmName} · {l.province}
                     </p>
+                    {l.ratingAverage != null ? (
+                      <p className="mt-0.5 flex items-center gap-1 text-[11px] text-gray-500">
+                        <Stars value={l.ratingAverage} size={10} /> {l.ratingAverage.toFixed(1)} ({l.ratingCount})
+                      </p>
+                    ) : (
+                      <p className="mt-0.5 text-[11px] text-gray-400">Not enough ratings yet</p>
+                    )}
                   </div>
                 </div>
 

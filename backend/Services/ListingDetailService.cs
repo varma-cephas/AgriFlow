@@ -12,7 +12,7 @@ public class ListingDetailService(AppDbContext db) : IListingDetailService
         // Verified farms only; Hidden listings look like they do not exist.
         var row = await db.Listings.AsNoTracking()
             .Where(l => l.Id == listingId
-                     && l.Farmer.VerificationStatus == "Verified"
+                     && l.Farmer.VerificationStatus == "Verified" && l.Farmer.User.IsActive
                      && l.Status != "Hidden")
             .Select(l => new
             {
@@ -77,6 +77,24 @@ public class ListingDetailService(AppDbContext db) : IListingDetailService
             _ => 0m
         };
 
+        // Ratings: shown only once the farm has enough of them
+        var ratingCount = await db.FarmRatings.CountAsync(r => r.FarmerId == row.FarmerId, ct);
+        FarmRatingSummaryDto rating;
+        if (ratingCount < RatingRules.MinRatingsToShow)
+        {
+            rating = new FarmRatingSummaryDto(null, ratingCount, RatingRules.MinRatingsToShow, []);
+        }
+        else
+        {
+            var average = await db.FarmRatings.Where(r => r.FarmerId == row.FarmerId).AverageAsync(r => (double)r.Stars, ct);
+            var recent = await db.FarmRatings.AsNoTracking()
+                .Where(r => r.FarmerId == row.FarmerId && r.Comment != null && !r.CommentHidden)
+                .OrderByDescending(r => r.CreatedAt).Take(5)
+                .Select(r => new FarmReviewDto(r.Stars, r.Comment, r.BuyerBusiness.Name, r.CreatedAt))
+                .ToListAsync(ct);
+            rating = new FarmRatingSummaryDto(Math.Round((decimal)average, 1), ratingCount, RatingRules.MinRatingsToShow, recent);
+        }
+
         return new ListingDetailDto(
             row.Id, row.ListingCode, row.Status, row.CropName, row.Grade, row.Description,
             row.PricePerUnit, row.Unit, row.UnitSizeKg, row.MinOrderQty, qty, row.OpenForReservation,
@@ -86,6 +104,7 @@ public class ListingDetailService(AppDbContext db) : IListingDetailService
                 row.BatchCode, row.FieldName),
             new ListingFarmDto(
                 row.FarmName, row.FarmerName, row.District, row.Province,
-                new FarmTrackRecordDto(delivered.Count, onTime, rejectedPct)));
+                new FarmTrackRecordDto(delivered.Count, onTime, rejectedPct),
+                rating));
     }
 }

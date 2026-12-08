@@ -2,6 +2,7 @@ import { useEffect, useId, useRef, useState } from 'react';
 import type { ReactNode } from 'react';
 import { isAxiosError } from 'axios';
 import { X } from 'lucide-react';
+import { useT } from '../../i18n/LanguageContext';
 
 // Small shared UI helpers for the farmer workspace pages.
 
@@ -36,6 +37,7 @@ export function Badge({ children, tone = 'green' }: { children: ReactNode; tone?
 export function Modal({ title, subtitle, icon, tone = 'green', children, onClose, wide = false, className = '' }: {
   title: string; subtitle?: ReactNode; icon?: ReactNode; tone?: string; children: ReactNode; onClose: () => void; wide?: boolean; className?: string;
 }) {
+  const { t } = useT();
   const ref = useRef<HTMLDialogElement>(null);
   const titleId = useId();
   const subtitleId = useId();
@@ -67,7 +69,7 @@ export function Modal({ title, subtitle, icon, tone = 'green', children, onClose
     <header>
       {icon && <span aria-hidden="true" className={'aw-modal-icon aw-' + tone}>{icon}</span>}
       <div className="aw-modal-title"><h2 id={titleId}>{title}</h2>{subtitle && <p id={subtitleId} className="aw-muted">{subtitle}</p>}</div>
-      <button type="button" aria-label="Close modal" className="aw-icon-button" onClick={onClose}><X size={18} /></button>
+      <button type="button" aria-label={t('common.closeModal')} className="aw-icon-button" onClick={onClose}><X size={18} /></button>
     </header>
     {children}
   </dialog>;

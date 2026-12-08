@@ -5,12 +5,21 @@ public record FarmTrackRecordDto(
     decimal? OnTimePercent,     // null when the farm has no delivery history yet
     decimal? RejectedPercent);
 
+public record FarmReviewDto(int Stars, string? Comment, string Buyer, DateTime CreatedAt);
+
+public record FarmRatingSummaryDto(
+    decimal? Average,           // null until the farm has MinRatingsToShow ratings
+    int Count,
+    int MinRatingsToShow,
+    IReadOnlyList<FarmReviewDto> Recent);   // newest comments that are not hidden; empty below MinRatingsToShow
+
 public record ListingFarmDto(
     string FarmName,
     string FarmerName,
     string District,
     string Province,
-    FarmTrackRecordDto TrackRecord);
+    FarmTrackRecordDto TrackRecord,
+    FarmRatingSummaryDto? Rating = null);
 
 public record ListingTraceabilityDto(
     string? SeedVariety,

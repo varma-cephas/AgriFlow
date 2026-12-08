@@ -8,6 +8,9 @@ import type {
   RegisterBuyerRequest,
   RegisterFarmerRequest,
   ResetPasswordWithMfaRequest,
+  ResubmitBusinessRequest,
+  ResubmitFarmRequest,
+  ResubmitVerificationResponse,
   UserProfileResponse,
 } from '../types/auth';
 
@@ -25,6 +28,17 @@ export const authApi = {
       '/auth/register/buyer',
       payload
     );
+    return data;
+  },
+
+  // After a rejection: send corrected details back for review
+  resubmitFarm: async (payload: ResubmitFarmRequest) => {
+    const { data } = await axiosClient.post<ResubmitVerificationResponse>('/verification/farm/resubmit', payload);
+    return data;
+  },
+
+  resubmitBusiness: async (payload: ResubmitBusinessRequest) => {
+    const { data } = await axiosClient.post<ResubmitVerificationResponse>('/verification/business/resubmit', payload);
     return data;
   },
 

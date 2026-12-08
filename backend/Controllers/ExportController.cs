@@ -1,4 +1,4 @@
-using backend.Data;
+﻿using backend.Data;
 using backend.Models.Admin;
 using backend.Models.Invoices;
 using backend.Services;
@@ -161,16 +161,16 @@ public class ExportController(
         return CsvFile(csv, "orders");
     }
 
-    // GET /api/export/admin/audit-log?search=&entity=&role=&result=&from=&to=  (same filters as the audit log page)
+    // GET /api/export/admin/audit-log?search=&entity=&role=&result=&severity=&from=&to=  (same filters as the audit log page)
     [HttpGet("admin/audit-log")]
     [Authorize(Roles = "Admin")]
     public async Task<IActionResult> AdminAuditLog([FromQuery] AdminAuditLogQuery query, CancellationToken ct)
     {
         var items = await adminAuditLogService.ExportAuditLogsAsync(query, ct);
 
-        var csv = new CsvWriter("Time (UTC)", "Done by", "Role", "On behalf of", "Entity", "Record ID", "Action", "Details", "Result");
+        var csv = new CsvWriter("Time (UTC)", "Level", "Done by", "Role", "On behalf of", "Entity", "Record ID", "Action", "Details", "Result", "IP address");
         foreach (var a in items)
-            csv.Row(a.At, a.ActorName, a.ActorRole, a.OnBehalfOfFarmName, a.Entity, a.EntityId, a.Action, a.Summary, a.Result);
+            csv.Row(a.At, a.Severity, a.ActorName, a.ActorRole, a.OnBehalfOfFarmName, a.Entity, a.EntityId, a.Action, a.Summary, a.Result, a.IpAddress);
 
         return CsvFile(csv, "audit-log");
     }

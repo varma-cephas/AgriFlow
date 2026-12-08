@@ -1,59 +1,94 @@
-import React from 'react';
+import React, { useState } from 'react';
 import { useNavigate } from 'react-router-dom';
-import { Clock, Check, Info } from 'lucide-react';
+import { Clock, Check, Info, CircleX } from 'lucide-react';
 import { AuthSplitLayout } from '../../components/AuthSplitLayout';
+import { ResubmitVerificationForm } from '../../components/ResubmitVerificationForm';
+import { VerificationDocumentsCard } from '../../components/VerificationDocumentsCard';
 import { useAuth } from '../../context/AuthContext';
+import { useT } from '../../i18n/LanguageContext';
 
 export const PendingVerificationPage: React.FC = () => {
   const navigate = useNavigate();
-  const { user, profile } = useAuth();
+  const { user, profile, refreshProfile } = useAuth();
+  const { t } = useT();
+  const [editing, setEditing] = useState(false);
+  const [savedNote, setSavedNote] = useState<string | null>(null);
 
   const isBuyer = user?.role === 'Buyer';
-  const firstName = (user?.fullName ?? 'there').split(' ')[0];
+  const firstName = user?.fullName?.split(' ')[0] ?? t('pending.there');
 
   const entityTitle = isBuyer
-    ? `We're verifying ${profile?.buyerBusiness?.name ?? 'your business'}`
-    : `We're checking ${profile?.farmerProfile?.farmName ?? 'your farm'}`;
+    ? t('pending.titleBusiness', { name: profile?.buyerBusiness?.name ?? t('pending.yourBusiness') })
+    : t('pending.titleFarm', { name: profile?.farmerProfile?.farmName ?? t('pending.yourFarm') });
 
-  const entitySubtitle = isBuyer
-    ? `Thanks, ${firstName}. An administrator is checking your business registration. This usually takes less than one business day.`
-    : `Thanks, ${firstName}. An administrator is checking your National ID and land UPI. This usually takes 1–2 days.`;
+  const entitySubtitle = t(isBuyer ? 'pending.subtitleBusiness' : 'pending.subtitleFarm', { name: firstName });
 
-  const secondStepTitle = isBuyer
-    ? 'Business details submitted'
-    : 'National ID and land UPI submitted';
+  const secondStepTitle = t(isBuyer ? 'pending.step2Business' : 'pending.step2Farm');
 
   const secondStepDetail = isBuyer
-    ? `Registration ${profile?.buyerBusiness?.rdbCompanyCode ?? 'submitted'}`
-    : `UPI ${profile?.farmerProfile?.landUpi ?? 'submitted'}${
+    ? t('pending.registration', { code: profile?.buyerBusiness?.rdbCompanyCode ?? t('pending.submitted') })
+    : `${t('pending.upi', { upi: profile?.farmerProfile?.landUpi ?? t('pending.submitted') })}${
         profile?.farmerProfile?.district ? ` · ${profile.farmerProfile.district}` : ''
       }`;
 
-  const thirdStepTitle = isBuyer ? 'Admin review' : 'Farm check';
-  const thirdStepDetail = isBuyer
-    ? 'In progress · usually under 1 day'
-    : 'In progress · usually 1–2 days';
+  const thirdStepTitle = t(isBuyer ? 'pending.step3Business' : 'pending.step3Farm');
+  const thirdStepDetail = t(isBuyer ? 'pending.step3DetailBusiness' : 'pending.step3DetailFarm');
+  const fourthStepTitle = t(isBuyer ? 'pending.step4Business' : 'pending.step4Farm');
+  const fourthStepDetail = t(isBuyer ? 'pending.step4DetailBusiness' : 'pending.step4DetailFarm');
+  const headline = t(isBuyer ? 'auth.headlineBuyer' : 'auth.headlineFarmer');
+  const thirdBullet = t(isBuyer ? 'auth.buyerChecked' : 'auth.bothChecked');
 
-  const fourthStepTitle = isBuyer
-    ? 'Ready to reserve and order'
-    : 'Listings visible to buyers';
+  const reviewed = isBuyer ? profile?.buyerBusiness : profile?.farmerProfile;
 
-  const fourthStepDetail = isBuyer
-    ? 'Unlocks automatically once approved'
-    : 'Your farm gets the Verified farm badge';
+  if (profile && reviewed?.verificationStatus === 'Rejected') {
+    const attemptsLeft = Math.max(0, reviewed.maxRejections - reviewed.rejectionCount);
+    return (
+      <AuthSplitLayout
+        headline={headline}
+        thirdBulletText={thirdBullet}
+      >
+        <div className="max-w-[520px] mx-auto">
+          <div className="w-11 h-11 rounded-full bg-red-50 border border-red-200/80 flex items-center justify-center text-red-700 mb-5">
+            <CircleX className="w-5 h-5" />
+          </div>
+          <h2 className="text-2xl font-bold text-slate-900 tracking-tight">
+            {t(isBuyer ? 'pending.rejectedBusiness' : 'pending.rejectedFarm')}
+          </h2>
+          <p className="text-sm text-slate-500 mt-1.5 leading-relaxed">
+            {t('pending.rejectedText')}
+          </p>
+
+          {reviewed.rejectionReason && (
+            <div className="mt-5 rounded-xl border border-red-200 bg-red-50 p-3.5 text-xs leading-relaxed">
+              <p className="font-semibold text-red-900">{t('pending.reasonTitle')}</p>
+              <p className="text-red-800 mt-0.5">{reviewed.rejectionReason}</p>
+            </div>
+          )}
+
+          <div className="mt-3 rounded-xl border border-amber-200 bg-amber-50 p-3.5 text-xs leading-relaxed text-amber-900">
+            {attemptsLeft === 1 ? (
+              <>
+                <span className="font-semibold">{t('pending.lastChanceTitle')}</span> {t('pending.lastChanceText')}
+              </>
+            ) : (
+              <>
+                {t('pending.rejectedCount', { count: reviewed.rejectionCount, max: reviewed.maxRejections })}
+              </>
+            )}
+          </div>
+
+          <VerificationDocumentsCard />
+
+          <ResubmitVerificationForm profile={profile} onResubmitted={() => void refreshProfile()} />
+        </div>
+      </AuthSplitLayout>
+    );
+  }
 
   return (
     <AuthSplitLayout
-      headline={
-        isBuyer
-          ? 'Reliable bulk supply, direct from verified farms.'
-          : 'Sell your harvest before you harvest it.'
-      }
-      thirdBulletText={
-        isBuyer
-          ? 'Every buyer business is checked before it can order.'
-          : 'Every farm and every buyer business is checked.'
-      }
+      headline={headline}
+      thirdBulletText={thirdBullet}
     >
       <div className="max-w-[480px] mx-auto">
         {/* Amber Clock Icon */}
@@ -72,7 +107,7 @@ export const PendingVerificationPage: React.FC = () => {
               <Check className="w-3.5 h-3.5 stroke-[2.5]" />
             </div>
             <div>
-              <div className="text-xs font-semibold text-slate-900">Account created</div>
+              <div className="text-xs font-semibold text-slate-900">{t('pending.accountCreated')}</div>
               <div className="text-[11px] text-slate-500 mt-0.5">
                 {new Date().toLocaleDateString('en-GB', {
                   day: '2-digit',
@@ -107,7 +142,7 @@ export const PendingVerificationPage: React.FC = () => {
             </div>
             <span className="inline-flex items-center gap-1.5 rounded-full bg-amber-50 border border-amber-200 px-2.5 py-0.5 text-[11px] font-medium text-amber-800 shrink-0">
               <span className="w-1.5 h-1.5 rounded-full bg-amber-500" />
-              In review
+              {t('pending.inReview')}
             </span>
           </div>
 
@@ -121,6 +156,8 @@ export const PendingVerificationPage: React.FC = () => {
           </div>
         </div>
 
+        <VerificationDocumentsCard />
+
         {/* Action Buttons */}
         <div className="mt-6 grid grid-cols-1 sm:grid-cols-2 gap-3">
           <button
@@ -130,37 +167,50 @@ export const PendingVerificationPage: React.FC = () => {
             }
             className="rounded-lg bg-agri-700 hover:bg-agri-800 text-white font-semibold text-xs py-2.5 px-4 transition cursor-pointer"
           >
-            {isBuyer ? 'Browse marketplace' : 'Go to my farm workspace'}
+            {t(isBuyer ? 'pending.browse' : 'pending.goWorkspace')}
           </button>
 
           <button
             type="button"
-            onClick={() =>
-              navigate(isBuyer ? '/buyer/dashboard' : '/farmer/dashboard', {
-                state: { openEdit: true },
-              })
-            }
-            className="rounded-lg border border-slate-200 bg-white hover:bg-slate-50 text-slate-700 font-semibold text-xs py-2.5 px-4 transition cursor-pointer"
+            onClick={() => {
+              setEditing((open) => !open);
+              setSavedNote(null);
+            }}
+            aria-expanded={editing}
+            disabled={!profile}
+            className="rounded-lg border border-slate-200 bg-white hover:bg-slate-50 text-slate-700 font-semibold text-xs py-2.5 px-4 transition cursor-pointer disabled:opacity-60"
           >
-            {isBuyer ? 'Edit business details' : 'Edit farm details'}
+            {editing ? t('pending.cancelEdit') : t(isBuyer ? 'pending.editBusiness' : 'pending.editFarm')}
           </button>
         </div>
+
+        {editing && profile && (
+          <ResubmitVerificationForm
+            profile={profile}
+            mode="edit"
+            onResubmitted={(result) => {
+              setEditing(false);
+              setSavedNote(result.message);
+              void refreshProfile();
+            }}
+          />
+        )}
+        {savedNote && (
+          <p role="status" className="mt-4 text-xs font-medium text-agri-700">{savedNote}</p>
+        )}
 
         {/* Bottom Info Note */}
         {isBuyer ? (
           <p className="text-[11px] text-slate-500 mt-4 leading-relaxed">
-            You can browse listings now. Reserving and ordering unlock as soon as your business is
-            verified. Questions? support@agriflow.example
+            {t('pending.buyerNote')}
           </p>
         ) : (
           <div className="mt-5 rounded-xl bg-blue-50/80 border border-blue-200/80 p-3.5 flex items-start gap-3">
             <Info className="w-4 h-4 text-blue-600 shrink-0 mt-0.5" />
             <div className="text-xs leading-relaxed">
-              <p className="font-semibold text-slate-800">You can start now</p>
+              <p className="font-semibold text-slate-800">{t('pending.startNowTitle')}</p>
               <p className="text-slate-600 mt-0.5">
-                Add seed stock and record plantings straight away. Buyers will see your listings
-                once your farm is verified. Want it faster? Ask your farmer promoter or sector
-                agronomist to visit.
+                {t('pending.startNowText')}
               </p>
             </div>
           </div>

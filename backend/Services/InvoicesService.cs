@@ -2,16 +2,14 @@ using backend.Data;
 using backend.Data.Entities;
 using backend.Models.Invoices;
 using backend.Services.Interfaces;
+using Microsoft.Data.SqlClient;
 using Microsoft.EntityFrameworkCore;
-using System.Security.Cryptography;
 
 namespace backend.Services
 {
-    public class InvoicesService(AppDbContext db, IAuditLogService audit) : IInvoicesService
+    public class InvoicesService(AppDbContext db, IAuditLogService audit, INotificationService notifications) : IInvoicesService
     {
         private const string AuditEntity = "Invoice";
-        private const int PaymentMethodMaxLength = 40;
-        private const string ReferenceChars = "ABCDEFGHJKLMNPQRSTUVWXYZ23456789";
 
         // One invoice joined with its order (no items yet).
         // A class with init properties (not a positional record) so EF Core can translate
@@ -30,6 +28,7 @@ namespace backend.Services
             public int BuyerBusinessId { get; init; }
             public string BuyerBusiness { get; init; } = "";
             public string BuyerCity { get; init; } = "";
+            public bool PaymentPending { get; init; }
         }
 
         private sealed record ItemRow(
@@ -91,7 +90,8 @@ namespace backend.Services
                         Unit: lines.FirstOrDefault()?.Unit ?? "",
                         h.Amount, h.DueDate,
                         DisplayStatus(h.Status, h.DueDate, today),
-                        h.PaidAt);
+                        h.PaidAt,
+                        h.PaymentPending);
                 })
                 .ToList();
 
@@ -147,7 +147,8 @@ namespace backend.Services
                         Unit: lines.FirstOrDefault()?.Unit ?? "",
                         h.Amount, h.DueDate,
                         DisplayStatus(h.Status, h.DueDate, today),
-                        h.PaidAt);
+                        h.PaidAt,
+                        h.PaymentPending);
                 })
                 .ToList();
 
@@ -186,6 +187,11 @@ namespace backend.Services
 
             var (today, _, _) = Dates();
 
+            var payments = await db.Payments.AsNoTracking()
+                .Where(p => p.InvoiceId == invoice.Id)
+                .OrderByDescending(p => p.SubmittedAt)
+                .ToListAsync(ct);
+
             var dto = new InvoiceDetailsDto(
                 invoice.Id, invoice.InvoiceNumber,
                 DisplayStatus(invoice.Status, invoice.DueDate, today),
@@ -194,22 +200,28 @@ namespace backend.Services
                 order.Id, order.OrderNumber, order.DeliveryAddress,
                 order.BuyerBusinessId, order.BuyerBusiness.Name,
                 first.Listing.FarmerId, first.Listing.Farmer.FarmName,
-                lines);
+                lines,
+                payments.Select(PaymentRules.ToDto).ToList());
 
             return new(InvoicesOutcome.Success, "OK", dto);
         }
 
         // =================================================================
-        // POST /api/invoices/{id}/pay  (simulated payment)
+        // POST /api/invoices/{id}/pay
+        // The buyer reports a payment made outside AgriFlow (MoMo, bank, cash).
+        // It waits as Pending until an admin checks the reference and confirms it.
         // =================================================================
-        public async Task<InvoicesResult<PayInvoiceResultDto>> PayInvoiceAsync(
+        public async Task<InvoicesResult<PaymentDto>> PayInvoiceAsync(
             int buyerUserId, int invoiceId, PayInvoiceRequest? req, CancellationToken ct = default)
         {
-            var method = req?.PaymentMethod?.Trim();
-            if (string.IsNullOrEmpty(method))
-                return new(InvoicesOutcome.BadRequest, "Payment method is required.");
-            if (method.Length > PaymentMethodMaxLength)
-                return new(InvoicesOutcome.BadRequest, $"Payment method must be {PaymentMethodMaxLength} characters or fewer.");
+            var method = PaymentRules.ParseMethod(req?.PaymentMethod);
+            if (method is null)
+                return new(InvoicesOutcome.BadRequest, "Payment method must be MobileMoney, BankTransfer or Cash.");
+
+            var reference = PaymentRules.NormalizeReference(req?.Reference);
+            if (reference is null)
+                return new(InvoicesOutcome.BadRequest,
+                    $"Enter the payment reference ({PaymentRules.ReferenceMinLength}–{PaymentRules.ReferenceMaxLength} letters or digits).");
 
             var businessId = await GetBusinessIdAsync(buyerUserId, ct);
             if (businessId is null)
@@ -222,37 +234,56 @@ namespace backend.Services
                 return new(InvoicesOutcome.Forbidden, "This invoice does not belong to your business.");
             if (header.Status != "Unpaid")
                 return new(InvoicesOutcome.BadRequest, "Only unpaid invoices can be paid.");
+            if (header.PaymentPending)
+                return new(InvoicesOutcome.Conflict, "A payment for this invoice is already waiting for confirmation.");
+
+            var today = DateOnly.FromDateTime(DateTime.UtcNow);
+            var paidOn = req!.PaidOn ?? today;
+            if (paidOn > today)
+                return new(InvoicesOutcome.BadRequest, "The payment date cannot be in the future.");
+            if (paidOn < DateOnly.FromDateTime(header.IssuedAt))
+                return new(InvoicesOutcome.BadRequest, "The payment date cannot be before the invoice was issued.");
+
+            if (await db.Payments.AnyAsync(p => p.Method == method && p.Reference == reference && p.Status != "Rejected", ct))
+                return new(InvoicesOutcome.Conflict, "This payment reference has already been used.");
 
             var now = DateTime.UtcNow;
-            var reference = $"PAY-{now:yyyyMMdd}-{RandomNumberGenerator.GetString(ReferenceChars, 6)}";
+            var payment = new Payment
+            {
+                InvoiceId = invoiceId,
+                Amount = header.Amount,
+                Method = method,
+                Reference = reference,
+                PaidOn = paidOn,
+                Status = "Pending",
+                SubmittedByUserId = buyerUserId,
+                SubmittedAt = now
+            };
+            db.Payments.Add(payment);
 
-            await using var tx = await db.Database.BeginTransactionAsync(ct);
+            var methodLabel = PaymentRules.Label(method);
+            audit.Add(buyerUserId, AuditEntity, invoiceId.ToString(), "Reported payment",
+                $"Buyer reported paying invoice {header.InvoiceNumber} for order {header.OrderNumber}: " +
+                $"{header.Amount:0.##} RWF by {methodLabel} on {paidOn:yyyy-MM-dd}, reference {reference}. Waiting for confirmation.");
 
-            // Conditional update: only one of two simultaneous pay requests can flip Unpaid -> Paid.
-            var updated = await db.Invoices
-                .Where(i => i.Id == invoiceId && i.Status == "Unpaid")
-                .ExecuteUpdateAsync(s => s
-                    .SetProperty(i => i.Status, "Paid")
-                    .SetProperty(i => i.PaidAt, now)
-                    .SetProperty(i => i.PaymentMethod, method)
-                    .SetProperty(i => i.PaymentReference, reference), ct);
+            foreach (var farmerId in await FarmerIdsAsync(header.OrderId, ct))
+                notifications.Notify(farmerId, "PaymentReported", $"{header.BuyerBusiness} reports paying {header.InvoiceNumber}",
+                    $"{header.Amount:N0} RWF by {methodLabel}, reference {reference}. AgriFlow will confirm it.", "/farmer/invoices");
+            await notifications.NotifyAdminsAsync("PaymentReported", $"Payment to confirm: {header.InvoiceNumber}",
+                $"{header.BuyerBusiness}: {header.Amount:N0} RWF by {methodLabel}, reference {reference}.", "/admin/payments", ct);
 
-            if (updated == 0)
-                return new(InvoicesOutcome.Conflict, "This invoice was just paid by another request. Please refresh.");
+            try
+            {
+                await db.SaveChangesAsync(ct);
+            }
+            catch (DbUpdateException ex) when (ex.InnerException is SqlException { Number: 2601 or 2627 })
+            {
+                // Lost a race with another request: same reference, or a second pending payment
+                return new(InvoicesOutcome.Conflict,
+                    "This reference was just used, or a payment for this invoice is already waiting. Please refresh.");
+            }
 
-            var order = await db.Orders.FirstAsync(o => o.Id == header.OrderId, ct);
-            order.Status = "Paid";
-            order.UpdatedAt = now;
-
-            var summary = $"Buyer paid invoice {header.InvoiceNumber} for order {header.OrderNumber}: " +
-                          $"{header.Amount:0.##} RWF via {method} (simulated), reference {reference}.";
-            audit.Add(buyerUserId, AuditEntity, invoiceId.ToString(), "Paid invoice", summary);
-
-            await db.SaveChangesAsync(ct);
-            await tx.CommitAsync(ct);
-
-            return new(InvoicesOutcome.Success, "Invoice paid.",
-                new PayInvoiceResultDto(header.Id, header.InvoiceNumber, "Paid", header.Amount, now, method, reference));
+            return new(InvoicesOutcome.Success, "Payment sent for confirmation.", PaymentRules.ToDto(payment));
         }
 
         // =================================================================
@@ -266,7 +297,8 @@ namespace backend.Services
                 Id = i.Id, InvoiceNumber = i.InvoiceNumber, IssuedAt = i.IssuedAt, Amount = i.Amount,
                 Status = i.Status, DueDate = i.DueDate, PaidAt = i.PaidAt,
                 OrderId = o.Id, OrderNumber = o.OrderNumber, BuyerBusinessId = o.BuyerBusinessId,
-                BuyerBusiness = o.BuyerBusiness.Name, BuyerCity = o.BuyerBusiness.City
+                BuyerBusiness = o.BuyerBusiness.Name, BuyerCity = o.BuyerBusiness.City,
+                PaymentPending = db.Payments.Any(p => p.InvoiceId == i.Id && p.Status == "Pending")
             };
 
         private static IQueryable<ItemRow> ItemRows(IQueryable<OrderItem> items) =>
@@ -275,6 +307,13 @@ namespace backend.Services
                 .Select(oi => new ItemRow(
                     oi.OrderId, oi.Listing.FarmerId, oi.Listing.Farmer.FarmName, oi.Listing.Crop.Name, oi.Listing.Unit,
                     oi.QtyAccepted, oi.QtyRejected));
+
+        private Task<List<int>> FarmerIdsAsync(int orderId, CancellationToken ct) =>
+            db.OrderItems
+                .Where(oi => oi.OrderId == orderId)
+                .Select(oi => oi.Listing.FarmerId)
+                .Distinct()
+                .ToListAsync(ct);
 
         private async Task<int?> GetBusinessIdAsync(int userId, CancellationToken ct) =>
             await db.Users

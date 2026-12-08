@@ -1,5 +1,6 @@
 ﻿using System.ComponentModel.DataAnnotations;
 using System.ComponentModel.DataAnnotations.Schema;
+using backend.Services;
 
 namespace backend.Data.Entities
 {
@@ -29,5 +30,12 @@ namespace backend.Data.Entities
 
         [Required, MaxLength(10)]
         public string Result { get; set; } = "Success";
+
+        // Info | Warning | Critical (AuditSeverity)
+        [Required, MaxLength(10)]
+        public string Severity { get; set; } = AuditSeverity.Info;
+
+        [MaxLength(45)]
+        public string? IpAddress { get; set; }
     }
 }

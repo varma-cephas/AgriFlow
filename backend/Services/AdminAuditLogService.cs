@@ -42,7 +42,9 @@ public class AdminAuditLogService(AppDbContext db) : IAdminAuditLogService
                 x.Log.EntityId,
                 x.Log.Action,
                 x.Log.Summary,
-                x.Log.Result
+                x.Log.Result,
+                x.Log.Severity,
+                x.Log.IpAddress
             ))
             .ToListAsync(ct);
 
@@ -70,7 +72,9 @@ public class AdminAuditLogService(AppDbContext db) : IAdminAuditLogService
                 x.Log.EntityId,
                 x.Log.Action,
                 x.Log.Summary,
-                x.Log.Result
+                x.Log.Result,
+                x.Log.Severity,
+                x.Log.IpAddress
             ))
             .ToListAsync(ct);
     }
@@ -94,7 +98,9 @@ public class AdminAuditLogService(AppDbContext db) : IAdminAuditLogService
                 x.Log.EntityId,
                 x.Log.Action,
                 x.Log.Summary,
-                x.Log.Result
+                x.Log.Result,
+                x.Log.Severity,
+                x.Log.IpAddress
             ))
             .ToListAsync(ct);
     }
@@ -120,6 +126,14 @@ public class AdminAuditLogService(AppDbContext db) : IAdminAuditLogService
             baseQuery = baseQuery.Where(x => x.Log.Result == result);
         }
 
+        if (!string.IsNullOrWhiteSpace(query.Severity))
+        {
+            var severity = query.Severity.Trim();
+            baseQuery = severity.Equals("Alerts", StringComparison.OrdinalIgnoreCase)
+                ? baseQuery.Where(x => x.Log.Severity != AuditSeverity.Info)
+                : baseQuery.Where(x => x.Log.Severity == severity);
+        }
+
         if (query.From.HasValue)
         {
             var fromUtc = DateTime.SpecifyKind(query.From.Value.Date, DateTimeKind.Utc);
@@ -140,6 +154,7 @@ public class AdminAuditLogService(AppDbContext db) : IAdminAuditLogService
                 (x.Log.Summary != null && x.Log.Summary.ToLower().Contains(term)) ||
                 x.Actor.FullName.ToLower().Contains(term) ||
                 (x.Log.EntityId != null && x.Log.EntityId.ToLower().Contains(term)) ||
+                (x.Log.IpAddress != null && x.Log.IpAddress.Contains(term)) ||
                 (x.Farmer != null && x.Farmer.FarmName.ToLower().Contains(term)));
         }
 
