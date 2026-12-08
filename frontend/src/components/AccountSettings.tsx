@@ -1,13 +1,16 @@
 import React, { useEffect, useState } from 'react';
-import { useNavigate } from 'react-router-dom';
-import { KeyRound, LogOut, MonitorSmartphone, UserRound, X } from 'lucide-react';
+import { Link, useNavigate } from 'react-router-dom';
+import { Download, KeyRound, LogOut, MonitorSmartphone, ShieldCheck, UserRound, X } from 'lucide-react';
 import { accountApi } from '../api/accountApi';
+import { exportErrorMessage } from '../api/exportApi';
+import { privacyApi } from '../api/privacyApi';
+import type { PrivacyStatus } from '../types/privacy';
 import { TOKEN_STORAGE_KEY } from '../api/axiosClient';
 import { useAuth } from '../context/AuthContext';
 import type { Account, SessionRenewedResponse } from '../types/account';
 import { useT } from '../i18n/LanguageContext';
 
-// The signed-in user's own account: profile, password, other devices, closing. Used in every workspace.
+// The signed-in user's own account: profile, password, other devices, privacy, closing. Used in every workspace.
 
 const cardClass = 'rounded-2xl bg-white border border-[#DDE5DE] shadow-[0_2px_8px_rgba(15,51,31,0.06)] p-6';
 const labelClass = 'block mb-1.5 text-xs font-semibold text-[#1B2B22]';
@@ -87,6 +90,7 @@ export const AccountSettings: React.FC = () => {
       />
       <PasswordSection onChanged={keepSession} />
       <SessionsSection onSignedOut={keepSession} />
+      <PrivacySection />
       <CloseSection
         account={account}
         onClosed={() => {
@@ -272,6 +276,207 @@ const SessionsSection: React.FC<{ onSignedOut: (r: SessionRenewedResponse) => vo
 };
 
 // ---------- Close account ----------
+
+// Privacy notice, "download my data" and asking for the data to be deleted
+const PrivacySection: React.FC = () => {
+  const { t, locale } = useT();
+  const [status, setStatus] = useState<PrivacyStatus | null>(null);
+  const [downloading, setDownloading] = useState(false);
+  const [busy, setBusy] = useState(false);
+  const [open, setOpen] = useState(false);
+  const [message, setMessage] = useState<{ tone: 'ok' | 'error'; text: string } | null>(null);
+
+  useEffect(() => {
+    const controller = new AbortController();
+    privacyApi.getStatus(controller.signal).then(setStatus).catch(() => undefined);
+    return () => controller.abort();
+  }, []);
+
+  const day = (iso?: string | null) =>
+    iso ? new Date(/Z|[+-]\d\d:\d\d$/.test(iso) ? iso : `${iso}Z`).toLocaleDateString(locale, { day: 'numeric', month: 'short', year: 'numeric' }) : '—';
+
+  const download = async () => {
+    setDownloading(true);
+    setMessage(null);
+    try {
+      await privacyApi.downloadMyData();
+    } catch (err) {
+      setMessage({ tone: 'error', text: await exportErrorMessage(err, t('privacy.downloadFailed')) });
+    } finally {
+      setDownloading(false);
+    }
+  };
+
+  const withdraw = async () => {
+    setBusy(true);
+    setMessage(null);
+    try {
+      setStatus(await privacyApi.cancelErasure());
+      setMessage({ tone: 'ok', text: t('privacy.withdrawn') });
+    } catch (err) {
+      setMessage({ tone: 'error', text: errorText(err, t('privacy.withdrawFailed'), t('acct.tooMany')) });
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  const latest = status?.latestRequest;
+  const pending = latest?.status === 'Pending';
+
+  return (
+    <section className={cardClass}>
+      <SectionTitle icon={ShieldCheck} title={t('privacy.title')} subtitle={t('privacy.subtitle')} />
+
+      <div className="mt-5 grid gap-5">
+        <div>
+          <p className="text-sm text-[#1B2B22]">
+            {status?.acceptedVersion
+              ? t('privacy.accepted', { version: status.acceptedVersion, date: day(status.acceptedAt) })
+              : t('privacy.notAccepted')}
+          </p>
+          <Link to="/privacy" target="_blank" className="text-sm font-semibold text-[#1E6B45] hover:underline">
+            {t('privacy.readNotice')}
+          </Link>
+        </div>
+
+        <div className="flex flex-wrap items-center justify-between gap-3 border-t border-[#EEF2EE] pt-5">
+          <div className="max-w-[440px]">
+            <p className="text-sm font-semibold text-[#1B2B22]">{t('privacy.download')}</p>
+            <p className="text-xs text-[#637169] mt-0.5">{t('privacy.downloadText')}</p>
+          </div>
+          <button type="button" onClick={() => void download()} disabled={downloading} className={secondaryBtn}>
+            <span className="inline-flex items-center gap-2">
+              <Download className="w-4 h-4" /> {downloading ? t('privacy.downloading') : t('privacy.download')}
+            </span>
+          </button>
+        </div>
+
+        <div className="flex flex-wrap items-center justify-between gap-3 border-t border-[#EEF2EE] pt-5">
+          <div className="max-w-[440px]">
+            <p className="text-sm font-semibold text-[#1B2B22]">{t('privacy.delete')}</p>
+            <p className="text-xs text-[#637169] mt-0.5">{t('privacy.deleteText')}</p>
+            {pending && (
+              <p className="mt-2 text-sm text-[#9A6B12]">{t('privacy.pending', { date: day(latest.requestedAt) })}</p>
+            )}
+            {latest?.status === 'Rejected' && (
+              <p className="mt-2 text-sm text-[#B3392F]">{t('privacy.rejected', { note: latest.reviewNote ?? '—' })}</p>
+            )}
+            {!pending && status?.erasureBlockedReason && (
+              <p className="mt-2 text-sm text-[#9A6B12]">{status.erasureBlockedReason}</p>
+            )}
+          </div>
+          {pending ? (
+            <button type="button" onClick={() => void withdraw()} disabled={busy} className={secondaryBtn}>
+              {busy ? t('privacy.withdrawing') : t('privacy.withdraw')}
+            </button>
+          ) : (
+            <button
+              type="button"
+              onClick={() => setOpen(true)}
+              disabled={!status || !!status.erasureBlockedReason}
+              className="rounded-[10px] border border-[#B3392F] bg-white px-4 py-2.5 text-sm font-semibold text-[#B3392F] hover:bg-[#FBE6E3] transition cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed"
+            >
+              {t('privacy.askDelete')}
+            </button>
+          )}
+        </div>
+      </div>
+
+      <Feedback message={message} />
+      {open && (
+        <EraseRequestModal
+          onClose={() => setOpen(false)}
+          onSent={(next) => {
+            setStatus(next);
+            setOpen(false);
+            setMessage({ tone: 'ok', text: t('privacy.sent') });
+          }}
+        />
+      )}
+    </section>
+  );
+};
+
+const EraseRequestModal: React.FC<{ onClose: () => void; onSent: (s: PrivacyStatus) => void }> = ({ onClose, onSent }) => {
+  const { t } = useT();
+  const [password, setPassword] = useState('');
+  const [reason, setReason] = useState('');
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+
+  const submit = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!password) return setError(t('acct.enterPassword'));
+    setBusy(true);
+    setError(null);
+    try {
+      onSent(await privacyApi.requestErasure(password, reason.trim() || null));
+    } catch (err) {
+      setError(errorText(err, t('privacy.sendFailed'), t('acct.tooMany')));
+      setBusy(false);
+    }
+  };
+
+  return (
+    <div className="fixed inset-0 z-50 flex items-center justify-center bg-[#0F3323]/50 p-4">
+      <form
+        onSubmit={submit}
+        noValidate
+        role="dialog"
+        aria-modal="true"
+        aria-labelledby="erase-title"
+        className="relative w-full max-w-[480px] rounded-2xl bg-white p-7 shadow-[0_2px_8px_rgba(15,51,31,0.06)]"
+      >
+        <button
+          type="button"
+          onClick={() => !busy && onClose()}
+          aria-label={t('common.close')}
+          className="absolute right-6 top-6 text-[#637169] hover:text-[#1B2B22] cursor-pointer"
+        >
+          <X className="w-5 h-5" />
+        </button>
+        <h3 id="erase-title" className="text-xl font-bold text-[#1B2B22] pr-8">{t('privacy.modalTitle')}</h3>
+        <p className="mt-1.5 text-sm text-[#637169]">{t('privacy.modalText')}</p>
+        <p className="mt-2 text-sm text-[#637169]">{t('privacy.modalKept')}</p>
+
+        <label htmlFor="erase-reason" className={`${labelClass} mt-5`}>{t('privacy.why')}</label>
+        <textarea
+          id="erase-reason"
+          value={reason}
+          maxLength={500}
+          rows={3}
+          onChange={(e) => setReason(e.target.value)}
+          className={inputClass}
+        />
+
+        <label htmlFor="erase-password" className={`${labelClass} mt-4`}>{t('acct.password')}</label>
+        <input
+          id="erase-password"
+          type="password"
+          autoComplete="current-password"
+          value={password}
+          onChange={(e) => setPassword(e.target.value)}
+          className={inputClass}
+        />
+
+        {error && <p role="alert" className="mt-3 text-sm text-[#B3392F]">{error}</p>}
+
+        <div className="mt-6 flex justify-end gap-2.5">
+          <button type="button" onClick={onClose} disabled={busy} className={secondaryBtn}>
+            {t('common.cancel')}
+          </button>
+          <button
+            type="submit"
+            disabled={busy}
+            className="rounded-[10px] bg-[#B3392F] px-4 py-2.5 text-sm font-semibold text-white hover:bg-[#9A2F26] transition cursor-pointer disabled:opacity-60"
+          >
+            {busy ? t('privacy.sending') : t('privacy.send')}
+          </button>
+        </div>
+      </form>
+    </div>
+  );
+};
 
 const CloseSection: React.FC<{ account: Account; onClosed: () => void }> = ({ account, onClosed }) => {
   const { t } = useT();

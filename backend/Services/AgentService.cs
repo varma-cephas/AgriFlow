@@ -849,7 +849,10 @@ namespace backend.Services
                     PasswordHash = placeholderHash,
                     Role = "Farmer",
                     IsActive = true,
-                    CreatedAt = now
+                    CreatedAt = now,
+                    // The agent explained the privacy notice and recorded the farmer's consent in person
+                    PrivacyPolicyVersion = PrivacyRules.CurrentVersion,
+                    PrivacyAcceptedAt = now
                 };
 
                 db.Users.Add(user);

@@ -415,6 +415,13 @@ export const AgentRegisterFarmerPage: React.FC = () => {
                   {firstNameDisplay} agreed, in person, that I may manage their records on AgriFlow
                 </span>
               </label>
+              <p className="mt-2 text-xs text-slate-500">
+                Explain the{' '}
+                <a href="/privacy" target="_blank" rel="noreferrer" className="font-semibold text-agri-700 hover:underline">
+                  privacy notice
+                </a>{' '}
+                first: what AgriFlow keeps, who sees it, and that they can ask for a copy or for it to be deleted.
+              </p>
 
               <div className="mt-4">
                 <label className="block text-[11px] font-semibold text-slate-600 mb-1.5">

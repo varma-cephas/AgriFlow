@@ -17,6 +17,7 @@ export interface RegisterFarmerRequest {
   email: string;
   phone: string;
   password: string;
+  acceptPrivacyPolicy: boolean;
   farmName: string;
   nationalId: string;
   landUpi: string;
@@ -37,6 +38,7 @@ export interface RegisterBuyerRequest {
   email: string;
   phone: string;
   password: string;
+  acceptPrivacyPolicy: boolean;
   jobTitle?: string | null;
   businessName: string;
   businessType: BusinessType;
@@ -128,6 +130,8 @@ export interface UserProfileResponse {
   isMfaEnabled: boolean;
   jobTitle?: string | null;
   verificationStatus: VerificationStatus;
+  // True until the user accepts the current privacy notice (asked once after sign-in)
+  privacyAcceptanceNeeded?: boolean;
   farmerProfile?: {
     farmName: string;
     landUpi: string;

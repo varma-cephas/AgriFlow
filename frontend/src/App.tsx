@@ -3,6 +3,7 @@ import { BrowserRouter, Navigate, Route, Routes } from 'react-router-dom';
 import { AuthProvider } from './context/AuthContext';
 import { LanguageProvider } from './i18n/LanguageContext';
 import { ProtectedRoute } from './components/ProtectedRoute';
+import { PrivacyGate } from './components/PrivacyGate';
 
 // Each page is its own chunk, downloaded the first time it is opened (keeps the first load small)
 const LoginPage = lazy(() => import('./pages/auth/LoginPage').then(m => ({ default: m.LoginPage })));
@@ -41,6 +42,8 @@ const AdminModerationPage = lazy(() => import('./pages/admin/AdminModerationPage
 const AdminDashboardPage = lazy(() => import('./pages/admin/AdminDashboardPage').then(m => ({ default: m.AdminDashboardPage })));
 const MarketplacePage = lazy(() => import('./pages/buyer/MarketplacePage'));
 const ListingDetailsPage = lazy(() => import('./pages/buyer/ListingDetailsPage').then(m => ({ default: m.ListingDetailsPage })));
+const PrivacyNoticePage = lazy(() => import('./pages/PrivacyNoticePage').then(m => ({ default: m.PrivacyNoticePage })));
+const AdminPrivacyPage = lazy(() => import('./pages/admin/AdminPrivacyPage').then(m => ({ default: m.AdminPrivacyPage })));
 const AdminAuditLogsPage = lazy(() => import('./pages/admin/AdminAuditLogsPage').then(m => ({ default: m.AdminAuditLogsPage })));
 
 function PageLoading() {
@@ -52,12 +55,14 @@ export function App() {
     <AuthProvider>
       <LanguageProvider>
       <BrowserRouter>
+        <PrivacyGate />
         <Suspense fallback={<PageLoading />}>
         <Routes>
           <Route path="/" element={<Navigate to="/login" replace />} />
           <Route path="/login" element={<LoginPage />} />
           <Route path="/register" element={<RegisterPage />} />
           <Route path="/mfa" element={<MfaVerifyPage />} />
+          <Route path="/privacy" element={<PrivacyNoticePage />} />
 
           <Route
             path="/pending"
@@ -281,6 +286,15 @@ export function App() {
             element={
               <ProtectedRoute allowedRoles={['Admin']}>
                 <InvoiceDocumentPage backTo="/admin/payments" backLabel="Back to payments" />
+              </ProtectedRoute>
+            }
+          />
+
+          <Route
+            path="/admin/privacy"
+            element={
+              <ProtectedRoute allowedRoles={['Admin']}>
+                <AdminPrivacyPage />
               </ProtectedRoute>
             }
           />

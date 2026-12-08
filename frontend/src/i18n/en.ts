@@ -702,6 +702,40 @@ export const en = {
   "acct.why": "Why are you leaving? (optional)",
   "acct.keep": "Keep my account",
   "acct.closing": "Closing…",
+
+  // privacy
+  "privacy.title": "Privacy & your data",
+  "privacy.subtitle": "See what AgriFlow keeps about you, download it, or ask for it to be deleted.",
+  "privacy.accepted": "You accepted the privacy notice (version {version}) on {date}.",
+  "privacy.notAccepted": "You have not accepted the privacy notice yet.",
+  "privacy.readNotice": "Read the privacy notice",
+  "privacy.download": "Download my data",
+  "privacy.downloading": "Preparing…",
+  "privacy.downloadText": "A file with your account, farm or business, orders, invoices and activity.",
+  "privacy.downloadFailed": "Could not prepare your data. Please try again.",
+  "privacy.delete": "Delete my data",
+  "privacy.deleteText": "An administrator checks nothing is left open, then deletes your name, contact details, ID number and documents.",
+  "privacy.pending": "You asked for your data to be deleted on {date}. An administrator will handle it.",
+  "privacy.rejected": "Your last request was not completed: {note}",
+  "privacy.askDelete": "Ask to delete my data",
+  "privacy.withdraw": "Withdraw request",
+  "privacy.withdrawing": "Withdrawing…",
+  "privacy.withdrawn": "Request withdrawn. Nothing will be deleted.",
+  "privacy.withdrawFailed": "Unable to withdraw the request.",
+  "privacy.sent": "Request sent. An administrator will handle it.",
+  "privacy.modalTitle": "Delete your personal data?",
+  "privacy.modalText": "Your name, email, phone, ID number, land UPI and documents will be deleted and you will no longer be able to sign in.",
+  "privacy.modalKept": "Orders, invoices and payments stay for accounting, without your name.",
+  "privacy.why": "Why? (optional)",
+  "privacy.sending": "Sending…",
+  "privacy.send": "Send request",
+  "privacy.sendFailed": "Unable to send the request.",
+
+  // gate
+  "gate.title": "Please accept the privacy notice",
+  "gate.text": "Before you continue, read how AgriFlow keeps and uses your information, and what you can do about it.",
+  "gate.accept": "I accept",
+  "gate.failed": "Could not save. Please try again.",
 } as const;
 
 export type MessageKey = keyof typeof en;

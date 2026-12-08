@@ -23,6 +23,7 @@ namespace backend.Data
         public DbSet<Notification> Notifications => Set<Notification>();
         public DbSet<Payment> Payments => Set<Payment>();
         public DbSet<VerificationDocument> VerificationDocuments => Set<VerificationDocument>();
+        public DbSet<PrivacyRequest> PrivacyRequests => Set<PrivacyRequest>();
 
 
 
@@ -34,6 +35,13 @@ namespace backend.Data
         protected override void OnModelCreating(ModelBuilder modelBuilder)
         {
             base.OnModelCreating(modelBuilder);
+
+            modelBuilder.Entity<PrivacyRequest>(entity =>
+            {
+                // One open request per user at a time
+                entity.HasIndex(r => r.UserId).IsUnique().HasFilter("[Status] = 'Pending'");
+                entity.HasOne(r => r.User).WithMany().HasForeignKey(r => r.UserId).OnDelete(DeleteBehavior.Restrict);
+            });
 
             modelBuilder.Entity<AppUser>(entity =>
             {

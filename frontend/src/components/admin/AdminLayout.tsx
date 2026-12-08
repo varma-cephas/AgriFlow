@@ -5,6 +5,7 @@ import {
   Flag,
   House,
   Link as LinkIcon,
+  LockKeyhole,
   LogOut,
   Settings,
   Search,
@@ -45,6 +46,7 @@ const NAV_ITEMS: NavItem[] = [
   { label: 'Moderation', icon: Flag, to: '/admin/moderation' },
   { label: 'Orders & disputes', icon: TriangleAlert, to: '/admin/orders' },
   { label: 'Payments', icon: Wallet, to: '/admin/payments' },
+  { label: 'Privacy requests', icon: LockKeyhole, to: '/admin/privacy' },
   { label: 'Audit log', icon: FileText, to: '/admin/audit-logs' },
 ];
 

@@ -18,6 +18,9 @@ namespace backend.Services
         public async Task<(RegistrationOutcome Outcome, string Message, LoginChallengeResponse? Challenge)> RegisterFarmerAsync(
             RegisterFarmerRequest req, CancellationToken ct = default)
         {
+            if (!req.AcceptPrivacyPolicy)
+                return (RegistrationOutcome.Invalid, "Accept the privacy notice to create an account.", null);
+
             var email = req.Email.Trim().ToLowerInvariant();
             var cleanUpi = req.LandUpi.Trim();
 
@@ -53,7 +56,9 @@ namespace backend.Services
                     PasswordHash = BCrypt.Net.BCrypt.HashPassword(req.Password),
                     Role = "Farmer",
                     IsActive = true,
-                    IsMfaEnabled = false
+                    IsMfaEnabled = false,
+                    PrivacyPolicyVersion = PrivacyRules.CurrentVersion,
+                    PrivacyAcceptedAt = DateTime.UtcNow
                 };
 
                 db.Users.Add(user);
@@ -110,6 +115,9 @@ namespace backend.Services
         public async Task<(RegistrationOutcome Outcome, string Message, LoginChallengeResponse? Challenge)> RegisterBuyerAsync(
             RegisterBuyerRequest req, CancellationToken ct = default)
         {
+            if (!req.AcceptPrivacyPolicy)
+                return (RegistrationOutcome.Invalid, "Accept the privacy notice to create an account.", null);
+
             var email = req.Email.Trim().ToLowerInvariant();
             var cleanRdb = req.RdbCompanyCode.Trim().ToUpperInvariant();
 
@@ -147,7 +155,9 @@ namespace backend.Services
                     IsActive = true,
                     IsMfaEnabled = false,
                     BuyerBusinessId = business.Id,
-                    JobTitle = req.JobTitle?.Trim()
+                    JobTitle = req.JobTitle?.Trim(),
+                    PrivacyPolicyVersion = PrivacyRules.CurrentVersion,
+                    PrivacyAcceptedAt = DateTime.UtcNow
                 };
 
                 db.Users.Add(user);
@@ -424,6 +434,8 @@ namespace backend.Services
                 user.IsMfaEnabled,
                 user.JobTitle,
                 VerificationStatus = ResolveVerificationStatus(user),
+                // True until the user accepts the current privacy notice; the app asks after sign-in
+                PrivacyAcceptanceNeeded = user.PrivacyPolicyVersion != PrivacyRules.CurrentVersion,
                 FarmerProfile = user.FarmerProfile is null ? null : new
                 {
                     user.FarmerProfile.FarmName,

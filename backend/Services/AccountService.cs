@@ -189,8 +189,10 @@ namespace backend.Services
                 user.FarmerProfile?.PreferredLanguage, user.CreatedAt, user.LastLoginAt, blocked is null, blocked);
         }
 
-        // Closing must not leave a buyer or a farm waiting on goods or money
-        private async Task<string?> CloseBlockedReasonAsync(AppUser user, CancellationToken ct)
+        private Task<string?> CloseBlockedReasonAsync(AppUser user, CancellationToken ct) => OpenObligationsAsync(db, user, ct);
+
+        // Closing or erasing must not leave a buyer or a farm waiting on goods or money. Also used by PrivacyService.
+        internal static async Task<string?> OpenObligationsAsync(AppDbContext db, AppUser user, CancellationToken ct)
         {
             switch (user.Role)
             {

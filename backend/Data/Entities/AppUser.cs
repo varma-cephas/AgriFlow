@@ -44,6 +44,12 @@ namespace backend.Data.Entities
         // Goes up on password change / "sign out other devices"; tokens carrying an older value are refused
         public int SessionVersion { get; set; }
 
+        // Which privacy notice the user accepted, and when (null: not yet; asked after sign-in)
+        [MaxLength(20)]
+        public string? PrivacyPolicyVersion { get; set; }
+
+        public DateTime? PrivacyAcceptedAt { get; set; }
+
         // Navigation properties
         [ForeignKey(nameof(BuyerBusinessId))]
         public BuyerBusiness? BuyerBusiness { get; set; }

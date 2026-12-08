@@ -32,7 +32,10 @@ CREATE TABLE app_user (
     CreatedAt            DATETIME2      NOT NULL CONSTRAINT DF_user_created DEFAULT SYSUTCDATETIME(),
     LastLoginAt          DATETIME2      NULL,
     -- Goes up on password change / "sign out other devices"; sign-in tokens with an older value stop working
-    SessionVersion       INT            NOT NULL CONSTRAINT DF_user_session DEFAULT 0
+    SessionVersion       INT            NOT NULL CONSTRAINT DF_user_session DEFAULT 0,
+    -- Privacy notice the user accepted (null: asked after sign-in)
+    PrivacyPolicyVersion NVARCHAR(20)   NULL,
+    PrivacyAcceptedAt    DATETIME2      NULL
 );
 CREATE UNIQUE INDEX UX_user_email ON app_user(Email) WHERE Email IS NOT NULL;
 
@@ -400,6 +403,21 @@ CREATE TABLE notification (
     CreatedAt  DATETIME2     NOT NULL CONSTRAINT DF_n_created DEFAULT SYSUTCDATETIME()
 );
 CREATE INDEX IX_n_user ON notification(UserId, IsRead, CreatedAt DESC);
+
+-- A user's request to erase their personal data; an admin completes or rejects it
+CREATE TABLE privacy_request (
+    Id               INT IDENTITY(1,1) PRIMARY KEY,
+    UserId           INT           NOT NULL REFERENCES app_user(Id),
+    Type             NVARCHAR(20)  NOT NULL CONSTRAINT DF_pr_type DEFAULT 'Erasure',
+    Status           NVARCHAR(20)  NOT NULL CONSTRAINT DF_pr_status DEFAULT 'Pending'
+                     CONSTRAINT CK_pr_status CHECK (Status IN ('Pending','Completed','Rejected')),
+    Reason           NVARCHAR(500) NULL,
+    RequestedAt      DATETIME2     NOT NULL CONSTRAINT DF_pr_requested DEFAULT SYSUTCDATETIME(),
+    ReviewedByUserId INT           NULL REFERENCES app_user(Id),
+    ReviewedAt       DATETIME2     NULL,
+    ReviewNote       NVARCHAR(500) NULL
+);
+CREATE UNIQUE INDEX UX_pr_pending ON privacy_request(UserId) WHERE Status = 'Pending';
 
 
 /* ---------------------------------------------------------------------
