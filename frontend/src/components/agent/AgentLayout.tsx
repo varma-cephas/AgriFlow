@@ -22,6 +22,7 @@ interface AgentLayoutProps {
   pendingVisitsCount?: number;
   searchQuery?: string;
   onSearchChange?: (value: string) => void;
+  // Kept so pages can still pass it; nothing in the sidebar is "coming soon" any more
   onComingSoon?: (featureLabel: string) => void;
   children: React.ReactNode;
 }
@@ -39,7 +40,6 @@ export const AgentLayout: React.FC<AgentLayoutProps> = ({
   pendingVisitsCount,
   searchQuery = '',
   onSearchChange,
-  onComingSoon,
   children,
 }) => {
   const navigate = useNavigate();
@@ -175,14 +175,19 @@ export const AgentLayout: React.FC<AgentLayoutProps> = ({
                 <span>Register farmer</span>
               </NavLink>
 
-              <button
-                type="button"
-                onClick={() => onComingSoon?.('Produce marketplace')}
-                className="w-full flex items-center gap-3 px-3 py-2.5 rounded-lg text-xs font-medium text-emerald-100/75 hover:bg-white/6 hover:text-white transition cursor-pointer"
+              <NavLink
+                to="/agent/marketplace"
+                className={({ isActive }) =>
+                  `flex items-center gap-3 px-3 py-2.5 rounded-lg text-xs font-medium transition ${
+                    isActive
+                      ? 'bg-white/12 text-white font-semibold'
+                      : 'text-emerald-100/75 hover:bg-white/6 hover:text-white'
+                  }`
+                }
               >
                 <Store className="w-4 h-4 shrink-0" />
                 <span>Marketplace</span>
-              </button>
+              </NavLink>
 
               <NavLink
                 to="/agent/audit-log"

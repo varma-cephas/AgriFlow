@@ -121,6 +121,8 @@ public class MarketplaceService(AppDbContext db) : IMarketplaceService
                     : l.Batch.PredictedHarvestDate))
             .ToListAsync(ct);
 
+        items = await WithRatingsAsync(items, ct);
+
         // ---------- Dropdown values for the React filters ----------
         var crops = await browsable.Select(l => l.Crop.Name).Distinct().OrderBy(n => n).ToListAsync(ct);
         var provinces = await browsable.Select(l => l.Farmer.Province).Distinct().OrderBy(n => n).ToListAsync(ct);
@@ -130,6 +132,30 @@ public class MarketplaceService(AppDbContext db) : IMarketplaceService
         return (true, "OK", new MarketplaceResponse(
             items, counts, page, PageSize, totalItems, totalPages,
             new MarketplaceFilters(crops, provinces)));
+    }
+
+    // Adds each farm's rating; the average shows only from RatingRules.MinRatingsToShow ratings
+    private async Task<List<MarketplaceListingDto>> WithRatingsAsync(List<MarketplaceListingDto> items, CancellationToken ct)
+    {
+        if (items.Count == 0) return items;
+        var ids = items.Select(i => i.Id).ToList();
+        var farmerByListing = await db.Listings.AsNoTracking().Where(l => ids.Contains(l.Id))
+            .Select(l => new { l.Id, l.FarmerId }).ToDictionaryAsync(l => l.Id, l => l.FarmerId, ct);
+        var farmerIds = farmerByListing.Values.Distinct().ToList();
+        var stats = await db.FarmRatings.AsNoTracking().Where(r => farmerIds.Contains(r.FarmerId))
+            .GroupBy(r => r.FarmerId)
+            .Select(g => new { FarmerId = g.Key, Count = g.Count(), Average = g.Average(r => (double)r.Stars) })
+            .ToDictionaryAsync(s => s.FarmerId, ct);
+
+        return items.Select(i =>
+        {
+            if (!farmerByListing.TryGetValue(i.Id, out var farmerId) || !stats.TryGetValue(farmerId, out var s)) return i;
+            return i with
+            {
+                RatingCount = s.Count,
+                RatingAverage = s.Count >= RatingRules.MinRatingsToShow ? Math.Round((decimal)s.Average, 1) : null
+            };
+        }).ToList();
     }
 
     // Stops a search for "50%" or "a_b" from acting as a wildcard.

@@ -419,6 +419,29 @@ CREATE TABLE privacy_request (
 );
 CREATE UNIQUE INDEX UX_pr_pending ON privacy_request(UserId) WHERE Status = 'Pending';
 
+-- A buyer's rating of a farm for one delivered order; stars always count, a reported comment can be hidden
+CREATE TABLE farm_rating (
+    Id               INT IDENTITY(1,1) PRIMARY KEY,
+    OrderId          INT           NOT NULL REFERENCES orders(Id),
+    FarmerId         INT           NOT NULL REFERENCES farmer_profile(UserId),
+    BuyerBusinessId  INT           NOT NULL REFERENCES buyer_business(Id),
+    RatedByUserId    INT           NOT NULL REFERENCES app_user(Id),
+    Stars            TINYINT       NOT NULL CONSTRAINT CK_fr_stars CHECK (Stars BETWEEN 1 AND 5),
+    Comment          NVARCHAR(300) NULL,
+    CreatedAt        DATETIME2     NOT NULL CONSTRAINT DF_fr_created DEFAULT SYSUTCDATETIME(),
+    UpdatedAt        DATETIME2     NOT NULL CONSTRAINT DF_fr_updated DEFAULT SYSUTCDATETIME(),
+    CommentHidden    BIT           NOT NULL CONSTRAINT DF_fr_hidden DEFAULT 0,
+    ReportStatus     NVARCHAR(10)  NULL
+                     CONSTRAINT CK_fr_report CHECK (ReportStatus IN ('Open','Kept','Hidden')),
+    ReportReason     NVARCHAR(300) NULL,
+    ReportedAt       DATETIME2     NULL,
+    ReviewedByUserId INT           NULL REFERENCES app_user(Id),
+    ReviewedAt       DATETIME2     NULL,
+    ReviewNote       NVARCHAR(500) NULL
+);
+CREATE UNIQUE INDEX UX_fr_order_farm ON farm_rating(OrderId, FarmerId);
+CREATE INDEX IX_fr_farmer ON farm_rating(FarmerId);
+
 
 /* ---------------------------------------------------------------------
    13. STARTER DATA – crop catalog

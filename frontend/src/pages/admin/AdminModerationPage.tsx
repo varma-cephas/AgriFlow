@@ -4,6 +4,7 @@ import type { LucideIcon } from 'lucide-react';
 import { AdminLayout } from '../../components/admin/AdminLayout';
 import { HideListingModal } from '../../components/admin/HideListingModal';
 import { ReviewReportsModal } from '../../components/admin/ReviewReportsModal';
+import { RatingReportsCard } from '../../components/admin/RatingReportsCard';
 import { adminModerationApi, moderationError } from '../../api/adminModerationApi';
 import type { ModerationListing, ModerationResponse, ModerationTab } from '../../types/moderation';
 
@@ -398,6 +399,8 @@ export const AdminModerationPage: React.FC = () => {
           </div>
         )}
       </div>
+
+      <RatingReportsCard onDone={showToast} />
 
       {modal?.kind === 'hide' && (
         <HideListingModal

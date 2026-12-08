@@ -7,6 +7,7 @@ import { dashboardError, getFarmerDashboard } from '../../api/farmerDashboardApi
 import type { FarmDashboardData } from '../../api/farmerDashboardApi';
 import { useAuth } from '../../context/AuthContext';
 import { RecordHarvestModal } from '../../components/farmer/RecordHarvestModal';
+import { FarmRatingsCard } from '../../components/farmer/FarmRatingsCard';
 import { ToastContainer, type ToastType } from '../../components/Toast';
 import { useT } from '../../i18n/LanguageContext';
 
@@ -127,6 +128,8 @@ export function FarmerDashboard({ farmerId }: { farmerId?: number }) {
         <NeedsAttention data={needsAttention} />
       </section>
     </div>
+
+    <FarmRatingsCard farmerId={farmerId} className={card} />
 
     {/* ---- Upcoming harvests ---- */}
     <section className={card + ' p-6'}>

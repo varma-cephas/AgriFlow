@@ -28,6 +28,7 @@ const NotFoundPage = lazy(() => import('./pages/NotFoundPage').then(m => ({ defa
 const AgentFarmerSeedStockPage = lazy(() => import('./pages/agent/AgentFarmerSeedStockPage').then(m => ({ default: m.AgentFarmerSeedStockPage })));
 const AgentFarmVisitsPage = lazy(() => import('./pages/agent/AgentVisitsFarmPage').then(m => ({ default: m.AgentFarmVisitsPage })));
 const AgentRegisterFarmerPage = lazy(() => import('./pages/agent/AgentRegisterFarmerPage').then(m => ({ default: m.AgentRegisterFarmerPage })));
+const AgentMarketplacePage = lazy(() => import('./pages/agent/AgentMarketplacePage').then(m => ({ default: m.AgentMarketplacePage })));
 const AgentAuditLogPage = lazy(() => import('./pages/agent/AgentAuditLogPage').then(m => ({ default: m.AgentAuditLogPage })));
 const AdminVerificationPage = lazy(() => import('./pages/admin/AdminVerificationPage').then(m => ({ default: m.AdminVerificationPage })));
 const AdminUsersPage = lazy(() => import('./pages/admin/AdminUsersPage').then(m => ({ default: m.AdminUsersPage })));
@@ -205,6 +206,15 @@ export function App() {
             element={
               <ProtectedRoute allowedRoles={['Agent']}>
                 <AgentRegisterFarmerPage />
+              </ProtectedRoute>
+            }
+          />
+
+          <Route
+            path="/agent/marketplace"
+            element={
+              <ProtectedRoute allowedRoles={['Agent']}>
+                <AgentMarketplacePage />
               </ProtectedRoute>
             }
           />

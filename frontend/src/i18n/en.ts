@@ -736,6 +736,24 @@ export const en = {
   "gate.text": "Before you continue, read how AgriFlow keeps and uses your information, and what you can do about it.",
   "gate.accept": "I accept",
   "gate.failed": "Could not save. Please try again.",
+
+  // ratings
+  "ratings.title": "Ratings from buyers",
+  "ratings.shown": "Buyers see your average on your listings.",
+  "ratings.notShown": "Buyers see your average once you have {count} ratings.",
+  "ratings.count.one": "{count} rating",
+  "ratings.count.other": "{count} ratings",
+  "ratings.empty": "No ratings yet. Buyers can rate you after they check a delivery.",
+  "ratings.report": "Report",
+  "ratings.reported": "Reported. An admin will check this comment.",
+  "ratings.hidden": "Hidden by AgriFlow. The stars still count.",
+  "ratings.kept": "The comment stays: {note}",
+  "ratings.reportTitle": "Report this comment?",
+  "ratings.reportText": "An admin will read it and can hide the comment. The stars always count.",
+  "ratings.why": "Why is it unfair?",
+  "ratings.explain": "Explain why the comment is unfair.",
+  "ratings.reportFailed": "Unable to send the report.",
+  "ratings.send": "Send to admin",
 } as const;
 
 export type MessageKey = keyof typeof en;

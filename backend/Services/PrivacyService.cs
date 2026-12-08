@@ -73,6 +73,8 @@ namespace backend.Services
                     Invoices = await db.Invoices.AsNoTracking()
                         .Where(i => db.OrderItems.Any(oi => oi.OrderId == i.OrderId && oi.Listing.FarmerId == userId))
                         .Select(i => new { i.InvoiceNumber, i.Amount, i.Status, i.IssuedAt, i.DueDate, i.PaidAt }).ToListAsync(ct),
+                    RatingsReceived = await db.FarmRatings.AsNoTracking().Where(r => r.FarmerId == userId)
+                        .Select(r => new { r.Order.OrderNumber, Buyer = r.BuyerBusiness.Name, r.Stars, r.Comment, r.CommentHidden, r.CreatedAt }).ToListAsync(ct),
                 };
             }
 
@@ -92,6 +94,8 @@ namespace backend.Services
                         .Select(i => new { i.InvoiceNumber, i.Amount, i.Status, i.IssuedAt, i.DueDate, i.PaidAt }).ToListAsync(ct),
                     PaymentsYouReported = await db.Payments.AsNoTracking().Where(p => p.SubmittedByUserId == userId)
                         .Select(p => new { p.Invoice.InvoiceNumber, p.Amount, p.Method, p.Reference, p.PaidOn, p.Status, p.ReceiptNumber }).ToListAsync(ct),
+                    RatingsYouGave = await db.FarmRatings.AsNoTracking().Where(r => r.RatedByUserId == userId)
+                        .Select(r => new { r.Order.OrderNumber, Farm = r.Farmer.FarmName, r.Stars, r.Comment, r.CreatedAt }).ToListAsync(ct),
                 };
             }
 

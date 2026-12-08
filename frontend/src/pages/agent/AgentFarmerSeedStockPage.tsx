@@ -24,8 +24,8 @@ const FARMER_TABS = [
   { id: 'overview', label: 'Overview', active: false },
   { id: 'seed-stock', label: 'Seed stock', active: true },
   { id: 'batches', label: 'Planting batches', active: false },
-  { id: 'listings', label: 'Listings', active: false },
-  { id: 'orders', label: 'Sales & orders', active: false },
+  { id: 'listings', label: 'Listings', active: false, to: 'listings' },
+  { id: 'orders', label: 'Sales & orders', active: false, to: 'orders' },
 ];
 
 export const AgentFarmerSeedStockPage: React.FC = () => {
@@ -208,7 +208,9 @@ export const AgentFarmerSeedStockPage: React.FC = () => {
               key={tab.id}
               type="button"
               onClick={() => {
-                if (!tab.active) {
+                if ('to' in tab && tab.to) {
+                  navigate(`/agent/marketplace?farmer=${numericFarmerId}&tab=${tab.to}`);
+                } else if (!tab.active) {
                   setToastMessage(
                     `${tab.label} tab for ${workspace?.farmerName ?? 'farmer'} is queued next.`
                   );

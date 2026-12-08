@@ -738,4 +738,22 @@ export const rw: Partial<Record<MessageKey, string>> = {
   "gate.text": "Mbere yo gukomeza, soma uko AgriFlow ibika kandi ikoresha amakuru yawe, n'icyo wabikoraho.",
   "gate.accept": "Ndemeye",
   "gate.failed": "Ntibyashobotse kubika. Ongera ugerageze.",
+
+  // ratings
+  "ratings.title": "Amanota y'abaguzi",
+  "ratings.shown": "Abaguzi babona impuzandengo yawe ku bicuruzwa byawe.",
+  "ratings.notShown": "Abaguzi bazabona impuzandengo yawe umaze kugira amanota {count}.",
+  "ratings.count.one": "inota {count}",
+  "ratings.count.other": "amanota {count}",
+  "ratings.empty": "Nta manota arahari. Abaguzi bashobora kugutera amanota bamaze kugenzura ibyo bakiriye.",
+  "ratings.report": "Tanga ikirego",
+  "ratings.reported": "Byatanzweho ikirego. Umuyobozi azagenzura iki gitekerezo.",
+  "ratings.hidden": "Byahishwe na AgriFlow. Inyenyeri ziracyabarwa.",
+  "ratings.kept": "Igitekerezo kigumaho: {note}",
+  "ratings.reportTitle": "Utanga ikirego kuri iki gitekerezo?",
+  "ratings.reportText": "Umuyobozi azagisoma kandi ashobora guhisha igitekerezo. Inyenyeri zihora zibarwa.",
+  "ratings.why": "Kuki kidakwiye?",
+  "ratings.explain": "Sobanura impamvu igitekerezo kidakwiye.",
+  "ratings.reportFailed": "Ntibyashobotse kohereza ikirego.",
+  "ratings.send": "Ohereza ku muyobozi",
 };

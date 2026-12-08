@@ -55,6 +55,7 @@ builder.Services.AddScoped<IAdminPaymentsService, AdminPaymentsService>();
 builder.Services.AddScoped<IVerificationDocumentService, VerificationDocumentService>();
 builder.Services.AddScoped<IAccountService, AccountService>();
 builder.Services.AddScoped<IPrivacyService, PrivacyService>();
+builder.Services.AddScoped<IRatingService, RatingService>();
 
 // Uploaded files: local folder in development, private S3 bucket in production
 var fileStorage = builder.Configuration.GetSection(FileStorageOptions.Section).Get<FileStorageOptions>() ?? new FileStorageOptions();
