@@ -1,5 +1,6 @@
 import React, { useMemo, useState } from 'react';
 import { authApi } from '../api/authApi';
+import { useT } from '../i18n/LanguageContext';
 import { BUSINESS_TYPES, RWANDA_CITIES, RWANDA_LOCATIONS } from '../data/rwandaLocations';
 import type { BusinessType, ResubmitVerificationResponse, UserProfileResponse } from '../types/auth';
 
@@ -39,6 +40,7 @@ const FarmForm: React.FC<{
   onResubmitted: (result: ResubmitVerificationResponse) => void;
   mode: FormMode;
 }> = ({ farm, onResubmitted, mode }) => {
+  const { t } = useT();
   const [farmName, setFarmName] = useState(farm.farmName);
   const [nationalId, setNationalId] = useState('');
   const [landUpi, setLandUpi] = useState(farm.landUpi);
@@ -90,10 +92,10 @@ const FarmForm: React.FC<{
     e.preventDefault();
     const nid = nationalId.replace(/\D/g, '');
     if (!farmName.trim() || !landUpi.trim() || !village.trim() || !mainCrops.trim())
-      return setError('Fill in every required field.');
-    if (nid && nid.length !== 16) return setError('National ID must be exactly 16 digits.');
+      return setError(t('farmForm.required'));
+    if (nid && nid.length !== 16) return setError(t('farmForm.nidLength'));
     const size = farmSizeHa.trim() ? Number(farmSizeHa) : null;
-    if (size !== null && (!Number.isFinite(size) || size <= 0)) return setError('Farm size must be a positive number.');
+    if (size !== null && (!Number.isFinite(size) || size <= 0)) return setError(t('farmForm.sizePositive'));
 
     setSubmitting(true);
     setError(null);
@@ -113,7 +115,7 @@ const FarmForm: React.FC<{
         })
       );
     } catch (err: any) {
-      setError(err.response?.data?.message || 'Unable to save your details. Please try again.');
+      setError(err.response?.data?.message || t('farmForm.saveFailed'));
     } finally {
       setSubmitting(false);
     }
@@ -121,62 +123,62 @@ const FarmForm: React.FC<{
 
   return (
     <form onSubmit={handleSubmit} noValidate className="mt-6 rounded-2xl border border-slate-200 bg-white p-5">
-      <h3 className="text-sm font-semibold text-slate-900">{mode === 'edit' ? 'Edit your farm details' : 'Correct your farm details'}</h3>
+      <h3 className="text-sm font-semibold text-slate-900">{mode === 'edit' ? t('farmForm.editTitle') : t('farmForm.correctTitle')}</h3>
       <div className="mt-4 grid grid-cols-1 sm:grid-cols-2 gap-3.5">
         <div>
-          <label htmlFor="rs-farm-name" className={labelClass}>Farm name <Required /></label>
+          <label htmlFor="rs-farm-name" className={labelClass}>{t('farmForm.farmName')} <Required /></label>
           <input id="rs-farm-name" value={farmName} maxLength={150} onChange={(e) => setFarmName(e.target.value)} className={inputClass} />
         </div>
         <div>
-          <label htmlFor="rs-upi" className={labelClass}>Land UPI <Required /></label>
+          <label htmlFor="rs-upi" className={labelClass}>{t('farmForm.landUpi')} <Required /></label>
           <input id="rs-upi" value={landUpi} maxLength={30} onChange={(e) => setLandUpi(e.target.value)} className={inputClass} />
         </div>
         <div className="sm:col-span-2">
-          <label htmlFor="rs-nid" className={labelClass}>National ID</label>
+          <label htmlFor="rs-nid" className={labelClass}>{t('farmForm.nationalId')}</label>
           <input
             id="rs-nid"
             inputMode="numeric"
             value={nationalId}
             maxLength={20}
-            placeholder="Leave empty to keep the one on file"
+            placeholder={t('farmForm.nationalIdPlaceholder')}
             onChange={(e) => setNationalId(e.target.value)}
             className={inputClass}
           />
         </div>
         <div>
-          <label htmlFor="rs-province" className={labelClass}>Province <Required /></label>
+          <label htmlFor="rs-province" className={labelClass}>{t('farmForm.province')} <Required /></label>
           <select id="rs-province" value={province} onChange={(e) => changeProvince(e.target.value)} className={inputClass}>
             {provinces.map((p) => <option key={p} value={p}>{p}</option>)}
           </select>
         </div>
         <div>
-          <label htmlFor="rs-district" className={labelClass}>District <Required /></label>
+          <label htmlFor="rs-district" className={labelClass}>{t('farmForm.district')} <Required /></label>
           <select id="rs-district" value={district} onChange={(e) => changeDistrict(e.target.value)} className={inputClass}>
             {districts.map((d) => <option key={d} value={d}>{d}</option>)}
           </select>
         </div>
         <div>
-          <label htmlFor="rs-sector" className={labelClass}>Sector <Required /></label>
+          <label htmlFor="rs-sector" className={labelClass}>{t('farmForm.sector')} <Required /></label>
           <select id="rs-sector" value={sector} onChange={(e) => changeSector(e.target.value)} className={inputClass}>
             {sectors.map((s) => <option key={s} value={s}>{s}</option>)}
           </select>
         </div>
         <div>
-          <label htmlFor="rs-cell" className={labelClass}>Cell <Required /></label>
+          <label htmlFor="rs-cell" className={labelClass}>{t('farmForm.cell')} <Required /></label>
           <select id="rs-cell" value={cell} onChange={(e) => setCell(e.target.value)} className={inputClass}>
             {cells.map((c) => <option key={c} value={c}>{c}</option>)}
           </select>
         </div>
         <div>
-          <label htmlFor="rs-village" className={labelClass}>Village <Required /></label>
+          <label htmlFor="rs-village" className={labelClass}>{t('farmForm.village')} <Required /></label>
           <input id="rs-village" value={village} maxLength={60} onChange={(e) => setVillage(e.target.value)} className={inputClass} />
         </div>
         <div>
-          <label htmlFor="rs-size" className={labelClass}>Farm size (ha)</label>
+          <label htmlFor="rs-size" className={labelClass}>{t('farmForm.size')}</label>
           <input id="rs-size" inputMode="decimal" value={farmSizeHa} onChange={(e) => setFarmSizeHa(e.target.value)} className={inputClass} />
         </div>
         <div className="sm:col-span-2">
-          <label htmlFor="rs-crops" className={labelClass}>Main crops <Required /></label>
+          <label htmlFor="rs-crops" className={labelClass}>{t('farmForm.crops')} <Required /></label>
           <input id="rs-crops" value={mainCrops} maxLength={200} onChange={(e) => setMainCrops(e.target.value)} className={inputClass} />
         </div>
       </div>
@@ -260,7 +262,9 @@ const BusinessForm: React.FC<{
   );
 };
 
-const SubmitRow: React.FC<{ error: string | null; submitting: boolean; mode: FormMode }> = ({ error, submitting, mode }) => (
+const SubmitRow: React.FC<{ error: string | null; submitting: boolean; mode: FormMode }> = ({ error, submitting, mode }) => {
+  const { t } = useT();
+  return (
   <>
     {error && <div className="mt-4 rounded-lg border border-red-200 bg-red-50 px-3 py-2 text-xs text-red-800">{error}</div>}
     <button
@@ -268,7 +272,8 @@ const SubmitRow: React.FC<{ error: string | null; submitting: boolean; mode: For
       disabled={submitting}
       className="mt-5 w-full rounded-lg bg-agri-700 hover:bg-agri-800 disabled:opacity-60 text-white font-semibold text-xs py-2.5 px-4 transition cursor-pointer"
     >
-      {submitting ? (mode === 'edit' ? 'Saving…' : 'Sending…') : mode === 'edit' ? 'Save details' : 'Resubmit for review'}
+      {submitting ? (mode === 'edit' ? t('common.saving') : t('farmForm.sending')) : mode === 'edit' ? t('farmForm.saveDetails') : t('farmForm.resubmit')}
     </button>
   </>
-);
+  );
+};

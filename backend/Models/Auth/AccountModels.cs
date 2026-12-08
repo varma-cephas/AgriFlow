@@ -16,6 +16,13 @@ namespace backend.Models.Auth
         public string? PreferredLanguage { get; set; }
     }
 
+    public class SetLanguageRequest
+    {
+        /// <summary>Kinyarwanda | English | French</summary>
+        [Required]
+        public string Language { get; set; } = string.Empty;
+    }
+
     public class ChangePasswordRequest
     {
         [Required]

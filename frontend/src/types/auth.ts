@@ -142,6 +142,7 @@ export interface UserProfileResponse {
     rejectionReason?: string | null;
     rejectionCount: number;
     maxRejections: number;
+    preferredLanguage?: string | null;
   } | null;
   buyerBusiness?: {
     id: number;

@@ -2,6 +2,7 @@ import React, { useEffect, useState } from 'react';
 import { QRCodeSVG } from 'qrcode.react';
 import { ShieldCheck, KeyRound, Lock, Eye, EyeOff, Copy, Check, ArrowLeft } from 'lucide-react';
 import { authApi } from '../api/authApi';
+import { useT } from '../i18n/LanguageContext';
 import type {
   AuthResponse,
   LoginChallengeResponse,
@@ -19,6 +20,7 @@ export const MfaAuthenticatorStep: React.FC<MfaAuthenticatorStepProps> = ({
   onAuthenticated,
   onCancel,
 }) => {
+  const { t } = useT();
   const [passwordStepDone, setPasswordStepDone] = useState(!challenge.requiresPasswordChange);
   const [newPassword, setNewPassword] = useState('');
   const [confirmPassword, setConfirmPassword] = useState('');
@@ -53,7 +55,7 @@ export const MfaAuthenticatorStep: React.FC<MfaAuthenticatorStepProps> = ({
       })
       .catch((err) => {
         if (active) {
-          setError(err.response?.data?.message || 'Unable to initialize authenticator setup.');
+          setError(err.response?.data?.message || t('mfa.setupFailed'));
         }
       })
       .finally(() => {
@@ -70,12 +72,12 @@ export const MfaAuthenticatorStep: React.FC<MfaAuthenticatorStepProps> = ({
     setError(null);
 
     if (newPassword.length < 8) {
-      setError('Password must be at least 8 characters long.');
+      setError(t('mfa.passwordTooShort'));
       return;
     }
 
     if (newPassword !== confirmPassword) {
-      setError('Passwords do not match.');
+      setError(t('mfa.passwordsDiffer'));
       return;
     }
 
@@ -84,7 +86,7 @@ export const MfaAuthenticatorStep: React.FC<MfaAuthenticatorStepProps> = ({
       await authApi.changeInitialPassword(challenge.mfaToken, newPassword);
       setPasswordStepDone(true);
     } catch (err: any) {
-      setError(err.response?.data?.message || 'Unable to update password.');
+      setError(err.response?.data?.message || t('mfa.passwordFailed'));
     } finally {
       setSubmitting(false);
     }
@@ -110,7 +112,7 @@ export const MfaAuthenticatorStep: React.FC<MfaAuthenticatorStepProps> = ({
 
     const cleaned = code.trim();
     if (!cleaned) {
-      setError('Please enter your authenticator code.');
+      setError(t('mfa.enterCode'));
       return;
     }
 
@@ -125,7 +127,7 @@ export const MfaAuthenticatorStep: React.FC<MfaAuthenticatorStepProps> = ({
         onAuthenticated(auth);
       }
     } catch (err: any) {
-      setError(err.response?.data?.message || 'Invalid authenticator code.');
+      setError(err.response?.data?.message || t('mfa.invalidCode'));
     } finally {
       setSubmitting(false);
     }
@@ -141,7 +143,7 @@ export const MfaAuthenticatorStep: React.FC<MfaAuthenticatorStepProps> = ({
           className="inline-flex items-center gap-1.5 text-xs font-medium text-[#637169] hover:text-[#1b2b22] cursor-pointer"
         >
           <ArrowLeft className="w-3.5 h-3.5" />
-          <span>Back to sign in</span>
+          <span>{t('mfa.backToSignIn')}</span>
         </button>
 
         <div className="flex items-start gap-3">
@@ -150,12 +152,11 @@ export const MfaAuthenticatorStep: React.FC<MfaAuthenticatorStepProps> = ({
           </div>
           <div>
             <span className="inline-block text-[10px] font-semibold uppercase tracking-wider text-[#1e6b45] mb-0.5">
-              Step 1 of 2 · Security setup
+              {t('mfa.step1')}
             </span>
-            <h2 className="text-base font-bold text-[#1b2b22]">Set your permanent password</h2>
+            <h2 className="text-base font-bold text-[#1b2b22]">{t('mfa.setPasswordTitle')}</h2>
             <p className="text-xs text-[#637169] mt-0.5 leading-relaxed">
-              Welcome to AgriFlow, <strong>{challenge.email}</strong>. Replace the temporary
-              password given by your administrator before linking your authenticator app.
+              {t('mfa.setPasswordText', { email: challenge.email })}
             </p>
           </div>
         </div>
@@ -169,7 +170,7 @@ export const MfaAuthenticatorStep: React.FC<MfaAuthenticatorStepProps> = ({
         <form onSubmit={handlePasswordSubmit} className="space-y-3.5">
           <div>
             <label className="block text-xs font-semibold text-[#1b2b22] mb-1">
-              New password
+              {t('mfa.newPassword')}
             </label>
             <div className="relative">
               <input
@@ -177,7 +178,7 @@ export const MfaAuthenticatorStep: React.FC<MfaAuthenticatorStepProps> = ({
                 required
                 minLength={8}
                 autoFocus
-                placeholder="At least 8 characters"
+                placeholder={t('mfa.newPasswordPlaceholder')}
                 value={newPassword}
                 onChange={(e) => setNewPassword(e.target.value)}
                 className="w-full rounded-lg border border-[#dde5de] bg-white px-3.5 py-2.5 pr-10 text-sm text-[#1b2b22] focus:border-[#1e6b45] focus:outline-none focus:ring-1 focus:ring-[#1e6b45]"
@@ -194,13 +195,13 @@ export const MfaAuthenticatorStep: React.FC<MfaAuthenticatorStepProps> = ({
 
           <div>
             <label className="block text-xs font-semibold text-[#1b2b22] mb-1">
-              Confirm new password
+              {t('mfa.confirmPassword')}
             </label>
             <input
               type={showNewPassword ? 'text' : 'password'}
               required
               minLength={8}
-              placeholder="Re-enter your new password"
+              placeholder={t('mfa.confirmPlaceholder')}
               value={confirmPassword}
               onChange={(e) => setConfirmPassword(e.target.value)}
               className="w-full rounded-lg border border-[#dde5de] bg-white px-3.5 py-2.5 text-sm text-[#1b2b22] focus:border-[#1e6b45] focus:outline-none focus:ring-1 focus:ring-[#1e6b45]"
@@ -212,7 +213,7 @@ export const MfaAuthenticatorStep: React.FC<MfaAuthenticatorStepProps> = ({
             disabled={submitting}
             className="w-full rounded-lg bg-[#1e6b45] hover:bg-[#123827] disabled:opacity-60 text-white font-semibold text-xs py-2.5 transition cursor-pointer"
           >
-            {submitting ? 'Saving password...' : 'Save password & continue to MFA'}
+            {submitting ? t('mfa.savingPassword') : t('mfa.savePassword')}
           </button>
         </form>
       </div>
@@ -228,10 +229,9 @@ export const MfaAuthenticatorStep: React.FC<MfaAuthenticatorStepProps> = ({
             <KeyRound className="w-4 h-4" />
           </div>
           <div>
-            <h2 className="text-base font-bold text-[#1b2b22]">Save your recovery codes</h2>
+            <h2 className="text-base font-bold text-[#1b2b22]">{t('mfa.recoveryTitle')}</h2>
             <p className="text-xs text-[#637169] mt-0.5 leading-relaxed">
-              Authenticator MFA is now active on <strong>{challenge.email}</strong>. Store these
-              one-time backup codes safely in case you lose access to your phone.
+              {t('mfa.recoveryText', { email: challenge.email })}
             </p>
           </div>
         </div>
@@ -254,7 +254,7 @@ export const MfaAuthenticatorStep: React.FC<MfaAuthenticatorStepProps> = ({
             className="mt-3 inline-flex items-center gap-1.5 text-xs font-semibold text-[#1e6b45] hover:underline cursor-pointer"
           >
             {copiedCodes ? <Check className="w-3.5 h-3.5" /> : <Copy className="w-3.5 h-3.5" />}
-            <span>{copiedCodes ? 'Copied to clipboard' : 'Copy all recovery codes'}</span>
+            <span>{copiedCodes ? t('mfa.copied') : t('mfa.copyCodes')}</span>
           </button>
         </div>
 
@@ -265,7 +265,7 @@ export const MfaAuthenticatorStep: React.FC<MfaAuthenticatorStepProps> = ({
             onChange={(e) => setSavedConfirmed(e.target.checked)}
             className="mt-0.5 rounded border-[#dde5de] text-[#1e6b45] focus:ring-[#1e6b45]"
           />
-          <span>I have saved these recovery codes in a secure location.</span>
+          <span>{t('mfa.savedConfirm')}</span>
         </label>
 
         <button
@@ -274,7 +274,7 @@ export const MfaAuthenticatorStep: React.FC<MfaAuthenticatorStepProps> = ({
           onClick={() => onAuthenticated(pendingAuth)}
           className="w-full rounded-lg bg-[#1e6b45] hover:bg-[#123827] disabled:opacity-50 text-white font-semibold text-xs py-2.5 transition cursor-pointer"
         >
-          Continue to workspace
+          {t('mfa.continue')}
         </button>
       </div>
     );
@@ -289,7 +289,7 @@ export const MfaAuthenticatorStep: React.FC<MfaAuthenticatorStepProps> = ({
         className="inline-flex items-center gap-1.5 text-xs font-medium text-[#637169] hover:text-[#1b2b22] cursor-pointer"
       >
         <ArrowLeft className="w-3.5 h-3.5" />
-        <span>Back to sign in</span>
+        <span>{t('mfa.backToSignIn')}</span>
       </button>
 
       <div className="flex items-start gap-3">
@@ -299,18 +299,16 @@ export const MfaAuthenticatorStep: React.FC<MfaAuthenticatorStepProps> = ({
         <div>
           {challenge.requiresPasswordChange && (
             <span className="inline-block text-[10px] font-semibold uppercase tracking-wider text-[#1e6b45] mb-0.5">
-              Step 2 of 2 · Authenticator setup
+              {t('mfa.step2')}
             </span>
           )}
           <h2 className="text-base font-bold text-[#1b2b22]">
-            {challenge.requiresMfaSetup
-              ? 'Set up authenticator app'
-              : 'Two-factor authentication'}
+            {challenge.requiresMfaSetup ? t('mfa.setupTitle') : t('mfa.verifyTitle')}
           </h2>
           <p className="text-xs text-[#637169] mt-0.5 leading-relaxed">
             {challenge.requiresMfaSetup
-              ? 'Multi-factor authentication is required for all AgriFlow accounts. Scan this QR code with Google Authenticator, Microsoft Authenticator, or Authy.'
-              : `Enter the 6-digit code from your authenticator app for ${challenge.email} (or a backup recovery code).`}
+              ? t('mfa.setupText')
+              : t('mfa.verifyText', { email: challenge.email })}
           </p>
         </div>
       </div>
@@ -324,7 +322,7 @@ export const MfaAuthenticatorStep: React.FC<MfaAuthenticatorStepProps> = ({
       {challenge.requiresMfaSetup && (
         <div className="rounded-xl bg-[#f5f8f5] border border-[#dde5de] p-4 flex flex-col items-center text-center">
           {loading || !setupData ? (
-            <p className="text-xs text-[#637169] py-6">Generating authenticator secret...</p>
+            <p className="text-xs text-[#637169] py-6">{t('mfa.generating')}</p>
           ) : (
             <>
               <div className="rounded-xl bg-white p-3 border border-[#dde5de] shadow-2xs">
@@ -332,7 +330,7 @@ export const MfaAuthenticatorStep: React.FC<MfaAuthenticatorStepProps> = ({
               </div>
 
               <p className="text-[11px] text-[#637169] mt-3">
-                Can&apos;t scan the QR code? Enter this setup key manually:
+                {t('mfa.cantScan')}
               </p>
 
               <div className="mt-1.5 inline-flex items-center gap-2 rounded-lg bg-white border border-[#dde5de] px-3 py-1.5">
@@ -342,7 +340,7 @@ export const MfaAuthenticatorStep: React.FC<MfaAuthenticatorStepProps> = ({
                 <button
                   type="button"
                   onClick={handleCopySecret}
-                  title="Copy setup key"
+                  title={t('mfa.copyKey')}
                   className="text-[#1e6b45] hover:opacity-80 cursor-pointer"
                 >
                   {copiedSecret ? (
@@ -360,9 +358,7 @@ export const MfaAuthenticatorStep: React.FC<MfaAuthenticatorStepProps> = ({
       <form onSubmit={handleVerifySubmit} className="space-y-3.5">
         <div>
           <label className="block text-xs font-semibold text-[#1b2b22] mb-1.5">
-            {challenge.requiresMfaSetup
-              ? '6-digit verification code'
-              : 'Authenticator or recovery code'}
+            {challenge.requiresMfaSetup ? t('mfa.codeLabelSetup') : t('mfa.codeLabelVerify')}
           </label>
           <input
             type="text"
@@ -370,7 +366,7 @@ export const MfaAuthenticatorStep: React.FC<MfaAuthenticatorStepProps> = ({
             autoComplete="one-time-code"
             autoFocus
             maxLength={16}
-            placeholder={challenge.requiresMfaSetup ? '000000' : '000000 or XXXX-XXXX'}
+            placeholder={challenge.requiresMfaSetup ? '000000' : t('mfa.codePlaceholderVerify')}
             value={code}
             onChange={(e) => setCode(e.target.value)}
             className="w-full rounded-lg border border-[#dde5de] bg-white px-3.5 py-2.5 text-center font-mono text-sm tracking-widest text-[#1b2b22] placeholder:text-[#637169] focus:border-[#1e6b45] focus:outline-none focus:ring-1 focus:ring-[#1e6b45]"
@@ -383,10 +379,10 @@ export const MfaAuthenticatorStep: React.FC<MfaAuthenticatorStepProps> = ({
           className="w-full rounded-lg bg-[#1e6b45] hover:bg-[#123827] disabled:opacity-60 text-white font-semibold text-xs py-2.5 transition cursor-pointer"
         >
           {submitting
-            ? 'Verifying...'
+            ? t('mfa.verifying')
             : challenge.requiresMfaSetup
-              ? 'Enable authenticator & sign in'
-              : 'Verify & sign in'}
+              ? t('mfa.enableAndSignIn')
+              : t('mfa.verifyAndSignIn')}
         </button>
       </form>
     </div>

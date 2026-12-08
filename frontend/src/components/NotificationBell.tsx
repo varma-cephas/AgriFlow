@@ -8,6 +8,7 @@ import {
   markNotificationRead,
 } from '../api/notificationsApi';
 import type { AppNotification } from '../types/notification';
+import { useT } from '../i18n/LanguageContext';
 
 // How often the unread badge is refreshed while the page is open
 const POLL_MS = 60_000;
@@ -17,15 +18,15 @@ function parseUtc(iso: string): Date {
   return new Date(iso.endsWith('Z') ? iso : `${iso}Z`);
 }
 
-function timeAgo(iso: string): string {
+function timeAgo(iso: string, t: ReturnType<typeof useT>['t'], locale: string): string {
   const minutes = Math.floor((Date.now() - parseUtc(iso).getTime()) / 60_000);
-  if (minutes < 1) return 'just now';
-  if (minutes < 60) return `${minutes} min ago`;
+  if (minutes < 1) return t('notif.justNow');
+  if (minutes < 60) return t('notif.minAgo', { count: minutes });
   const hours = Math.floor(minutes / 60);
-  if (hours < 24) return `${hours} h ago`;
+  if (hours < 24) return t('notif.hAgo', { count: hours });
   const days = Math.floor(hours / 24);
-  if (days < 7) return `${days} day${days === 1 ? '' : 's'} ago`;
-  return parseUtc(iso).toLocaleDateString('en-GB', { day: 'numeric', month: 'short' });
+  if (days < 7) return t(days === 1 ? 'notif.dayAgo.one' : 'notif.dayAgo.other', { count: days });
+  return parseUtc(iso).toLocaleDateString(locale, { day: 'numeric', month: 'short' });
 }
 
 interface NotificationBellProps {
@@ -36,6 +37,7 @@ interface NotificationBellProps {
 
 export const NotificationBell: React.FC<NotificationBellProps> = ({ buttonClassName, iconSize = 16 }) => {
   const navigate = useNavigate();
+  const { t, locale } = useT();
   const [open, setOpen] = useState(false);
   const [unread, setUnread] = useState(0);
   const [items, setItems] = useState<AppNotification[]>([]);
@@ -121,7 +123,7 @@ export const NotificationBell: React.FC<NotificationBellProps> = ({ buttonClassN
     <div ref={wrapperRef} className="relative">
       <button
         type="button"
-        aria-label={unread > 0 ? `Notifications, ${unread} unread` : 'Notifications'}
+        aria-label={unread > 0 ? t('notif.unread', { count: unread }) : t('notif.title')}
         aria-haspopup="true"
         aria-expanded={open}
         onClick={() => void toggle()}
@@ -138,29 +140,29 @@ export const NotificationBell: React.FC<NotificationBellProps> = ({ buttonClassN
       {open && (
         <div
           role="dialog"
-          aria-label="Notifications"
+          aria-label={t('notif.title')}
           className="absolute right-0 top-full mt-2 w-[22rem] max-w-[calc(100vw-2rem)] rounded-xl border border-[#DDE5DE] bg-white shadow-lg z-50"
         >
           <div className="flex items-center justify-between px-4 py-3 border-b border-[#EEF2EE]">
-            <span className="text-sm font-semibold text-[#1B2B22]">Notifications</span>
+            <span className="text-sm font-semibold text-[#1B2B22]">{t('notif.title')}</span>
             {unread > 0 && (
               <button
                 type="button"
                 onClick={() => void markAll()}
                 className="text-xs font-medium text-[#1E6B45] hover:underline cursor-pointer"
               >
-                Mark all as read
+                {t('notif.markAll')}
               </button>
             )}
           </div>
 
           <div className="max-h-[26rem] overflow-y-auto">
-            {loading && <p className="px-4 py-6 text-sm text-[#637169] text-center">Loading…</p>}
+            {loading && <p className="px-4 py-6 text-sm text-[#637169] text-center">{t('common.loading')}</p>}
             {!loading && failed && (
-              <p className="px-4 py-6 text-sm text-[#b3392f] text-center">Could not load notifications.</p>
+              <p className="px-4 py-6 text-sm text-[#b3392f] text-center">{t('notif.failed')}</p>
             )}
             {!loading && !failed && items.length === 0 && (
-              <p className="px-4 py-6 text-sm text-[#637169] text-center">You have no notifications yet.</p>
+              <p className="px-4 py-6 text-sm text-[#637169] text-center">{t('notif.empty')}</p>
             )}
             {!loading &&
               !failed &&
@@ -180,7 +182,7 @@ export const NotificationBell: React.FC<NotificationBellProps> = ({ buttonClassN
                   <span className="min-w-0 flex-1">
                     <span className={`block text-sm text-[#1B2B22] ${n.isRead ? '' : 'font-semibold'}`}>{n.title}</span>
                     {n.body && <span className="block text-xs text-[#637169] mt-0.5 line-clamp-2">{n.body}</span>}
-                    <span className="block text-[11px] text-[#8A968E] mt-1">{timeAgo(n.createdAt)}</span>
+                    <span className="block text-[11px] text-[#8A968E] mt-1">{timeAgo(n.createdAt, t, locale)}</span>
                   </span>
                 </button>
               ))}

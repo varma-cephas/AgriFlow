@@ -76,6 +76,27 @@ namespace tests.Integration.Sql
         }
 
         [SkippableFact]
+        public async Task AFarmersLanguageChoice_IsSaved_OnlyFarmersHaveOne()
+        {
+            fx.SkipIfNoDocker();
+            var (userId, farmer) = await FarmerWithPasswordAsync();
+
+            await FarmScenario.ExpectAsync(await farmer.PutAsJsonAsync("/api/account/language",
+                new SetLanguageRequest { Language = "Klingon" }), HttpStatusCode.BadRequest);
+
+            var response = await farmer.PutAsJsonAsync("/api/account/language", new SetLanguageRequest { Language = "english" });
+            await FarmScenario.ExpectAsync(response, HttpStatusCode.OK);
+            Assert.Equal("English", (await response.Content.ReadFromJsonAsync<AccountDto>())!.PreferredLanguage);
+
+            await using (var db = fx.CreateDbContext())
+                Assert.Equal("English", await db.FarmerProfiles.Where(f => f.UserId == userId).Select(f => f.PreferredLanguage).SingleAsync());
+
+            var admin = await fx.SignIn.ClientForAsync(FarmScenario.Admin);
+            await FarmScenario.ExpectAsync(await admin.PutAsJsonAsync("/api/account/language",
+                new SetLanguageRequest { Language = "Kinyarwanda" }), HttpStatusCode.BadRequest);
+        }
+
+        [SkippableFact]
         public async Task ChangingThePassword_NeedsTheCurrentOne_AndSignsOutOtherDevices()
         {
             fx.SkipIfNoDocker();

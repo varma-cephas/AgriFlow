@@ -1,5 +1,7 @@
 import React from 'react';
 import { Sprout, Store, ShieldCheck } from 'lucide-react';
+import { useT } from '../i18n/LanguageContext';
+import { LanguageSwitcher } from '../i18n/LanguageSwitcher';
 
 interface AuthSplitLayoutProps {
   headline: string;
@@ -10,10 +12,11 @@ interface AuthSplitLayoutProps {
 
 export const AuthSplitLayout: React.FC<AuthSplitLayoutProps> = ({
   headline,
-  subtitle = 'Farmers sell harvests in bulk, even before they are harvested. Verified businesses get reliable, traceable supply direct from the farm.',
-  thirdBulletText = 'Every buyer business is checked before it can order.',
+  subtitle,
+  thirdBulletText,
   children,
 }) => {
+  const { t } = useT();
   return (
     <div className="min-h-screen flex flex-col lg:flex-row bg-white">
       {/* Left Emerald Brand Panel */}
@@ -34,7 +37,7 @@ export const AuthSplitLayout: React.FC<AuthSplitLayoutProps> = ({
             {headline}
           </h1>
           <p className="text-sm text-emerald-100/85 leading-relaxed mb-10 max-w-md">
-            {subtitle}
+            {subtitle ?? t('auth.subtitle')}
           </p>
 
           {/* 3 Feature Highlights */}
@@ -44,9 +47,9 @@ export const AuthSplitLayout: React.FC<AuthSplitLayoutProps> = ({
                 <Sprout className="w-4 h-4 text-emerald-200" />
               </div>
               <div>
-                <h3 className="text-sm font-semibold text-white">For farmers</h3>
+                <h3 className="text-sm font-semibold text-white">{t('auth.farmersTitle')}</h3>
                 <p className="text-xs text-emerald-100/75 mt-0.5 leading-relaxed">
-                  Record seed, plantings and harvests. Get buyers before you harvest.
+                  {t('auth.farmersText')}
                 </p>
               </div>
             </div>
@@ -56,9 +59,9 @@ export const AuthSplitLayout: React.FC<AuthSplitLayoutProps> = ({
                 <Store className="w-4 h-4 text-emerald-200" />
               </div>
               <div>
-                <h3 className="text-sm font-semibold text-white">For businesses</h3>
+                <h3 className="text-sm font-semibold text-white">{t('auth.businessesTitle')}</h3>
                 <p className="text-xs text-emerald-100/75 mt-0.5 leading-relaxed">
-                  Supermarkets, hotels, schools and processors buy in bulk.
+                  {t('auth.businessesText')}
                 </p>
               </div>
             </div>
@@ -68,9 +71,9 @@ export const AuthSplitLayout: React.FC<AuthSplitLayoutProps> = ({
                 <ShieldCheck className="w-4 h-4 text-emerald-200" />
               </div>
               <div>
-                <h3 className="text-sm font-semibold text-white">Verified on both sides</h3>
+                <h3 className="text-sm font-semibold text-white">{t('auth.verifiedTitle')}</h3>
                 <p className="text-xs text-emerald-100/75 mt-0.5 leading-relaxed">
-                  {thirdBulletText}
+                  {thirdBulletText ?? t('auth.buyerChecked')}
                 </p>
               </div>
             </div>
@@ -84,8 +87,9 @@ export const AuthSplitLayout: React.FC<AuthSplitLayoutProps> = ({
       </aside>
 
       {/* Right Content Workspace */}
-      <main className="flex-1 flex items-center justify-center p-6 sm:p-10 lg:p-14 overflow-y-auto">
-        <div className="w-full max-w-[540px]">{children}</div>
+      <main className="relative flex-1 flex items-center justify-center p-6 sm:p-10 lg:p-14 overflow-y-auto">
+        <LanguageSwitcher className="absolute top-4 right-4 sm:top-6 sm:right-6" />
+        <div className="w-full max-w-[540px] pt-8 lg:pt-0">{children}</div>
       </main>
     </div>
   );

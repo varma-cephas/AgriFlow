@@ -37,6 +37,11 @@ namespace backend.Controllers
         public async Task<IActionResult> UpdateProfile([FromBody] UpdateMyProfileRequest req, CancellationToken ct) =>
             ToActionResult(await account.UpdateProfileAsync(GetCurrentUserId(), req, ct));
 
+        // PUT /api/account/language  – { language }; farmers only
+        [HttpPut("language")]
+        public async Task<IActionResult> SetLanguage([FromBody] SetLanguageRequest req, CancellationToken ct) =>
+            ToActionResult(await account.SetLanguageAsync(GetCurrentUserId(), req, ct));
+
         // POST /api/account/change-password  – { currentPassword, newPassword }; returns a new token for this device
         [HttpPost("change-password")]
         [EnableRateLimiting(PasswordCheckLimit)]

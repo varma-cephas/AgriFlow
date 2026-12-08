@@ -1,6 +1,7 @@
 import { lazy, Suspense } from 'react';
 import { BrowserRouter, Navigate, Route, Routes } from 'react-router-dom';
 import { AuthProvider } from './context/AuthContext';
+import { LanguageProvider } from './i18n/LanguageContext';
 import { ProtectedRoute } from './components/ProtectedRoute';
 
 // Each page is its own chunk, downloaded the first time it is opened (keeps the first load small)
@@ -49,6 +50,7 @@ function PageLoading() {
 export function App() {
   return (
     <AuthProvider>
+      <LanguageProvider>
       <BrowserRouter>
         <Suspense fallback={<PageLoading />}>
         <Routes>
@@ -305,6 +307,7 @@ export function App() {
         </Routes>
         </Suspense>
       </BrowserRouter>
+      </LanguageProvider>
     </AuthProvider>
   );
 }

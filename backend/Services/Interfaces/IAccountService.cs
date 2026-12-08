@@ -9,6 +9,8 @@ namespace backend.Services.Interfaces
 
         Task<AccountResult<AccountDto>> UpdateProfileAsync(int userId, UpdateMyProfileRequest req, CancellationToken ct = default);
 
+        Task<AccountResult<AccountDto>> SetLanguageAsync(int userId, SetLanguageRequest req, CancellationToken ct = default);
+
         Task<AccountResult<SessionRenewedResponse>> ChangePasswordAsync(int userId, ChangePasswordRequest req, CancellationToken ct = default);
 
         Task<AccountResult<SessionRenewedResponse>> SignOutOtherDevicesAsync(int userId, CancellationToken ct = default);

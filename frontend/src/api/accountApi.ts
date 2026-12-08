@@ -12,6 +12,12 @@ export const accountApi = {
     return data;
   },
 
+  // Farmers only: saves the language their screens open in
+  setLanguage: async (language: string) => {
+    const { data } = await axiosClient.put<Account>('/account/language', { language });
+    return data;
+  },
+
   changePassword: async (currentPassword: string, newPassword: string) => {
     const { data } = await axiosClient.post<SessionRenewedResponse>('/account/change-password', {
       currentPassword,

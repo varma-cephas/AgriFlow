@@ -4,6 +4,7 @@ import { AuthSplitLayout } from '../../components/AuthSplitLayout';
 import { MfaAuthenticatorStep } from '../../components/MfaAuthenticatorStep';
 import { getDefaultRouteForUser } from '../../components/ProtectedRoute';
 import { useAuth } from '../../context/AuthContext';
+import { useT } from '../../i18n/LanguageContext';
 import type { AuthResponse, LoginChallengeResponse } from '../../types/auth';
 
 interface MfaLocationState {
@@ -16,6 +17,7 @@ export const MfaVerifyPage: React.FC = () => {
   const location = useLocation();
   const navigate = useNavigate();
   const { user, token, setSession } = useAuth();
+  const { t } = useT();
 
   const state = (location.state as MfaLocationState) ?? {};
   const challenge = state.challenge;
@@ -47,9 +49,7 @@ export const MfaVerifyPage: React.FC = () => {
   return (
     <AuthSplitLayout
       headline={
-        challenge.role === 'Buyer'
-          ? 'Reliable bulk supply, direct from verified farms.'
-          : 'Sell your harvest before you harvest it.'
+        challenge.role === 'Buyer' ? t('auth.headlineBuyer') : t('auth.headlineFarmer')
       }
     >
       <div className="max-w-[440px] mx-auto">

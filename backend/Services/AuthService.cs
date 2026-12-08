@@ -438,7 +438,8 @@ namespace backend.Services
                     user.FarmerProfile.VerificationStatus,
                     user.FarmerProfile.RejectionReason,
                     user.FarmerProfile.RejectionCount,
-                    MaxRejections = AccountRules.MaxVerificationRejections
+                    MaxRejections = AccountRules.MaxVerificationRejections,
+                    user.FarmerProfile.PreferredLanguage
                 },
                 BuyerBusiness = user.BuyerBusiness is null ? null : new
                 {

@@ -69,6 +69,27 @@ namespace backend.Services
             return new(AccountOutcome.Success, changes.Count > 0 ? "Profile updated." : "Nothing changed.", await ToDtoAsync(user, ct));
         }
 
+        // Farmers only: the language their screens open in. Other roles keep the choice in the browser.
+        public async Task<AccountResult<AccountDto>> SetLanguageAsync(int userId, SetLanguageRequest req, CancellationToken ct = default)
+        {
+            var user = await LoadAsync(userId, ct);
+            if (user is null)
+                return new(AccountOutcome.NotFound, "Account not found.");
+            if (user.FarmerProfile is null)
+                return new(AccountOutcome.BadRequest, "Only farmers have a saved language.");
+
+            var language = Languages.FirstOrDefault(l => l.Equals(req.Language?.Trim(), StringComparison.OrdinalIgnoreCase));
+            if (language is null)
+                return new(AccountOutcome.BadRequest, "Language must be Kinyarwanda, English or French.");
+
+            if (user.FarmerProfile.PreferredLanguage != language)
+            {
+                user.FarmerProfile.PreferredLanguage = language;
+                await db.SaveChangesAsync(ct);
+            }
+            return new(AccountOutcome.Success, "Language saved.", await ToDtoAsync(user, ct));
+        }
+
         public async Task<AccountResult<SessionRenewedResponse>> ChangePasswordAsync(int userId, ChangePasswordRequest req, CancellationToken ct = default)
         {
             var user = await LoadAsync(userId, ct);
