@@ -346,7 +346,7 @@ CREATE TABLE verification_document (
     SizeBytes         INT            NOT NULL,
     UploadedByUserId  INT            NOT NULL REFERENCES app_user(Id),
     UploadedAt        DATETIME2      NOT NULL CONSTRAINT DF_vd_uploaded DEFAULT SYSUTCDATETIME(),
-    CONSTRAINT CK_vd_owner CHECK ((FarmerUserId IS NULL) <> (BuyerBusinessId IS NULL))
+    CONSTRAINT CK_vd_owner CHECK ((FarmerUserId IS NULL AND BuyerBusinessId IS NOT NULL) OR (FarmerUserId IS NOT NULL AND BuyerBusinessId IS NULL))
 );
 -- One current document per type; uploading again replaces it
 CREATE UNIQUE INDEX UX_vd_farm_type ON verification_document(FarmerUserId, Type) WHERE FarmerUserId IS NOT NULL;

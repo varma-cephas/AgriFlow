@@ -67,15 +67,16 @@ namespace tests.Integration.Sql
             fx.SkipIfNoDocker();
             var (userId, farmer) = await FarmerWithPasswordAsync();
 
-            var before = await farmer.GetFromJsonAsync<JsonElement>("/api/auth/me");
-            Assert.True(before.GetProperty("privacyAcceptanceNeeded").GetBoolean());
+            // /api/privacy carries the same flag as the profile, without the sign-in rate limit
+            var before = await farmer.GetFromJsonAsync<PrivacyStatusDto>("/api/privacy");
+            Assert.True(before!.AcceptanceNeeded);
 
             var accept = await farmer.PostAsync("/api/privacy/accept", null);
             await FarmScenario.ExpectAsync(accept, HttpStatusCode.OK);
             Assert.False((await accept.Content.ReadFromJsonAsync<PrivacyStatusDto>())!.AcceptanceNeeded);
 
-            var after = await farmer.GetFromJsonAsync<JsonElement>("/api/auth/me");
-            Assert.False(after.GetProperty("privacyAcceptanceNeeded").GetBoolean());
+            var after = await farmer.GetFromJsonAsync<PrivacyStatusDto>("/api/privacy");
+            Assert.False(after!.AcceptanceNeeded);
 
             await using var db = fx.CreateDbContext();
             var user = await db.Users.AsNoTracking().SingleAsync(u => u.Id == userId);

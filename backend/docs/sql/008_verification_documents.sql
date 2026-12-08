@@ -20,7 +20,7 @@ BEGIN
         SizeBytes         INT            NOT NULL,
         UploadedByUserId  INT            NOT NULL REFERENCES dbo.app_user(Id),
         UploadedAt        DATETIME2      NOT NULL CONSTRAINT DF_vd_uploaded DEFAULT SYSUTCDATETIME(),
-        CONSTRAINT CK_vd_owner CHECK ((FarmerUserId IS NULL) <> (BuyerBusinessId IS NULL))
+        CONSTRAINT CK_vd_owner CHECK ((FarmerUserId IS NULL AND BuyerBusinessId IS NOT NULL) OR (FarmerUserId IS NOT NULL AND BuyerBusinessId IS NULL))
     );
     CREATE UNIQUE INDEX UX_vd_farm_type ON dbo.verification_document(FarmerUserId, Type) WHERE FarmerUserId IS NOT NULL;
     CREATE UNIQUE INDEX UX_vd_business_type ON dbo.verification_document(BuyerBusinessId, Type) WHERE BuyerBusinessId IS NOT NULL;
