@@ -1,5 +1,7 @@
 using System.Text;
 using System.Threading.RateLimiting;
+using System.Security.Claims;
+using backend.Controllers;
 using backend.Data;
 using backend.Services;
 using backend.Services.Interfaces;
@@ -51,6 +53,7 @@ builder.Services.AddScoped<IAuditLogService, AuditLogService>();
 builder.Services.AddScoped<INotificationService, NotificationService>();
 builder.Services.AddScoped<IAdminPaymentsService, AdminPaymentsService>();
 builder.Services.AddScoped<IVerificationDocumentService, VerificationDocumentService>();
+builder.Services.AddScoped<IAccountService, AccountService>();
 
 // Uploaded files: local folder in development, private S3 bucket in production
 var fileStorage = builder.Configuration.GetSection(FileStorageOptions.Section).Get<FileStorageOptions>() ?? new FileStorageOptions();
@@ -101,6 +104,18 @@ builder.Services.AddRateLimiter(options =>
         limiter.QueueProcessingOrder = QueueProcessingOrder.OldestFirst;
         limiter.QueueLimit = 0;
     });
+
+    // Account actions that check the current password (change password, close account): per signed-in user,
+    // so someone with a stolen session can't guess the password, and one user can't use up another's limit
+    options.AddPolicy(AccountController.PasswordCheckLimit, httpContext =>
+        RateLimitPartition.GetFixedWindowLimiter(
+            httpContext.User.FindFirstValue(ClaimTypes.NameIdentifier) ?? "anonymous",
+            _ => new FixedWindowRateLimiterOptions
+            {
+                PermitLimit = 5,
+                Window = TimeSpan.FromMinutes(15),
+                QueueLimit = 0
+            }));
 });
 
 
@@ -213,9 +228,10 @@ if (app.Environment.IsDevelopment() || app.Environment.IsStaging())
 
 app.UseHttpsRedirection();
 app.UseCors("ReactClient");
-app.UseRateLimiter();
 
 app.UseAuthentication();
+// After authentication, so per-user limits can see who is signed in
+app.UseRateLimiter();
 app.UseAuthorization();
 
 app.MapControllers();

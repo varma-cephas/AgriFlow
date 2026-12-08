@@ -3,11 +3,15 @@ import { authApi } from '../api/authApi';
 import { BUSINESS_TYPES, RWANDA_CITIES, RWANDA_LOCATIONS } from '../data/rwandaLocations';
 import type { BusinessType, ResubmitVerificationResponse, UserProfileResponse } from '../types/auth';
 
-// Shown to a rejected farmer or buyer: correct the details and send them back for review.
+// Rejected farmer or buyer: correct the details and send them back for review ("resubmit").
+// Still waiting for review: fix a mistake in the details without starting over ("edit").
+
+type FormMode = 'resubmit' | 'edit';
 
 interface ResubmitVerificationFormProps {
   profile: UserProfileResponse;
   onResubmitted: (result: ResubmitVerificationResponse) => void;
+  mode?: FormMode;
 }
 
 const inputClass =
@@ -21,11 +25,11 @@ function withCurrent(options: string[], current: string): string[] {
   return current && !options.includes(current) ? [current, ...options] : options;
 }
 
-export const ResubmitVerificationForm: React.FC<ResubmitVerificationFormProps> = ({ profile, onResubmitted }) =>
+export const ResubmitVerificationForm: React.FC<ResubmitVerificationFormProps> = ({ profile, onResubmitted, mode = 'resubmit' }) =>
   profile.role === 'Buyer' && profile.buyerBusiness ? (
-    <BusinessForm business={profile.buyerBusiness} onResubmitted={onResubmitted} />
+    <BusinessForm business={profile.buyerBusiness} onResubmitted={onResubmitted} mode={mode} />
   ) : profile.farmerProfile ? (
-    <FarmForm farm={profile.farmerProfile} onResubmitted={onResubmitted} />
+    <FarmForm farm={profile.farmerProfile} onResubmitted={onResubmitted} mode={mode} />
   ) : null;
 
 // ---------------- Farmer ----------------
@@ -33,7 +37,8 @@ export const ResubmitVerificationForm: React.FC<ResubmitVerificationFormProps> =
 const FarmForm: React.FC<{
   farm: NonNullable<UserProfileResponse['farmerProfile']>;
   onResubmitted: (result: ResubmitVerificationResponse) => void;
-}> = ({ farm, onResubmitted }) => {
+  mode: FormMode;
+}> = ({ farm, onResubmitted, mode }) => {
   const [farmName, setFarmName] = useState(farm.farmName);
   const [nationalId, setNationalId] = useState('');
   const [landUpi, setLandUpi] = useState(farm.landUpi);
@@ -108,7 +113,7 @@ const FarmForm: React.FC<{
         })
       );
     } catch (err: any) {
-      setError(err.response?.data?.message || 'Unable to resubmit. Please try again.');
+      setError(err.response?.data?.message || 'Unable to save your details. Please try again.');
     } finally {
       setSubmitting(false);
     }
@@ -116,7 +121,7 @@ const FarmForm: React.FC<{
 
   return (
     <form onSubmit={handleSubmit} noValidate className="mt-6 rounded-2xl border border-slate-200 bg-white p-5">
-      <h3 className="text-sm font-semibold text-slate-900">Correct your farm details</h3>
+      <h3 className="text-sm font-semibold text-slate-900">{mode === 'edit' ? 'Edit your farm details' : 'Correct your farm details'}</h3>
       <div className="mt-4 grid grid-cols-1 sm:grid-cols-2 gap-3.5">
         <div>
           <label htmlFor="rs-farm-name" className={labelClass}>Farm name <Required /></label>
@@ -175,7 +180,7 @@ const FarmForm: React.FC<{
           <input id="rs-crops" value={mainCrops} maxLength={200} onChange={(e) => setMainCrops(e.target.value)} className={inputClass} />
         </div>
       </div>
-      <SubmitRow error={error} submitting={submitting} />
+      <SubmitRow error={error} submitting={submitting} mode={mode} />
     </form>
   );
 };
@@ -185,7 +190,8 @@ const FarmForm: React.FC<{
 const BusinessForm: React.FC<{
   business: NonNullable<UserProfileResponse['buyerBusiness']>;
   onResubmitted: (result: ResubmitVerificationResponse) => void;
-}> = ({ business, onResubmitted }) => {
+  mode: FormMode;
+}> = ({ business, onResubmitted, mode }) => {
   const [businessName, setBusinessName] = useState(business.name);
   const [businessType, setBusinessType] = useState<BusinessType>(business.businessType);
   const [rdbCompanyCode, setRdbCompanyCode] = useState(business.rdbCompanyCode);
@@ -214,7 +220,7 @@ const BusinessForm: React.FC<{
         })
       );
     } catch (err: any) {
-      setError(err.response?.data?.message || 'Unable to resubmit. Please try again.');
+      setError(err.response?.data?.message || 'Unable to save your details. Please try again.');
     } finally {
       setSubmitting(false);
     }
@@ -222,7 +228,7 @@ const BusinessForm: React.FC<{
 
   return (
     <form onSubmit={handleSubmit} noValidate className="mt-6 rounded-2xl border border-slate-200 bg-white p-5">
-      <h3 className="text-sm font-semibold text-slate-900">Correct your business details</h3>
+      <h3 className="text-sm font-semibold text-slate-900">{mode === 'edit' ? 'Edit your business details' : 'Correct your business details'}</h3>
       <div className="mt-4 grid grid-cols-1 sm:grid-cols-2 gap-3.5">
         <div className="sm:col-span-2">
           <label htmlFor="rs-business-name" className={labelClass}>Business name <Required /></label>
@@ -249,12 +255,12 @@ const BusinessForm: React.FC<{
           </select>
         </div>
       </div>
-      <SubmitRow error={error} submitting={submitting} />
+      <SubmitRow error={error} submitting={submitting} mode={mode} />
     </form>
   );
 };
 
-const SubmitRow: React.FC<{ error: string | null; submitting: boolean }> = ({ error, submitting }) => (
+const SubmitRow: React.FC<{ error: string | null; submitting: boolean; mode: FormMode }> = ({ error, submitting, mode }) => (
   <>
     {error && <div className="mt-4 rounded-lg border border-red-200 bg-red-50 px-3 py-2 text-xs text-red-800">{error}</div>}
     <button
@@ -262,7 +268,7 @@ const SubmitRow: React.FC<{ error: string | null; submitting: boolean }> = ({ er
       disabled={submitting}
       className="mt-5 w-full rounded-lg bg-agri-700 hover:bg-agri-800 disabled:opacity-60 text-white font-semibold text-xs py-2.5 px-4 transition cursor-pointer"
     >
-      {submitting ? 'Sending…' : 'Resubmit for review'}
+      {submitting ? (mode === 'edit' ? 'Saving…' : 'Sending…') : mode === 'edit' ? 'Save details' : 'Resubmit for review'}
     </button>
   </>
 );

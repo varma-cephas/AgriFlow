@@ -1,4 +1,4 @@
-import React from 'react';
+import React, { useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { Clock, Check, Info, CircleX } from 'lucide-react';
 import { AuthSplitLayout } from '../../components/AuthSplitLayout';
@@ -9,6 +9,8 @@ import { useAuth } from '../../context/AuthContext';
 export const PendingVerificationPage: React.FC = () => {
   const navigate = useNavigate();
   const { user, profile, refreshProfile } = useAuth();
+  const [editing, setEditing] = useState(false);
+  const [savedNote, setSavedNote] = useState<string | null>(null);
 
   const isBuyer = user?.role === 'Buyer';
   const firstName = (user?.fullName ?? 'there').split(' ')[0];
@@ -188,16 +190,32 @@ export const PendingVerificationPage: React.FC = () => {
 
           <button
             type="button"
-            onClick={() =>
-              navigate(isBuyer ? '/buyer/dashboard' : '/farmer/dashboard', {
-                state: { openEdit: true },
-              })
-            }
-            className="rounded-lg border border-slate-200 bg-white hover:bg-slate-50 text-slate-700 font-semibold text-xs py-2.5 px-4 transition cursor-pointer"
+            onClick={() => {
+              setEditing((open) => !open);
+              setSavedNote(null);
+            }}
+            aria-expanded={editing}
+            disabled={!profile}
+            className="rounded-lg border border-slate-200 bg-white hover:bg-slate-50 text-slate-700 font-semibold text-xs py-2.5 px-4 transition cursor-pointer disabled:opacity-60"
           >
-            {isBuyer ? 'Edit business details' : 'Edit farm details'}
+            {editing ? 'Cancel editing' : isBuyer ? 'Edit business details' : 'Edit farm details'}
           </button>
         </div>
+
+        {editing && profile && (
+          <ResubmitVerificationForm
+            profile={profile}
+            mode="edit"
+            onResubmitted={(result) => {
+              setEditing(false);
+              setSavedNote(result.message);
+              void refreshProfile();
+            }}
+          />
+        )}
+        {savedNote && (
+          <p role="status" className="mt-4 text-xs font-medium text-agri-700">{savedNote}</p>
+        )}
 
         {/* Bottom Info Note */}
         {isBuyer ? (

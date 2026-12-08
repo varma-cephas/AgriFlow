@@ -44,7 +44,7 @@ public class ReservationService(AppDbContext db, IAuditLogService audit, INotifi
         // ---------- Rule 2: the listing must be Upcoming and open for reservations ----------
         var listing = await db.Listings.AsNoTracking()
             .Where(l => l.Id == req.ListingId
-                     && l.Farmer.VerificationStatus == "Verified"
+                     && l.Farmer.VerificationStatus == "Verified" && l.Farmer.User.IsActive
                      && l.Status != "Hidden")
             .Select(l => new
             {

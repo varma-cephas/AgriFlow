@@ -36,7 +36,7 @@ public class MarketplaceService(AppDbContext db) : IMarketplaceService
 
         // ---------- What a buyer may see: verified farms, never Hidden or SoldOut ----------
         var browsable = db.Listings.AsNoTracking()
-            .Where(l => l.Farmer.VerificationStatus == "Verified")
+            .Where(l => l.Farmer.VerificationStatus == "Verified" && l.Farmer.User.IsActive)
             .Where(l => (l.Status == "Available" && l.AvailableQty > 0)
                      || (l.Status == "Upcoming" && (l.EstimatedQty ?? 0) - l.ReservedQty > 0));
 

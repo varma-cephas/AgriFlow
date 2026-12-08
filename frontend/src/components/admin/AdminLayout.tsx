@@ -1,11 +1,12 @@
 import React, { useState } from 'react';
-import { NavLink, useNavigate } from 'react-router-dom';
+import { Link, NavLink, useNavigate } from 'react-router-dom';
 import {
   FileText,
   Flag,
   House,
   Link as LinkIcon,
   LogOut,
+  Settings,
   Search,
   ShieldCheck,
   Sprout,
@@ -136,15 +137,25 @@ export const AdminLayout: React.FC<AdminLayoutProps> = ({ breadcrumb, onComingSo
                 <p className="text-xs text-white/60 truncate">Administrator</p>
               </div>
             </div>
-            <button
-              type="button"
-              onClick={handleLogout}
-              title="Sign out"
-              aria-label="Sign out"
-              className="p-1.5 rounded-lg text-white/70 hover:text-white hover:bg-white/10 transition cursor-pointer shrink-0"
-            >
-              <LogOut className="w-4 h-4" />
-            </button>
+            <div className="flex items-center shrink-0">
+              <Link
+                to="/admin/account"
+                title="Account settings"
+                aria-label="Account settings"
+                className="p-1.5 rounded-lg text-white/70 hover:text-white hover:bg-white/10 transition"
+              >
+                <Settings className="w-4 h-4" />
+              </Link>
+              <button
+                type="button"
+                onClick={handleLogout}
+                title="Sign out"
+                aria-label="Sign out"
+                className="p-1.5 rounded-lg text-white/70 hover:text-white hover:bg-white/10 transition cursor-pointer"
+              >
+                <LogOut className="w-4 h-4" />
+              </button>
+            </div>
           </div>
         </div>
       </aside>

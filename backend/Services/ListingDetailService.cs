@@ -12,7 +12,7 @@ public class ListingDetailService(AppDbContext db) : IListingDetailService
         // Verified farms only; Hidden listings look like they do not exist.
         var row = await db.Listings.AsNoTracking()
             .Where(l => l.Id == listingId
-                     && l.Farmer.VerificationStatus == "Verified"
+                     && l.Farmer.VerificationStatus == "Verified" && l.Farmer.User.IsActive
                      && l.Status != "Hidden")
             .Select(l => new
             {

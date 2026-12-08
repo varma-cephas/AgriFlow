@@ -32,6 +32,10 @@ const AdminUsersPage = lazy(() => import('./pages/admin/AdminUsersPage').then(m 
 const AdminAssignmentsPage = lazy(() => import('./pages/admin/AdminAssignmentsPage').then(m => ({ default: m.AdminAssignmentsPage })));
 const AdminOrdersDisputesPage = lazy(() => import('./pages/admin/AdminOrdersDisputesPage').then(m => ({ default: m.AdminOrdersDisputesPage })));
 const AdminPaymentsPage = lazy(() => import('./pages/admin/AdminPaymentsPage').then(m => ({ default: m.AdminPaymentsPage })));
+const AccountSettings = lazy(() => import('./components/AccountSettings').then(m => ({ default: m.AccountSettings })));
+const AdminAccountPage = lazy(() => import('./pages/AccountPage').then(m => ({ default: m.AdminAccountPage })));
+const AgentAccountPage = lazy(() => import('./pages/AccountPage').then(m => ({ default: m.AgentAccountPage })));
+const BuyerAccountPage = lazy(() => import('./pages/AccountPage').then(m => ({ default: m.BuyerAccountPage })));
 const AdminModerationPage = lazy(() => import('./pages/admin/AdminModerationPage').then(m => ({ default: m.AdminModerationPage })));
 const AdminDashboardPage = lazy(() => import('./pages/admin/AdminDashboardPage').then(m => ({ default: m.AdminDashboardPage })));
 const MarketplacePage = lazy(() => import('./pages/buyer/MarketplacePage'));
@@ -78,6 +82,7 @@ export function App() {
             <Route path="seed-stock" element={<SeedStockPage />} />
             <Route path="planting-batches" element={<PlantingBatchesPage />} />
             <Route path="planting-batches/new" element={<RecordPlantingPage />} />
+            <Route path="account" element={<AccountSettings />} />
           </Route>
           <Route
             path="/farmer/invoices/:invoiceId/receipt"
@@ -137,6 +142,14 @@ export function App() {
             }
           />
           <Route
+            path="/buyer/account"
+            element={
+              <ProtectedRoute allowedRoles={['Buyer']}>
+                <BuyerAccountPage />
+              </ProtectedRoute>
+            }
+          />
+          <Route
             path="/buyer/invoices/:invoiceId/receipt"
             element={
               <ProtectedRoute allowedRoles={['Buyer']}>
@@ -150,6 +163,14 @@ export function App() {
             element={
               <ProtectedRoute allowedRoles={['Agent']}>
                 <AgentDashboard />
+              </ProtectedRoute>
+            }
+          />
+          <Route
+            path="/agent/account"
+            element={
+              <ProtectedRoute allowedRoles={['Agent']}>
+                <AgentAccountPage />
               </ProtectedRoute>
             }
           />
@@ -241,6 +262,14 @@ export function App() {
             element={
               <ProtectedRoute allowedRoles={['Admin']}>
                 <AdminPaymentsPage />
+              </ProtectedRoute>
+            }
+          />
+          <Route
+            path="/admin/account"
+            element={
+              <ProtectedRoute allowedRoles={['Admin']}>
+                <AdminAccountPage />
               </ProtectedRoute>
             }
           />

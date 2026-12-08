@@ -182,10 +182,6 @@ namespace tests.Integration.Sql
             var farmerId = await AdminScenario.CreateFarmAsync(fx);
             var farmer = await ClientForUserAsync(farmerId);
 
-            // Only a rejected farm can be resubmitted
-            await FarmScenario.ExpectAsync(
-                await farmer.PostAsJsonAsync("/api/verification/farm/resubmit", CorrectedFarm(NewSuffix())), HttpStatusCode.BadRequest);
-
             await FarmScenario.ExpectAsync(await RejectFarmAsync(admin, farmerId, "Land UPI unreadable"), HttpStatusCode.OK);
 
             var request = CorrectedFarm(NewSuffix());
@@ -203,16 +199,37 @@ namespace tests.Integration.Sql
         }
 
         [SkippableFact]
+        public async Task AWaitingFarm_CanCorrectItsDetails_WithoutUsingAnAttempt_AVerifiedOneCannot()
+        {
+            fx.SkipIfNoDocker();
+            var farmerId = await AdminScenario.CreateFarmAsync(fx, "Unverified");
+            var farmer = await ClientForUserAsync(farmerId);
+
+            var request = CorrectedFarm(NewSuffix());
+            var update = await farmer.PostAsJsonAsync("/api/verification/farm/resubmit", request);
+            await FarmScenario.ExpectAsync(update, HttpStatusCode.OK);
+            Assert.Equal("Unverified", (await update.Content.ReadFromJsonAsync<ResubmitVerificationResponse>())!.VerificationStatus);
+
+            await using (var db = fx.CreateDbContext())
+            {
+                var farm = await db.FarmerProfiles.AsNoTracking().SingleAsync(f => f.UserId == farmerId);
+                Assert.Equal(request.FarmName, farm.FarmName);
+                Assert.Equal(0, farm.RejectionCount);
+                Assert.True(await db.AuditLogs.AnyAsync(a => a.EntityId == farmerId.ToString() && a.Action == "UpdatedFarmDetails"));
+            }
+
+            var verified = await ClientForUserAsync(await AdminScenario.CreateFarmAsync(fx, "Verified"));
+            await FarmScenario.ExpectAsync(
+                await verified.PostAsJsonAsync("/api/verification/farm/resubmit", CorrectedFarm(NewSuffix())), HttpStatusCode.BadRequest);
+        }
+
+        [SkippableFact]
         public async Task ARejectedFarm_CanBeResubmitted_ButTheThirdRejectionBansTheAccount()
         {
             fx.SkipIfNoDocker();
             var admin = await fx.SignIn.ClientForAsync(FarmScenario.Admin);
             var farmerId = await AdminScenario.CreateFarmAsync(fx);
             var farmer = await ClientForUserAsync(farmerId);
-
-            // Only a rejected farm can be resubmitted
-            await FarmScenario.ExpectAsync(
-                await farmer.PostAsJsonAsync("/api/verification/farm/resubmit", CorrectedFarm(NewSuffix())), HttpStatusCode.BadRequest);
 
             for (var attempt = 1; attempt < AccountRules.MaxVerificationRejections; attempt++)
             {

@@ -30,7 +30,9 @@ CREATE TABLE app_user (
     TotpSecretEncrypted  NVARCHAR(500)  NULL,
     MfaRecoveryCodesHash NVARCHAR(1500) NULL,
     CreatedAt            DATETIME2      NOT NULL CONSTRAINT DF_user_created DEFAULT SYSUTCDATETIME(),
-    LastLoginAt          DATETIME2      NULL
+    LastLoginAt          DATETIME2      NULL,
+    -- Goes up on password change / "sign out other devices"; sign-in tokens with an older value stop working
+    SessionVersion       INT            NOT NULL CONSTRAINT DF_user_session DEFAULT 0
 );
 CREATE UNIQUE INDEX UX_user_email ON app_user(Email) WHERE Email IS NOT NULL;
 

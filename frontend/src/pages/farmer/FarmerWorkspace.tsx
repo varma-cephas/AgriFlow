@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import { House, LogOut, Menu, Package, Search, Sprout, Tag, Truck, X } from 'lucide-react';
+import { House, LogOut, Menu, Package, Search, Settings, Sprout, Tag, Truck, X } from 'lucide-react';
 import { NavLink, Outlet, useLocation, useNavigate } from 'react-router-dom';
 import { useAuth } from '../../context/AuthContext';
 import { NotificationBell } from '../../components/NotificationBell';
@@ -24,6 +24,7 @@ export function FarmerWorkspace() {
   const onRecordPlanting = pathname.startsWith('/farmer/planting-batches/new');
   const section = onInvoices ? 'Sales & orders' : pathname.startsWith('/farmer/planting-batches')
     ? 'Planting batches'
+    : pathname.startsWith('/farmer/account') ? 'Account'
     : sections.find(item => item.path === pathname)?.label ?? 'Overview';
   const name = user?.fullName ?? 'Farmer';
   const initials = name.trim().split(/\s+/).slice(0, 2).map(part => part[0]).join('').toUpperCase();
@@ -60,10 +61,16 @@ export function FarmerWorkspace() {
               <p className="break-words text-xs text-[#b8d2c2]">{profile?.farmerProfile?.farmName ?? 'Farmer account'}</p>
             </div>
           </div>
-          <button type="button" onClick={() => { logout(); navigate('/login', { replace: true }); }}
-            className="mt-3 flex items-center gap-2 rounded-md px-2 py-1.5 text-xs text-[#d4e5db] hover:bg-white/10">
-            <LogOut size={15} /> Sign out
-          </button>
+          <div className="mt-3 flex flex-wrap items-center gap-1">
+            <NavLink to="/farmer/account" onClick={() => setMenuOpen(false)} className={({ isActive }) =>
+              `flex items-center gap-2 rounded-md px-2 py-1.5 text-xs ${isActive ? 'bg-white/15 text-white' : 'text-[#d4e5db] hover:bg-white/10'}`}>
+              <Settings size={15} /> Account
+            </NavLink>
+            <button type="button" onClick={() => { logout(); navigate('/login', { replace: true }); }}
+              className="flex items-center gap-2 rounded-md px-2 py-1.5 text-xs text-[#d4e5db] hover:bg-white/10">
+              <LogOut size={15} /> Sign out
+            </button>
+          </div>
         </div>
       </div>
     </aside>

@@ -26,10 +26,12 @@ namespace backend.Services
             if (farm is null || !farm.User.IsActive)
                 return (RegistrationOutcome.Invalid, "Farm not found.", null);
 
-            if (farm.VerificationStatus != "Rejected")
-                return (RegistrationOutcome.Invalid, $"Only rejected farms can be resubmitted. Your farm is {farm.VerificationStatus}.", null);
+            // Rejected: send corrected details back for review. Unverified (still waiting): just correct them.
+            var isUpdate = farm.VerificationStatus == "Unverified";
+            if (farm.VerificationStatus != "Rejected" && !isUpdate)
+                return (RegistrationOutcome.Invalid, $"Farm details can only be changed before verification. Your farm is {farm.VerificationStatus}.", null);
 
-            if (farm.RejectionCount >= AccountRules.MaxVerificationRejections)
+            if (!isUpdate && farm.RejectionCount >= AccountRules.MaxVerificationRejections)
                 return (RegistrationOutcome.Invalid, "This farm has reached the rejection limit and can't be resubmitted.", null);
 
             var cleanUpi = req.LandUpi.Trim();
@@ -67,15 +69,23 @@ namespace backend.Services
             farm.MainCrops = req.MainCrops.Trim();
             farm.FarmSizeHa = req.FarmSizeHa;
 
-            farm.VerificationStatus = "Unverified";
-            farm.RejectionReason = null;
-            farm.VerifiedByUserId = null;
-            farm.VerifiedAt = null;
+            if (isUpdate)
+            {
+                audit.Add(farmerUserId, "FarmerProfile", farm.UserId.ToString(), "UpdatedFarmDetails",
+                    $"Corrected farm details for \"{farm.FarmName}\" while waiting for verification");
+            }
+            else
+            {
+                farm.VerificationStatus = "Unverified";
+                farm.RejectionReason = null;
+                farm.VerifiedByUserId = null;
+                farm.VerifiedAt = null;
 
-            audit.Add(farmerUserId, "FarmerProfile", farm.UserId.ToString(), "ResubmitFarm",
-                $"Resubmitted farm \"{farm.FarmName}\" for verification after rejection {farm.RejectionCount} of {AccountRules.MaxVerificationRejections}");
-            await notifications.NotifyAdminsAsync("VerificationResubmitted", $"{farm.FarmName} sent its details again",
-                $"Attempt {farm.RejectionCount + 1} of {AccountRules.MaxVerificationRejections}.", "/admin/verification/farms", ct);
+                audit.Add(farmerUserId, "FarmerProfile", farm.UserId.ToString(), "ResubmitFarm",
+                    $"Resubmitted farm \"{farm.FarmName}\" for verification after rejection {farm.RejectionCount} of {AccountRules.MaxVerificationRejections}");
+                await notifications.NotifyAdminsAsync("VerificationResubmitted", $"{farm.FarmName} sent its details again",
+                    $"Attempt {farm.RejectionCount + 1} of {AccountRules.MaxVerificationRejections}.", "/admin/verification/farms", ct);
+            }
 
             try
             {
@@ -86,9 +96,10 @@ namespace backend.Services
                 return (RegistrationOutcome.Conflict, "Duplicate National ID or Land UPI detected.", null);
             }
 
-            return (RegistrationOutcome.Success, "Farm resubmitted.",
+            return (RegistrationOutcome.Success, isUpdate ? "Farm details updated." : "Farm resubmitted.",
                 new ResubmitVerificationResponse(farm.VerificationStatus, farm.RejectionCount,
-                    AccountRules.MaxVerificationRejections, "Your farm details were sent for review again."));
+                    AccountRules.MaxVerificationRejections,
+                    isUpdate ? "Your farm details were updated." : "Your farm details were sent for review again."));
         }
 
         public async Task<(RegistrationOutcome Outcome, string Message, ResubmitVerificationResponse? Data)> ResubmitBusinessAsync(
@@ -102,10 +113,12 @@ namespace backend.Services
             if (business is null)
                 return (RegistrationOutcome.Invalid, "Business not found.", null);
 
-            if (business.VerificationStatus != "Rejected")
-                return (RegistrationOutcome.Invalid, $"Only rejected businesses can be resubmitted. Your business is {business.VerificationStatus}.", null);
+            // Rejected: send corrected details back for review. Pending (still waiting): just correct them.
+            var isUpdate = business.VerificationStatus == "Pending";
+            if (business.VerificationStatus != "Rejected" && !isUpdate)
+                return (RegistrationOutcome.Invalid, $"Business details can only be changed before verification. Your business is {business.VerificationStatus}.", null);
 
-            if (business.RejectionCount >= AccountRules.MaxVerificationRejections)
+            if (!isUpdate && business.RejectionCount >= AccountRules.MaxVerificationRejections)
                 return (RegistrationOutcome.Invalid, "This business has reached the rejection limit and can't be resubmitted.", null);
 
             var cleanRdb = req.RdbCompanyCode.Trim().ToUpperInvariant();
@@ -118,15 +131,23 @@ namespace backend.Services
             business.Address = req.Address.Trim();
             business.City = req.City.Trim();
 
-            business.VerificationStatus = "Pending";
-            business.RejectionReason = null;
-            business.VerifiedByUserId = null;
-            business.VerifiedAt = null;
+            if (isUpdate)
+            {
+                audit.Add(buyerUserId, "BuyerBusiness", business.Id.ToString(), "UpdatedBusinessDetails",
+                    $"Corrected business details for \"{business.Name}\" (RDB {business.RdbCompanyCode}) while waiting for verification");
+            }
+            else
+            {
+                business.VerificationStatus = "Pending";
+                business.RejectionReason = null;
+                business.VerifiedByUserId = null;
+                business.VerifiedAt = null;
 
-            audit.Add(buyerUserId, "BuyerBusiness", business.Id.ToString(), "ResubmitBusiness",
-                $"Resubmitted business \"{business.Name}\" (RDB {business.RdbCompanyCode}) for verification after rejection {business.RejectionCount} of {AccountRules.MaxVerificationRejections}");
-            await notifications.NotifyAdminsAsync("VerificationResubmitted", $"{business.Name} sent its details again",
-                $"Attempt {business.RejectionCount + 1} of {AccountRules.MaxVerificationRejections}.", "/admin/verification/businesses", ct);
+                audit.Add(buyerUserId, "BuyerBusiness", business.Id.ToString(), "ResubmitBusiness",
+                    $"Resubmitted business \"{business.Name}\" (RDB {business.RdbCompanyCode}) for verification after rejection {business.RejectionCount} of {AccountRules.MaxVerificationRejections}");
+                await notifications.NotifyAdminsAsync("VerificationResubmitted", $"{business.Name} sent its details again",
+                    $"Attempt {business.RejectionCount + 1} of {AccountRules.MaxVerificationRejections}.", "/admin/verification/businesses", ct);
+            }
 
             try
             {
@@ -137,9 +158,10 @@ namespace backend.Services
                 return (RegistrationOutcome.Conflict, "This RDB Company Code is already registered.", null);
             }
 
-            return (RegistrationOutcome.Success, "Business resubmitted.",
+            return (RegistrationOutcome.Success, isUpdate ? "Business details updated." : "Business resubmitted.",
                 new ResubmitVerificationResponse(business.VerificationStatus, business.RejectionCount,
-                    AccountRules.MaxVerificationRejections, "Your business details were sent for review again."));
+                    AccountRules.MaxVerificationRejections,
+                    isUpdate ? "Your business details were updated." : "Your business details were sent for review again."));
         }
 
         private static bool IsUniqueConstraintViolation(DbUpdateException ex) =>

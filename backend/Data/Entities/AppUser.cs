@@ -41,6 +41,9 @@ namespace backend.Data.Entities
 
         public DateTime? LastLoginAt { get; set; }
 
+        // Goes up on password change / "sign out other devices"; tokens carrying an older value are refused
+        public int SessionVersion { get; set; }
+
         // Navigation properties
         [ForeignKey(nameof(BuyerBusinessId))]
         public BuyerBusiness? BuyerBusiness { get; set; }

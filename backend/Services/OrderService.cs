@@ -38,7 +38,7 @@ public class OrderService(AppDbContext db, IAuditLogService audit, INotification
         // ---------- Rule 2: the listing must be Available, and the quantity must fit ----------
         var listing = await db.Listings.AsNoTracking()
             .Where(l => l.Id == req.ListingId
-                     && l.Farmer.VerificationStatus == "Verified"
+                     && l.Farmer.VerificationStatus == "Verified" && l.Farmer.User.IsActive
                      && l.Status != "Hidden")
             .Select(l => new
             {

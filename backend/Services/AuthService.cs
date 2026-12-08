@@ -395,6 +395,7 @@ namespace backend.Services
             }
 
             user.PasswordHash = BCrypt.Net.BCrypt.HashPassword(req.NewPassword);
+            user.SessionVersion++;   // sign out every device that used the old password
 
             audit.Add(user.Id, "AppUser", user.Id.ToString(), "ResetPassword", $"{user.FullName} reset their password using authenticator MFA.");
 
@@ -455,7 +456,7 @@ namespace backend.Services
             };
         }
 
-        private static string ResolveVerificationStatus(AppUser user) => user.Role switch
+        internal static string ResolveVerificationStatus(AppUser user) => user.Role switch
         {
             "Farmer" => user.FarmerProfile?.VerificationStatus ?? "Unverified",
             "Buyer" => user.BuyerBusiness?.VerificationStatus ?? "Pending",

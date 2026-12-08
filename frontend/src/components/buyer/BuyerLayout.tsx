@@ -1,6 +1,6 @@
 import React from 'react';
-import { NavLink, useNavigate } from 'react-router-dom';
-import { Sprout, Home, Store, Truck, FileText, Search, LogOut } from 'lucide-react';
+import { Link, NavLink, useNavigate } from 'react-router-dom';
+import { Sprout, Home, Store, Truck, FileText, Search, LogOut, Settings } from 'lucide-react';
 import { useAuth } from '../../context/AuthContext';
 import { NotificationBell } from '../NotificationBell';
 
@@ -107,14 +107,24 @@ export const BuyerLayout: React.FC<BuyerLayoutProps> = ({
               </div>
             </div>
 
-            <button
-              type="button"
-              onClick={handleLogout}
-              title="Sign out"
-              className="p-1.5 rounded-lg text-emerald-200/70 hover:text-white hover:bg-white/10 transition cursor-pointer shrink-0"
-            >
-              <LogOut className="w-4 h-4" />
-            </button>
+            <div className="flex items-center shrink-0">
+              <Link
+                to="/buyer/account"
+                title="Account settings"
+                aria-label="Account settings"
+                className="p-1.5 rounded-lg text-emerald-200/70 hover:text-white hover:bg-white/10 transition"
+              >
+                <Settings className="w-4 h-4" />
+              </Link>
+              <button
+                type="button"
+                onClick={handleLogout}
+                title="Sign out"
+                className="p-1.5 rounded-lg text-emerald-200/70 hover:text-white hover:bg-white/10 transition cursor-pointer"
+              >
+                <LogOut className="w-4 h-4" />
+              </button>
+            </div>
           </div>
         </div>
       </aside>

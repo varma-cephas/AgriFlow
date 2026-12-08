@@ -19,7 +19,8 @@ namespace backend.Services
             new(ClaimTypes.Name, user.FullName),
             new(ClaimTypes.Role, user.Role),
             new("verification_status", verificationStatus),
-            new("amr", "mfa")
+            new("amr", "mfa"),
+            new(ActiveAccountCheck.SessionVersionClaim, user.SessionVersion.ToString())
         };
 
             if (user.BuyerBusinessId.HasValue)
